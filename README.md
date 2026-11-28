@@ -52,6 +52,8 @@ flowchart LR
 | Volume | `data/sample` | `data/local` |
 | Scripts | `start.sh`, `restart.sh`, `logs.sh`, `stop.sh` | `personal-start.sh`, `personal-logs.sh`, `personal-stop.sh` |
 
+Create the shared network once: `docker network create prism`. FolioPrism is reached by container name (e.g. `FOLIOPRISM_URL=http://folioprism-app:3000`), so that name must be listed in `PRISM_NET_HOSTS`.
+
 ```
 ./scripts/start.sh     # http://127.0.0.1:8500
 ./scripts/logs.sh
@@ -114,6 +116,7 @@ Create `.env.personal` in the repository root (it is never committed):
 ```
 PERSONAL_PORT=<port>
 SEC_USER_AGENT="Your Name your@email.example"
+PRISM_NET_HOSTS= 
 FOLIOPRISM_URL=http://host.docker.internal:<port>
 PUSHOVER_APP_TOKEN=...
 PUSHOVER_USER_KEY=...

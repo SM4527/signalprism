@@ -18,3 +18,8 @@ services:
       DB_PATH: /data/signalprism.db
     volumes:
       - ../data/local:/data
+    restart: unless-stopped
+    networks: [prism]
+networks:
+  prism:
+    external: true

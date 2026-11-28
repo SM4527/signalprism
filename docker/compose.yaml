@@ -12,7 +12,13 @@ services:
     environment:
       DATA_MODE: mock
       DB_PATH: /data/signalprism.db
-      FOLIOPRISM_URL: http://host.docker.internal:8420
+      PRISM_NET_HOSTS: folioprism-app
+      FOLIOPRISM_URL: http://folioprism-app:3000
     volumes:
       - ../data/sample:/data
       - ../tests/fixtures:/app/tests/fixtures:ro
+    restart: unless-stopped
+    networks: [prism]
+networks:
+  prism:
+    external: true
