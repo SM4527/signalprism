@@ -52,7 +52,7 @@ flowchart LR
 | Volume | `data/sample` | `data/local` |
 | Scripts | `start.sh`, `restart.sh`, `logs.sh`, `stop.sh` | `personal-start.sh`, `personal-logs.sh`, `personal-stop.sh` |
 
-Create the shared network once: `docker network create prism`. FolioPrism is reached by container name (e.g. `FOLIOPRISM_URL=http://folioprism-app:3000`), so that name must be listed in `PRISM_NET_HOSTS`.
+Both stacks reach FolioPrism over a shared Docker network. Create it once before the first start: `docker network create prism`.
 
 ```
 ./scripts/start.sh     # http://127.0.0.1:8500
@@ -87,9 +87,7 @@ Every request carries a declared `SEC_USER_AGENT` (live mode refuses to start wi
 
 Set `FOLIOPRISM_URL` and the watch list is rebuilt from FolioPrism at start, daily, and with the "Refresh from FolioPrism" button on Watchlist: direct stocks plus the top 25 stocks held through funds. Funds are told apart by FolioPrism's own data, never by SEC company numbers. Manual tickers stay. Badges and the "Held now" filter show current holdings, so older signals show today's holdings. Holdings stay in memory; only `in_direct`, `in_funds`, `in_portfolio` and `held_via` are stored.
 
-The host must be `127.0.0.1`, `localhost`, `[::1]`, `host.docker.internal` or listed in `PRISM_NET_HOSTS`, or the app refuses to start. FolioPrism stays bound to `127.0.0.1` on the host. From a container, `host.docker.internal` (mapped with `extra_hosts: host.docker.internal:host-gateway` in both compose files) reaches it; the sample stack uses `http://host.docker.internal:8420`, checked from inside the container. The personal stack sets `FOLIOPRISM_URL` in `.env.personal`.
-
-Fallback if `host.docker.internal` does not reach FolioPrism: put both containers on one external Docker network (`docker network create prism-net`), attach both services to it, and set `FOLIOPRISM_URL=http://<folioprism-container>:<port>` with `PRISM_NET_HOSTS=<folioprism-container>`.
+The host must be `127.0.0.1`, `localhost`, `[::1]`, `host.docker.internal` or listed in `PRISM_NET_HOSTS`, or the app refuses to start. FolioPrism stays bound to `127.0.0.1` on the host, so containers reach it over the shared `prism` network by container name on its internal port 3000. The sample stack uses `http://folioprism-app:3000` (set in `docker/compose.yaml`); the personal stack sets `FOLIOPRISM_URL` and `PRISM_NET_HOSTS` in `.env.personal`. This works the same on Docker Engine and Docker Desktop.
 
 Watchlist add, remove and refresh are POST routes that answer loopback requests only (by `Host` and `Origin`).
 
@@ -116,13 +114,13 @@ Create `.env.personal` in the repository root (it is never committed):
 ```
 PERSONAL_PORT=<port>
 SEC_USER_AGENT="Your Name your@email.example"
-PRISM_NET_HOSTS= 
-FOLIOPRISM_URL=http://host.docker.internal:<port>
+PRISM_NET_HOSTS=folioprism-personal-app
+FOLIOPRISM_URL=http://folioprism-personal-app:3000
 PUSHOVER_APP_TOKEN=...
 PUSHOVER_USER_KEY=...
 ```
 
-`SEC_USER_AGENT` is required in live mode. `FOLIOPRISM_URL` is optional and points at your personal FolioPrism (port 8430). Pushover keys are optional; without them nothing is sent.
+`SEC_USER_AGENT` is required in live mode. `FOLIOPRISM_URL` is optional and points at your personal FolioPrism container (`folioprism-personal-app`, internal port 3000); its host must also be listed in `PRISM_NET_HOSTS`. Pushover keys are optional; without them nothing is sent.
 
 ```
 ./scripts/personal-start.sh   # http://127.0.0.1:<PERSONAL_PORT>
@@ -143,7 +141,8 @@ PUSHOVER_USER_KEY=...
 
 - **Live mode refuses to start:** `SEC_USER_AGENT` is missing. Set it in `.env.personal` and restart.
 - **Polling paused for an hour with a banner:** SEC answered repeated `403`s. Check that `SEC_USER_AGENT` is a real declared contact; polling resumes by itself.
-- **FolioPrism not reachable from the container:** `host.docker.internal` is mapped in both compose files. If it still fails, use the `prism-net` fallback described under FolioPrism and list the host in `PRISM_NET_HOSTS`. The app also refuses hosts that are not allowed.
+- **App refuses to start with a `FOLIOPRISM_URL` error:** the host is not allowed. Add the FolioPrism container name to `PRISM_NET_HOSTS`.
+- **FolioPrism not reachable from the container:** check that both apps are on the network (`docker network inspect prism`) and that FolioPrism's compose files attach `app` to `prism`.
 - **Inspecting what happened:** `./scripts/logs.sh` (sample) or `./scripts/personal-logs.sh` (personal) shows one line per scheduler event.
 
 ## Development
