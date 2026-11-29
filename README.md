@@ -6,6 +6,8 @@
 
 Self-hosted SEC Form 4 tracker for a personal watch list. It polls SEC EDGAR for the companies you follow, keeps only open-market purchases (code P), scores them into signals, detects cluster buying and sends Pushover alerts. The default alert rule is a CEO or CFO buy of at least $100K or a 10% holdings increase.
 
+## Disclaimer
+
 SignalPrism is a personal research tool, not investment advice.
 
 ![Signals](docs/screenshots/signals.png)
