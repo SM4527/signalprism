@@ -44,7 +44,7 @@ flowchart LR
 
 | | Sample stack (default) | Personal stack (optional) |
 |---|---|---|
-| Data | Fixtures, `DATA_MODE=mock`; never calls sec.gov or Pushover | Live SEC data, `DATA_MODE=live` |
+| Data | Fixtures, `DATA_MODE=mock` (seeded relative to startup); never calls sec.gov or Pushover | Live SEC data, `DATA_MODE=live` |
 | Indicator | Yellow SAMPLE DATA banner | Blue "Personal" badge in the nav |
 | URL | `http://127.0.0.1:8500` | `http://127.0.0.1:<PERSONAL_PORT>` |
 | Compose file | `docker/compose.yaml` (project `signalprism-sample`) | `docker/compose.personal.yml` (project `signalprism-personal`) |
