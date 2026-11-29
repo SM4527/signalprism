@@ -2,7 +2,11 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
 - Blue "Personal" badge in the nav when `DATA_MODE=live`; the SAMPLE DATA banner is mock-only.
+- `GET /api/mcp/status` gains a top-level `last_success_at`: when the latest poll run that finished and mostly worked (`errors = 0` or `errors < requests`) ended, or null. Existing fields are unchanged.
+- The sample stack rebuilds its two poll runs on every startup, relative to now, so status looks healthy while mock mode never polls.
 
 ## [0.1.0] - 2026-11-27
 

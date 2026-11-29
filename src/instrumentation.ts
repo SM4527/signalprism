@@ -11,8 +11,9 @@ export async function register() {
   const reclassified = reclassifyPlanBuys(db, new Date().toISOString().slice(0, 10));
   if (reclassified > 0) console.log(`[startup] reclassified plan buys in ${reclassified} filings`);
   if (config.DATA_MODE === "mock") {
-    const { seedSample } = await import("@/lib/seed-sample");
+    const { seedSample, seedSamplePollRuns } = await import("@/lib/seed-sample");
     seedSample(db, new Date().toISOString().slice(0, 10));
+    seedSamplePollRuns(db, new Date());
     // The sample stack has no scheduler: log the would-be messages once, here.
     const { deliverOnce } = await import("@/lib/notify/runtime");
     await deliverOnce(db, config);

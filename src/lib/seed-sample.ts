@@ -64,3 +64,19 @@ export function seedSample(db: Database.Database, today: string): void {
   });
   ingestBatch(db, inputs);
 }
+
+/**
+ * Mock mode never polls, so the sample's poll history is rebuilt on every startup relative to `now`:
+ * an earlier run with one failed company, then a clean run (inserted last, so it is the latest).
+ */
+export function seedSamplePollRuns(db: Database.Database, now: Date): void {
+  const ago = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
+  const insert = db.prepare(
+    "INSERT INTO poll_run (started_at, finished_at, requests, filings_new, signals_new, errors) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  db.transaction(() => {
+    db.prepare("DELETE FROM poll_run").run();
+    insert.run(ago(121), ago(120), 20, 0, 0, 1);
+    insert.run(ago(21), ago(20), 20, 0, 0, 0);
+  })();
+}

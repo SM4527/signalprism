@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import { seedSample } from "@/lib/seed-sample";
+import { seedSample, seedSamplePollRuns } from "@/lib/seed-sample";
 import { seedDefaults } from "@/lib/signals/rules";
 
 /** Seeds the in-memory database the route handlers open (DB_PATH=:memory:) with the sample data. */
@@ -9,6 +9,7 @@ export function seedRouteDb() {
   const db = getDb(":memory:");
   seedDefaults(db);
   seedSample(db, new Date().toISOString().slice(0, 10));
+  seedSamplePollRuns(db, new Date());
   return db;
 }
 

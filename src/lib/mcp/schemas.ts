@@ -105,6 +105,7 @@ export const StatusResponse = z.strictObject({
       errors: z.number().int(),
     })
     .nullable(),
+  last_success_at: etTime("Last poll run that finished and mostly worked").nullable(),
   paused_until: etTime("SEC polling is paused until").nullable(),
   parse_errors: z.number().int().describe("Filings stored with a parse error"),
 });

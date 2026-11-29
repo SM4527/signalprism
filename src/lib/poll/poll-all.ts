@@ -6,6 +6,8 @@ export interface PollStatus {
   lastRun: { started_at: string; finished_at: string | null; requests: number; filings_new: number; signals_new: number; errors: number } | null;
   /** ISO time SEC polling is paused until, or null. Shown as a banner. */
   pausedUntil: string | null;
+  /** finished_at of the latest run that finished and mostly worked (errors = 0 or errors < requests), or null. */
+  lastSuccessAt: string | null;
 }
 
 export function getPollStatus(db: Database.Database, now: Date): PollStatus {
@@ -13,7 +15,17 @@ export function getPollStatus(db: Database.Database, now: Date): PollStatus {
     .prepare("SELECT started_at, finished_at, requests, filings_new, signals_new, errors FROM poll_run ORDER BY id DESC LIMIT 1")
     .get() as PollStatus["lastRun"] | undefined;
   const until = db.prepare("SELECT max(backoff_until) FROM poll_run").pluck().get() as string | null;
-  return { lastRun: lastRun ?? null, pausedUntil: until && Date.parse(until) > now.getTime() ? until : null };
+  const lastSuccessAt = db
+    .prepare(
+      "SELECT finished_at FROM poll_run WHERE finished_at IS NOT NULL AND (errors = 0 OR errors < requests) ORDER BY id DESC LIMIT 1",
+    )
+    .pluck()
+    .get() as string | undefined;
+  return {
+    lastRun: lastRun ?? null,
+    pausedUntil: until && Date.parse(until) > now.getTime() ? until : null,
+    lastSuccessAt: lastSuccessAt ?? null,
+  };
 }
 
 /** One pass over every active company. Skipped while paused; stops at once when SEC pauses us. */
