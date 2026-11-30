@@ -48,11 +48,15 @@ export class FakeSec {
   }
 
   private fixture(path: string): string | undefined {
-    const file = path.startsWith("/submissions/")
-      ? join(FIXTURES, "submissions", path.split("/").pop()!)
-      : path.startsWith("/Archives/")
-        ? join(FIXTURES, "form4", path.split("/").pop()!)
-        : null;
+    const name = path.split("/").pop();
+    const safeName =
+      name && name !== "." && name !== ".." && /^[A-Za-z0-9._-]+$/.test(name) ? name : null;
+    const file =
+      safeName && path.startsWith("/submissions/")
+        ? join(FIXTURES, "submissions", safeName)
+        : safeName && path.startsWith("/Archives/")
+          ? join(FIXTURES, "form4", safeName)
+          : null;
     if (path === "/files/company_tickers.json") return JSON.stringify(TICKERS);
     try {
       return file ? readFileSync(file, "utf8") : undefined;
