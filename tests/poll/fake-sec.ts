@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { join } from "node:path";
+import { join, resolve, relative } from "node:path";
 import type { AddressInfo } from "node:net";
 import { SecClient } from "@/lib/sec/client";
 import { RateLimiter } from "@/lib/sec/limiter";
@@ -51,12 +51,17 @@ export class FakeSec {
     const name = path.split("/").pop();
     const safeName =
       name && name !== "." && name !== ".." && /^[A-Za-z0-9._-]+$/.test(name) ? name : null;
+    const baseDir = path.startsWith("/submissions/")
+      ? join(FIXTURES, "submissions")
+      : path.startsWith("/Archives/")
+        ? join(FIXTURES, "form4")
+        : null;
+    const candidate = safeName && baseDir ? resolve(baseDir, safeName) : null;
+    const rel = candidate && baseDir ? relative(baseDir, candidate) : null;
     const file =
-      safeName && path.startsWith("/submissions/")
-        ? join(FIXTURES, "submissions", safeName)
-        : safeName && path.startsWith("/Archives/")
-          ? join(FIXTURES, "form4", safeName)
-          : null;
+      candidate && rel !== null && rel !== "" && !rel.startsWith("..") && !rel.startsWith("/")
+        ? candidate
+        : null;
     if (path === "/files/company_tickers.json") return JSON.stringify(TICKERS);
     try {
       return file ? readFileSync(file, "utf8") : undefined;
