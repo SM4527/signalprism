@@ -56,7 +56,7 @@ flowchart LR
 
 Both stacks reach FolioPrism over a shared Docker network. Create it once before the first start: `docker network create prism`.
 
-```
+```bash
 ./scripts/start.sh     # http://127.0.0.1:8500
 ./scripts/logs.sh
 ./scripts/stop.sh
@@ -66,7 +66,7 @@ Both stacks reach FolioPrism over a shared Docker network. Create it once before
 
 Add or remove tickers by hand with the scripts inside the running container (tickers come only from the command line). The first `scripts/watch-add.ts` run loads the ticker map: from SEC in live mode, from a fixture in mock mode.
 
-```
+```bash
 docker compose -f docker/compose.yaml exec app node scripts/watch-add.ts ACMR FLCN        # sample stack
 docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/watch-add.ts TICKER   # personal stack
 ```
@@ -75,7 +75,7 @@ Use `scripts/watch-remove.ts` the same way. Unknown tickers are reported, not ad
 
 The scheduler polls every 30 minutes on weekdays 06:00-22:30 ET and every 3 hours otherwise, so new tickers wait for the next tick. To poll right away (live mode only; the running scheduler does the poll and the script prints its counts):
 
-```
+```bash
 docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/poll-now.ts
 ```
 
@@ -113,7 +113,7 @@ Live data for your real watch list, on its own port (8510, set by `PERSONAL_PORT
 
 Create `.env.personal` in the repository root (it is never committed):
 
-```
+```ini
 PERSONAL_PORT=<port>
 SEC_USER_AGENT="Your Name your@email.example"
 PRISM_NET_HOSTS=folioprism-personal-app
@@ -124,7 +124,7 @@ PUSHOVER_USER_KEY=...
 
 `SEC_USER_AGENT` is required in live mode. `FOLIOPRISM_URL` is optional and points at your personal FolioPrism container (`folioprism-personal-app`, internal port 3000); its host must also be listed in `PRISM_NET_HOSTS`. Pushover keys are optional; without them nothing is sent.
 
-```
+```bash
 ./scripts/personal-start.sh   # http://127.0.0.1:<PERSONAL_PORT>
 ./scripts/personal-restart.sh   # rebuild and restart, data kept
 ./scripts/personal-logs.sh
@@ -150,7 +150,7 @@ PUSHOVER_USER_KEY=...
 
 ## Development
 
-```
+```bash
 npm install
 npm run lint
 npm test
@@ -162,7 +162,7 @@ Dockerfile and compose files live in `docker/`.
 
 `npm run privacy` scans for personal data and the personal ports. The pre-push hook in `scripts/hooks/pre-push` runs it on the commits being pushed and refuses a dirty tracked tree. Enable it once per clone:
 
-```
+```bash
 git config core.hooksPath scripts/hooks
 ```
 
