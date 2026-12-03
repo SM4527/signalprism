@@ -52,7 +52,7 @@ flowchart LR
 | Compose file | `docker/compose.yaml` (project `signalprism-sample`) | `docker/compose.personal.yml` (project `signalprism-personal`) |
 | Config | Built into the compose file | `.env.personal` (never committed) |
 | Volume | `data/sample` | `data/local` |
-| Scripts | `start.sh`, `restart.sh`, `logs.sh`, `stop.sh` | `personal-start.sh`, `personal-logs.sh`, `personal-stop.sh` |
+| Scripts | `start.sh`, `restart.sh`, `logs.sh`, `stop.sh` | `personal-start.sh`, `personal-restart.sh`, `personal-logs.sh`, `personal-stop.sh` |
 
 Both stacks reach FolioPrism over a shared Docker network. Create it once before the first start: `docker network create prism`.
 
@@ -126,6 +126,7 @@ PUSHOVER_USER_KEY=...
 
 ```
 ./scripts/personal-start.sh   # http://127.0.0.1:<PERSONAL_PORT>
+./scripts/personal-restart.sh   # rebuild and restart, data kept
 ./scripts/personal-logs.sh
 ./scripts/personal-stop.sh
 ```
