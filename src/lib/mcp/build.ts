@@ -5,12 +5,13 @@ import { clustersSince, type ClusterDetail } from "@/lib/queries/clusters";
 import { companyByTicker, listWatchlist } from "@/lib/queries/companies";
 import { DEFAULT_FILTERS, MAX_ROWS, listSignals, signalsForIssuer, type SignalListRow } from "@/lib/queries/signals";
 import { parseErrors } from "@/lib/queries/status";
+import type { EnrichmentRow } from "@/lib/enrich/store";
 import { getPollStatus } from "@/lib/poll/poll-all";
 import { ROLES } from "@/lib/sec/roles";
 import { filingIndexUrl } from "@/lib/sec/links";
 import { addDays, monthsBefore } from "@/lib/signals/dates";
 import {
-  ClustersResponse, SignalsResponse, StatusResponse, TickerResponse, type ClusterItem, type SignalItem,
+  ClustersResponse, SignalsResponse, StatusResponse, TickerResponse, type ClusterItem, type EnrichmentItem, type SignalItem,
 } from "./schemas";
 
 const flag = z.enum(["1", "true", "0", "false"]).transform((v) => v === "1" || v === "true");
@@ -40,6 +41,29 @@ function badges(s: SignalListRow): string[] {
   ].filter((b): b is string => !!b);
 }
 
+const enrichmentItem = (e: EnrichmentRow): EnrichmentItem => ({
+  status: e.status,
+  as_of: formatEt(e.asOf),
+  close: e.close,
+  close_date: e.closeDate,
+  dma200: e.dma200,
+  pct_vs_dma: e.pctVsDma,
+  high_52w: e.high52w,
+  low_52w: e.low52w,
+  pos_52w: e.pos52w,
+  eps_ttm: e.epsTtm,
+  eps_basis: e.epsBasis,
+  eps_q4_derived: e.epsQ4Derived,
+  pe_ttm: e.peTtm,
+  pe_at_insider_price: e.peAtInsiderPrice,
+  bvps: e.bvps,
+  pb: e.pb,
+  equity_includes_nci: e.equityIncludesNci,
+  fundamentals_period_end: e.fundamentalsPeriodEnd,
+  price_source: e.priceSource,
+  null_reasons: Object.fromEntries(Object.entries(e.reasons.fields).flatMap(([k, v]) => (v ? [[k, v]] : []))),
+});
+
 export const signalItem = (s: SignalListRow): SignalItem => ({
   ticker: s.ticker,
   company: s.issuerName,
@@ -60,6 +84,7 @@ export const signalItem = (s: SignalListRow): SignalItem => ({
   rule_match: s.matchesRule,
   held_via: s.heldVia,
   sec_url: filingIndexUrl(s.issuerCik, s.accession),
+  enrichment: s.enrichment && enrichmentItem(s.enrichment),
 });
 
 const clusterItem = (c: ClusterDetail): ClusterItem => ({

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadConfig } from "@/lib/config";
 import { openDb } from "@/lib/db";
 import { SecFactsSource } from "@/lib/enrich/facts-source";
 import { ensureFacts } from "@/lib/enrich/facts-cache";
@@ -37,6 +38,8 @@ interface Opts {
   prices?: TestPrices | null;
   timeoutMs?: number;
   budgetMs?: number;
+  windowDays?: number;
+  clock?: () => number;
 }
 
 function setup(o: Opts = {}) {
@@ -52,6 +55,8 @@ function setup(o: Opts = {}) {
     price: prices,
     timeoutMs: o.timeoutMs ?? 5000,
     pollBudgetMs: o.budgetMs ?? 30_000,
+    priceWindowDays: o.windowDays,
+    clock: o.clock,
     log: () => undefined,
   });
   return { db, prices, enricher, client };
@@ -163,13 +168,29 @@ describe("caches", () => {
 });
 
 describe("backfill rule", () => {
-  it("a signal filed 7 days before enrichment gets the price half, one filed 8 days before does not", async () => {
-    const c = setup();
+  it("the window is ENRICH_PRICE_WINDOW_DAYS, 7 by default", () => {
+    expect(loadConfig({}).ENRICH_PRICE_WINDOW_DAYS).toBe(7);
+    expect(loadConfig({ ENRICH_PRICE_WINDOW_DAYS: "400" }).ENRICH_PRICE_WINDOW_DAYS).toBe(400);
+  });
+
+  it("a wider window gives older signals the price half; a window of 0 only today's", async () => {
+    const wide = setup({ windowDays: 30 });
+    const r = await ingest(wide, "synthetic_ceo_multi_p.xml", "T-W", "2026-10-20");
+    expect(row(wide, r.signalIds[0])).toMatchObject({ status: "ok" });
+    expect(row(wide, r.signalIds[0]).close).not.toBeNull();
+    const none = setup({ windowDays: 0 });
+    const n = await ingest(none, "synthetic_ceo_multi_p.xml", "T-N", "2026-11-05");
+    expect(row(none, n.signalIds[0]).close).toBeNull();
+    expect(none.prices!.calls).toBe(0);
+  });
+
+  it("a signal filed 7 days before enrichment gets the price half, one filed 8 days before does not (default window)", async () => {
+    const c = setup({ windowDays: 7 });
     const seven = await ingest(c, "synthetic_ceo_multi_p.xml", "T-7", "2026-10-30");
     expect(row(c, seven.signalIds[0]).close).not.toBeNull();
     const calls = c.prices!.calls;
 
-    const d = setup();
+    const d = setup({ windowDays: 7 });
     const eight = await ingest(d, "synthetic_ceo_multi_p.xml", "T-8", "2026-10-29");
     expect(d.prices!.calls).toBe(0);
     const e = row(d, eight.signalIds[0]);
@@ -474,5 +495,126 @@ describe("safety", () => {
     const r = await ingest(c, "synthetic_ceo_multi_p.xml", "T-1", FRESH);
     expect(r.status).toBe("ok");
     expect(alerts(c)).toBe(1);
+  });
+});
+
+describe("sweep safety", () => {
+  const MIN = 60_000;
+
+  /** An enricher whose clock the test moves, over a database holding one ingested ACME signal. */
+  async function waiting(prices: TestPrices) {
+    const time = { t: Date.parse("2026-11-06T15:00:00Z") };
+    const c = setup({ prices, clock: () => time.t, timeoutMs: 5000 });
+    const r = await ingest(c, "synthetic_ceo_multi_p.xml", "T-1", FRESH);
+    return { c, time, id: r.signalIds[0] };
+  }
+  const wait = (c: Ctx, id: number) => {
+    c.db.prepare("UPDATE enrichment SET status = 'timeout' WHERE signal_id = ?").run(id); // as if left waiting by a restart
+  };
+  const empty = (c: Ctx) => {
+    c.db.prepare("DELETE FROM price_bar").run();
+    c.db.prepare("DELETE FROM price_fetch").run();
+    c.db.prepare("DELETE FROM company_facts_cache").run();
+  };
+
+  it("provider down across 3 polls: one attempt, then none", async () => {
+    const prices = new TestPrices();
+    const { c, time, id } = await waiting(prices);
+    wait(c, id);
+    empty(c);
+    prices.fail = new PriceProviderError("unavailable", "down");
+    prices.calls = 0;
+    const requests = fake.requests.length;
+    for (let poll = 0; poll < 3; poll++) {
+      c.enricher.sweep(new Date(time.t));
+      await c.enricher.idle();
+      time.t += 10 * MIN;
+    }
+    expect(prices.calls).toBe(1);
+    expect(fake.requests.length - requests).toBe(1); // one companyfacts request too
+    expect(row(c, id).status).toBe("partial"); // settled by the one failed attempt, so later sweeps skip it
+  });
+
+  it("a key that failed less than 30 minutes ago is left alone, and tried again after", async () => {
+    const prices = new TestPrices();
+    prices.fail = new PriceProviderError("unavailable", "down");
+    const { c, time, id } = await waiting(prices); // the ingest's own attempt failed at t0
+    expect(prices.calls).toBe(1);
+    empty(c);
+    wait(c, id);
+    time.t += 10 * MIN;
+    c.enricher.sweep(new Date(time.t));
+    await c.enricher.idle();
+    expect(prices.calls).toBe(1);
+    expect(row(c, id).status).toBe("timeout");
+
+    time.t += 21 * MIN; // 31 minutes since the failure
+    c.enricher.sweep(new Date(time.t));
+    await c.enricher.idle();
+    expect(prices.calls).toBe(2);
+  });
+
+  it("two waiting rows of the same ticker start one fetch, and a hung fetch is joined, not doubled", async () => {
+    const prices = new TestPrices();
+    const { c, time, id } = await waiting(prices);
+    const second = await ingest(c, "synthetic_p_mixed_codes.xml", "T-2", FRESH);
+    const id2 = second.signalIds[0];
+    empty(c);
+    wait(c, id);
+    wait(c, id2);
+    prices.calls = 0;
+    const requests = fake.requests.length;
+    prices.gate = deferred().promise; // the fetch hangs
+    c.enricher.sweep(new Date(time.t));
+    expect(prices.calls).toBe(1);
+    c.enricher.sweep(new Date(time.t + MIN));
+    c.enricher.sweep(new Date(time.t + 2 * MIN));
+    expect(prices.calls).toBe(1);
+    expect(fake.requests.length - requests).toBeLessThanOrEqual(1);
+  });
+
+  it("background fetches count in price_call_hourly like any other", async () => {
+    const prices = new TestPrices();
+    const { c, time, id } = await waiting(prices);
+    const before = c.db.prepare("SELECT coalesce(sum(calls), 0) FROM price_call_hourly").pluck().get() as number;
+    empty(c);
+    wait(c, id);
+    c.enricher.sweep(new Date(time.t));
+    await c.enricher.idle();
+    expect(c.db.prepare("SELECT sum(calls) FROM price_call_hourly").pluck().get()).toBe(before + 1);
+    expect(row(c, id).status).toBe("ok");
+  });
+});
+
+describe("push line at evaluation time", () => {
+  it("an ok snapshot puts the valuation line in the queued alert, after the score line, title unchanged", async () => {
+    const c = setup();
+    const r = await ingest(c, "synthetic_ceo_multi_p.xml", "T-1", FRESH);
+    expect(row(c, r.signalIds[0]).status).toBe("ok");
+    const p = payload(c);
+    const lines = p.body.split("\n") as string[];
+    const at = lines.findIndex((l) => l.startsWith("Score "));
+    expect(lines[at + 1]).toMatch(/^P\/E \d+\.\d \(\d+\.\d at buy\) · \d+% (above|below) 200-DMA · 52w \d+%$/);
+    expect(p.body.length).toBeLessThanOrEqual(1024);
+    expect(p.title).not.toMatch(/P\/E/);
+  });
+
+  it("a partial snapshot shows the parts it has; a timeout or failed one shows none", async () => {
+    const down = new TestPrices();
+    down.fail = new PriceProviderError("unavailable", "x");
+    const partial = setup({ prices: down });
+    await ingest(partial, "synthetic_ceo_multi_p.xml", "T-1", FRESH);
+    expect(payload(partial).body).toMatch(/\nP\/E \d+\.\d at buy$/); // fundamentals only: P/E at the insider's price
+
+    fake.rules = [{ match: "companyfacts", status: 500, times: 99 }];
+    const failed = setup({ prices: down });
+    await ingest(failed, "synthetic_ceo_multi_p.xml", "T-1", FRESH);
+    expect(payload(failed).body).not.toMatch(/P\/E|200-DMA|52w/);
+  });
+
+  it("an older signal (no price half) still shows P/E at the buy price", async () => {
+    const c = setup({ windowDays: 0 });
+    await ingest(c, "synthetic_ceo_multi_p.xml", "T-1", "2026-11-04");
+    expect(payload(c).body).toMatch(/\nP\/E \d+\.\d at buy$/);
   });
 });

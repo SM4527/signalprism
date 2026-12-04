@@ -4,6 +4,7 @@ import { migrate } from "@/lib/db";
 import { FACTS_MAX_AGE_MS, ensureFacts, errorClass, loadFacts } from "@/lib/enrich/facts-cache";
 import { FixtureFactsSource, NoFactsError, SecFactsSource } from "@/lib/enrich/facts-source";
 import { countPriceCall, priceCallsInHour, priceCallsOnEtDay } from "@/lib/enrich/price-calls";
+import { computeTtmEps } from "@/lib/enrich/fundamentals";
 import { PriceProviderError } from "@/lib/enrich/price-provider";
 import { companyFactsUrl, fetchCompanyFacts } from "@/lib/sec/companyfacts";
 import { latestPeriodic } from "@/lib/sec/submissions";
@@ -132,6 +133,14 @@ describe("sources and helpers", () => {
     expect((await src.get("0000789019")).entityName).toMatch(/MICROSOFT/i);
     await expect(src.get("0000000001")).rejects.toBeInstanceOf(NoFactsError);
     expect(fake.requests).toHaveLength(0);
+  });
+
+  it("the CAT and GSBD fixtures are served by CIK and give a TTM EPS", async () => {
+    const src = new FixtureFactsSource();
+    for (const cik of ["0000018230", "0001572694"]) {
+      const f = await src.get(cik);
+      expect(computeTtmEps(f, "2026-12-03")).toMatchObject({ reason: null, derivedQ4: true });
+    }
   });
 
   it("the raw shape served by the fake round-trips through the trim", () => {

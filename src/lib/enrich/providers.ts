@@ -60,6 +60,7 @@ export function buildEnricher(
     price: price.provider,
     timeoutMs: config.ENRICH_TIMEOUT_MS,
     pollBudgetMs: config.ENRICH_POLL_BUDGET_MS,
+    priceWindowDays: config.ENRICH_PRICE_WINDOW_DAYS,
     factsAsOf: mock ? MOCK_FACTS_AS_OF : undefined,
   });
 }

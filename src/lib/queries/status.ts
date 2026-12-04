@@ -101,3 +101,21 @@ export const pendingFetchFailures = (db: Database.Database): number =>
     )
     .pluck()
     .get() as number;
+
+export interface EnrichmentStatusInfo {
+  /** Rows by status (ok, partial, failed, timeout). */
+  counts: Record<string, number>;
+  /** Newest enrichment that recorded an error: short error classes only, never a message or key. */
+  lastError: { at: string; ticker: string | null; error: string } | null;
+}
+
+export function enrichmentStatus(db: Database.Database): EnrichmentStatusInfo {
+  const rows = db.prepare("SELECT status, count(*) AS n FROM enrichment GROUP BY status").all() as { status: string; n: number }[];
+  const last = db
+    .prepare("SELECT as_of, ticker, error FROM enrichment WHERE error IS NOT NULL ORDER BY as_of DESC, id DESC LIMIT 1")
+    .get() as { as_of: string; ticker: string | null; error: string } | undefined;
+  return {
+    counts: Object.fromEntries(rows.map((r) => [r.status, r.n])),
+    lastError: last ? { at: last.as_of, ticker: last.ticker, error: last.error } : null,
+  };
+}

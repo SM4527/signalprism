@@ -35,6 +35,8 @@ const schema = z
     ENRICH_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
     /** Cap on the total time one poll spends waiting for enrichment fetches. */
     ENRICH_POLL_BUDGET_MS: z.coerce.number().int().min(0).default(30_000),
+    /** Signals filed more than this many days before enrichment get no price half (first-run history). */
+    ENRICH_PRICE_WINDOW_DAYS: z.coerce.number().int().min(0).default(7),
     /** `mock` (sample stack only), `none`, or a live provider's name. Default: mock in mock mode, none in live mode. */
     PRICE_PROVIDER: z.string().optional(),
     /** Read only by a live price provider and never logged or stored. */

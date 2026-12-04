@@ -49,8 +49,13 @@ function addLateValuation(db: Database.Database, row: Row): void {
   if (row.kind !== "signal" || row.signal_id === null) return;
   const alert = alertOf(row);
   if (hasValuationLine(alert.body)) return;
-  const e = loadEnrichment(db, row.signal_id);
-  const line = e && (e.status === "ok" || e.status === "partial") ? valuationLine(e) : null;
+  let line: string | null = null;
+  try {
+    const e = loadEnrichment(db, row.signal_id);
+    line = e && (e.status === "ok" || e.status === "partial") ? valuationLine(e) : null;
+  } catch {
+    return; // the line is optional; the alert goes out as stored
+  }
   if (!line) return;
   row.payload_json = JSON.stringify({ ...alert, body: withValuationLine(alert.body, line) });
   db.prepare("UPDATE notification_log SET payload_json = ? WHERE id = ?").run(row.payload_json, row.id);

@@ -5,6 +5,8 @@ test.skip(!process.env.SHOTS, "set SHOTS=1 to capture screenshots");
 test.use({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
 
 const pages = [
+  { name: "valuation-card", path: "/ticker/ACMR", target: "valuation-card" },
+  { name: "signals-columns", path: "/?days=365", columns: true },
   { name: "signals", path: "/?days=365" },
   { name: "ticker", path: "/ticker/EVMD" },
   { name: "watchlist", path: "/watchlist", fullPage: true },
@@ -12,10 +14,12 @@ const pages = [
   { name: "status", path: "/status" },
 ];
 
-for (const { name, path, fullPage } of pages) {
-  test(`screenshot ${name}`, async ({ page }) => {
+for (const { name, path, fullPage, target, columns } of pages as { name: string; path: string; fullPage?: boolean; target?: string; columns?: boolean }[]) {
+  test(`screenshot ${name}`, async ({ page, context }) => {
+    if (columns) await context.addCookies([{ name: "sp_cols", value: "pe,dma", url: "http://127.0.0.1:8500" }]);
     await page.goto(path);
     await expect(page.getByText("SAMPLE DATA")).toBeVisible();
-    await page.screenshot({ path: `docs/screenshots/${name}.png`, fullPage });
+    if (target) await page.getByTestId(target).screenshot({ path: `docs/screenshots/${name}.png` });
+    else await page.screenshot({ path: `docs/screenshots/${name}.png`, fullPage });
   });
 }

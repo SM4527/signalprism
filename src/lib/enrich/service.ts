@@ -16,8 +16,12 @@ import type { PriceProvider } from "./price-provider";
 import { saveEnrichment, loadEnrichment, type EnrichStatus } from "./store";
 import { computeTrend, type Trend } from "./trend";
 
-/** Only signals filed within this many days get the price half; older ones are first-run history. */
-export const PRICE_WINDOW_DAYS = 7;
+/** Default for ENRICH_PRICE_WINDOW_DAYS: only signals filed within this many days get the price half. */
+export const DEFAULT_PRICE_WINDOW_DAYS = 7;
+/** The sweep only looks at waiting rows of signals filed within this many days. */
+export const SWEEP_DAYS = 7;
+/** A fetch key (a ticker's prices, a CIK's facts) that failed less than this long ago is not started again in the background. */
+export const RETRY_COOLDOWN_MS = 30 * 60_000;
 /** A superseded signal's enrichment is reused when younger than this. */
 export const REUSE_MAX_AGE_MS = 86_400_000;
 
@@ -29,6 +33,10 @@ export interface EnricherDeps {
   timeoutMs: number;
   /** Cap on the total time one poll spends awaiting prefetches. */
   pollBudgetMs: number;
+  /** Signals filed more than this many days before enrichment get no price half (default 7). */
+  priceWindowDays?: number;
+  /** Milliseconds clock for the retry cool-down (tests). */
+  clock?: () => number;
   /** Reference date for the fundamentals staleness check; mock mode pins it to the fixtures' capture date. */
   factsAsOf?: string;
   log?: (msg: string) => void;
@@ -77,6 +85,10 @@ export class Enricher {
   readonly pollBudgetMs: number;
   private d: EnricherDeps;
   private inflight = new Map<string, Entry>();
+  /** One fetch at a time per CIK (facts) and per ticker (prices), whoever asks. */
+  private factsInflight = new Map<string, Promise<Half>>();
+  private priceInflight = new Map<string, Promise<Half>>();
+  private failedAt = new Map<string, number>();
 
   constructor(deps: EnricherDeps) {
     this.d = deps;
@@ -86,6 +98,14 @@ export class Enricher {
 
   private log(msg: string) {
     (this.d.log ?? ((m) => console.log(`[enrich] ${m}`)))(msg);
+  }
+
+  private get window(): number {
+    return this.d.priceWindowDays ?? DEFAULT_PRICE_WINDOW_DAYS;
+  }
+
+  private clock(): number {
+    return (this.d.clock ?? Date.now)();
   }
 
   /** Name of the price provider in use, or null. */
@@ -120,11 +140,43 @@ export class Enricher {
     }
   }
 
-  private start(key: string, t: Target, asOf: string): Entry {
+  private cooling(key: string): boolean {
+    const at = this.failedAt.get(key);
+    return at !== undefined && this.clock() - at < RETRY_COOLDOWN_MS;
+  }
+
+  /**
+   * One half as a shared promise: a fetch already running for the same CIK or ticker is joined, never doubled.
+   * A background start (the sweep) returns null instead of starting when the key failed in the last 30 minutes.
+   * A foreground start (a filing being ingested) always runs.
+   */
+  private half(kind: "facts" | "price", t: Target, now: Date, background: boolean): Promise<Half> | null {
+    if (kind === "price" && (!t.withPrice || !t.ticker || !this.d.price)) return this.priceHalf(t, now); // skipped, no request
+    const name = kind === "facts" ? t.cik : t.ticker!;
+    const map = kind === "facts" ? this.factsInflight : this.priceInflight;
+    const existing = map.get(name);
+    if (existing) return existing;
+    if (background && this.cooling(`${kind}:${name}`)) return null;
+    const run = kind === "facts" ? this.factsHalf(t, now) : this.priceHalf(t, now);
+    const p = run.then((h) => {
+      map.delete(name);
+      if (h.state === "error" && !h.pausedUntil) this.failedAt.set(`${kind}:${name}`, this.clock());
+      else this.failedAt.delete(`${kind}:${name}`);
+      return h;
+    });
+    map.set(name, p);
+    return p;
+  }
+
+  private start(key: string, t: Target, asOf: string, background = false): Entry | null {
     const now = new Date(asOf);
+    const facts = this.half("facts", t, now, background);
+    const price = this.half("price", t, now, background);
+    if (!facts && !price) return null;
+    const cooldown: Half = { state: "skipped", reason: "cooldown" };
     const entry: Entry = { promise: undefined as unknown as Promise<PrefetchResult>, ids: new Set(), asOf, result: null };
-    entry.promise = Promise.all([this.factsHalf(t, now), this.priceHalf(t, now)]).then(([facts, price]) => {
-      entry.result = { facts, price };
+    entry.promise = Promise.all([facts ?? cooldown, price ?? cooldown]).then(([f, p]) => {
+      entry.result = { facts: f, price: p };
       this.inflight.delete(key);
       this.reenrich(entry);
       return entry.result;
@@ -147,7 +199,7 @@ export class Enricher {
 
   private async run(t: Target, asOf: string, budget?: PollBudget): Promise<{ outcome: Outcome; entry: Entry }> {
     const key = `${t.cik}|${t.ticker ?? ""}|${t.withPrice ? 1 : 0}`;
-    const entry = this.inflight.get(key) ?? this.start(key, t, asOf);
+    const entry = this.inflight.get(key) ?? this.start(key, t, asOf)!;
     const wait = Math.min(this.timeoutMs, budget ? Math.max(budget.leftMs, 0) : Infinity);
     if (wait <= 0) return { outcome: { kind: "pending" }, entry };
     const started = Date.now();
@@ -176,7 +228,7 @@ export class Enricher {
     const known = this.d.db.prepare("SELECT ticker FROM company WHERE cik = ?").pluck().get(cik) as string | undefined;
     const ticker = normalizeTicker(parsed.form4.tickerRaw, cik, new Map(known ? [[cik, known]] : []));
     const asOf = i.now.toISOString();
-    const t: Target = { cik, ticker, withPrice: daysBetween(i.filedAt, etDate(asOf)) <= PRICE_WINDOW_DAYS };
+    const t: Target = { cik, ticker, withPrice: daysBetween(i.filedAt, etDate(asOf)) <= this.window };
     const { outcome, entry } = await this.run(t, asOf, i.budget);
     if (outcome?.kind === "done" && outcome.result.facts.state === "error" && outcome.result.facts.pausedUntil) {
       throw new SecPaused(outcome.result.facts.pausedUntil);
@@ -224,6 +276,7 @@ export class Enricher {
     const gone = (which: "facts" | "price"): HalfState & { state: "failed" | "pending" } => {
       if (outcome?.kind === "done") {
         const h = outcome.result[which];
+        if (h.state === "skipped" && h.reason === "cooldown") return { state: "pending", reason: "timeout" };
         return { state: "failed", reason: "price_unavailable", error: h.state === "error" ? h.error : "no_data" };
       }
       return { state: "pending", reason: "timeout" };
@@ -256,7 +309,7 @@ export class Enricher {
     // Price half.
     let price: HalfState;
     let trend: Trend;
-    if (daysBetween(s.filed_at, asOfDay) > PRICE_WINDOW_DAYS) {
+    if (daysBetween(s.filed_at, asOfDay) > this.window) {
       price = { state: "skipped", reason: "backfill_no_price" };
       trend = noTrend("backfill_no_price");
     } else if (!ticker) {
@@ -349,13 +402,13 @@ export class Enricher {
   sweep(now: Date): number {
     const { db } = this.d;
     const asOf = now.toISOString();
-    const since = addDays(etDate(asOf), -PRICE_WINDOW_DAYS);
+    const today = etDate(asOf);
     const rows = db
       .prepare(
-        `SELECT e.signal_id AS id, e.cik, e.ticker FROM enrichment e JOIN signal s ON s.id = e.signal_id
+        `SELECT e.signal_id AS id, e.cik, e.ticker, f.filed_at FROM enrichment e JOIN signal s ON s.id = e.signal_id
          JOIN filing f ON f.id = s.filing_id WHERE e.status = 'timeout' AND f.filed_at >= ?`,
       )
-      .all(since) as { id: number; cik: string; ticker: string | null }[];
+      .all(addDays(today, -SWEEP_DAYS)) as { id: number; cik: string; ticker: string | null; filed_at: string }[];
     let healed = 0;
     for (const r of rows) {
       try {
@@ -364,9 +417,11 @@ export class Enricher {
           healed++;
           continue;
         }
-        const t: Target = { cik: r.cik, ticker: r.ticker, withPrice: true };
-        const key = `${t.cik}|${t.ticker ?? ""}|1`;
-        (this.inflight.get(key) ?? this.start(key, t, asOf)).ids.add(r.id);
+        const t: Target = { cik: r.cik, ticker: r.ticker, withPrice: daysBetween(r.filed_at, today) <= this.window };
+        const key = `${t.cik}|${t.ticker ?? ""}|${t.withPrice ? 1 : 0}`;
+        // Two waiting rows of one ticker share one entry, and so one fetch; a key that failed lately is left alone.
+        const entry = this.inflight.get(key) ?? this.start(key, t, asOf, true);
+        entry?.ids.add(r.id);
       } catch (e) {
         this.log(`sweep skipped a signal: ${errorClass(e)}`);
       }

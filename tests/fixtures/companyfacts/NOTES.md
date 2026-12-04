@@ -3,6 +3,8 @@
 Trimmed to the tags in `src/lib/sec/companyfacts-schema.ts` by `npm run trim:facts` (raw downloads live in the gitignored `raw/`). Real files are large, well-known companies saved from SEC; synthetic files are made up (issuers, CIKs 91000xx).
 
 - `ATT_CIK0000732717.json` - calendar year; no `StockholdersEquity` (NCI-inclusive tag less `MinorityInterest`); Q4 must be derived from the 10-K.
+- `CAT_CIK0000018230.json` - calendar year; NCI-inclusive equity less `MinorityInterest`; Q4 derived; both a cover-page and a us-gaap share count.
+- `GSBD_CIK0001572694.json` - a business development company: `StockholdersEquity` as filed and EPS tags that do produce four quarters (Q4 derived), so the `no_eps_facts` result is not triggered by this file (it stays covered by an inline test).
 - `JNJ_CIK0000200406.json` - 52/53-week fiscal year (364-day years, 91-day quarters); has both equity tags; Q4 derived across years.
 - `MSFT_CIK0000789019.json` - June fiscal year; `StockholdersEquity` as filed; a us-gaap share count next to the cover-page one.
 - `PG_CIK0000080424.json` - June fiscal year; NCI-inclusive equity less `MinorityInterest`.

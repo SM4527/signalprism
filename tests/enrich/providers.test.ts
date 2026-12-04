@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "@/lib/config";
 import { openDb } from "@/lib/db";
 import { buildEnricher, buildPriceProvider } from "@/lib/enrich/providers";
-import { loadEnrichment } from "@/lib/enrich/store";
 import { seedSampleEnriched } from "@/lib/seed-sample";
 import { seedDefaults } from "@/lib/signals/rules";
 
@@ -71,7 +70,7 @@ describe("the sample stack", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const db = openDb(":memory:");
     seedDefaults(db);
-    const enricher = buildEnricher(db, loadConfig({}), null, "http://127.0.0.1:1", NOW)!;
+    const enricher = buildEnricher(db, loadConfig({ ENRICH_PRICE_WINDOW_DAYS: "400" }), null, "http://127.0.0.1:1", NOW)!; // as in docker/compose.yaml
     await seedSampleEnriched(db, "2026-12-03", enricher);
     await enricher.idle();
     return { db, fetchSpy };
@@ -80,40 +79,49 @@ describe("the sample stack", () => {
   it("gives every seeded signal an enrichment row, with no network and nothing left waiting", async () => {
     const { db, fetchSpy } = await seeded();
     const signals = db.prepare("SELECT count(*) FROM signal").pluck().get() as number;
-    const rows = db.prepare("SELECT status, count(*) AS n FROM enrichment GROUP BY status").all() as { status: string; n: number }[];
-    expect(rows.reduce((n, r) => n + r.n, 0)).toBe(signals);
-    expect(rows.map((r) => r.status).sort()).toEqual(["failed", "ok"]);
+    const statuses = db.prepare("SELECT DISTINCT status FROM enrichment ORDER BY status").pluck().all();
+    expect(db.prepare("SELECT count(*) FROM enrichment").pluck().get()).toBe(signals);
+    expect(statuses).not.toContain("timeout");
+    expect(statuses).toEqual(expect.arrayContaining(["ok", "partial"]));
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 
-  it("a made-up company's fresh signal is complete; older ones, and real companies' signals, have fundamentals only", async () => {
+  it("with the sample's 400-day window every signal with a ticker gets the price half; real companies have no sample prices", async () => {
     const { db } = await seeded();
     const rows = db
-      .prepare(
-        `SELECT e.ticker, e.status, e.close, e.eps_ttm, e.error, f.filed_at, json_extract(e.reasons_json, '$.halves.price') AS price
-         FROM enrichment e JOIN signal s ON s.id = e.signal_id JOIN filing f ON f.id = s.filing_id`,
-      )
-      .all() as { ticker: string | null; status: string; close: string | null; eps_ttm: string | null; error: string | null; filed_at: string; price: string }[];
-    const fresh = rows.filter((r) => r.filed_at >= "2026-11-26");
-    expect(fresh.length).toBeGreaterThan(0);
-    for (const r of fresh) expect(r).toMatchObject({ status: "ok", price: "ok" });
-    expect(fresh.every((r) => r.close !== null && r.eps_ttm !== null)).toBe(true);
+      .prepare("SELECT e.ticker, e.status, e.close, e.eps_ttm, e.error, e.reasons_json FROM enrichment e")
+      .all() as { ticker: string | null; status: string; close: string | null; eps_ttm: string | null; error: string | null; reasons_json: string }[];
+    const halves = (r: { reasons_json: string }) => JSON.parse(r.reasons_json).halves as { fundamentals: string; price: string };
+    expect(rows.every((r) => halves(r).price !== "backfill_no_price")).toBe(true);
 
-    const old = rows.filter((r) => r.filed_at < "2026-11-26");
-    expect(old.every((r) => r.close === null && r.price === "backfill_no_price")).toBe(true);
-    const spg = rows.find((r) => r.ticker === "SPG")!; // a real company with a real companyfacts fixture
-    expect(spg).toMatchObject({ status: "ok", error: null });
+    const acme = rows.filter((r) => r.ticker === "ACMR");
+    expect(acme.length).toBeGreaterThan(0);
+    expect(acme.every((r) => r.status === "ok" && r.close !== null && r.eps_ttm !== null)).toBe(true);
+
+    // A real company: fundamentals from its real fixture, but no sample prices (partial, with the mock's not_found).
+    const spg = rows.find((r) => r.ticker === "SPG")!;
+    expect(spg).toMatchObject({ status: "partial", close: null, error: "price:PriceProviderError:not_found" });
     expect(spg.eps_ttm).not.toBeNull();
-    const noFacts = rows.filter((r) => r.status === "failed");
-    expect(noFacts.length).toBeGreaterThan(0);
-    expect(noFacts.every((r) => r.error === "facts:NoFactsError")).toBe(true);
 
-    const late = db
-      .prepare("SELECT s.id FROM signal s JOIN filing f ON f.id = s.filing_id WHERE f.accession_no = '9999999999-26-000016'")
-      .pluck()
-      .get() as number;
-    expect(loadEnrichment(db, late)!.reasons.halves.price).toBe("backfill_no_price");
+    // CAT and GSBD have real fixtures now; the signal with no ticker has neither prices nor facts.
+    for (const t of ["CAT", "GSBD"]) expect(rows.find((r) => r.ticker === t)!.eps_ttm).not.toBeNull();
+    const noTicker = rows.find((r) => r.ticker === null)!;
+    expect(halves(noTicker).price).toBe("no_ticker");
+    expect(halves(noTicker).fundamentals).toBe("no_facts");
+    vi.unstubAllGlobals();
+  });
+
+  it("with the default 7-day window only fresh signals have prices", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const db = openDb(":memory:");
+    seedDefaults(db);
+    const enricher = buildEnricher(db, loadConfig({}), null, "http://127.0.0.1:1", NOW)!;
+    await seedSampleEnriched(db, "2026-12-03", enricher);
+    const withPrice = db.prepare("SELECT count(*) FROM enrichment WHERE close IS NOT NULL").pluck().get() as number;
+    const total = db.prepare("SELECT count(*) FROM enrichment").pluck().get() as number;
+    expect(withPrice).toBeGreaterThan(0);
+    expect(withPrice).toBeLessThan(total / 2);
     vi.unstubAllGlobals();
   });
 });

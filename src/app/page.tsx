@@ -1,10 +1,13 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { Fragment } from "react";
 import { SignalBadges } from "@/components/badge";
+import { COLUMNS_COOKIE, ColumnToggle } from "@/components/column-toggle";
 import { ScoreBreakdown } from "@/components/score-breakdown";
 import { SecLink } from "@/components/sec-link";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
+import { fmtRatio, fmtSignedPct, reasonOf } from "@/lib/enrich/display";
 import { formatEt, formatIncrease, formatShares, formatUsd } from "@/lib/format";
 import { MAX_ROWS, listSignals, parseFilters } from "@/lib/queries/signals";
 import { ROLES } from "@/lib/sec/roles";
@@ -18,6 +21,10 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
   const filters = parseFilters(await searchParams);
   const today = formatEt(new Date().toISOString()).slice(0, 10);
   const rows = listSignals(getDb(loadConfig().DB_PATH), filters, today);
+  const cols = ((await cookies()).get(COLUMNS_COOKIE)?.value ?? "").split(",").filter(Boolean);
+  const showPe = cols.includes("pe");
+  const showDma = cols.includes("dma");
+  const span = 9 + +showPe + +showDma;
 
   return (
     <div className="space-y-3">
@@ -69,6 +76,8 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
         <button type="submit" className="rounded bg-secondary px-3 py-1 text-secondary-foreground">Apply</button>
       </form>
 
+      <ColumnToggle initial={cols} />
+
       <p className="text-xs text-muted-foreground">
         {rows.length} signal{rows.length === 1 ? "" : "s"} (max {MAX_ROWS})
       </p>
@@ -85,6 +94,8 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
               <th className="pr-3">Role</th>
               <th className="pr-3 text-right">Value</th>
               <th className="pr-3 text-right">Increase</th>
+              {showPe && <th className="pr-3 text-right" title="Price over trailing-12-month EPS (approx)">P/E</th>}
+              {showDma && <th className="pr-3 text-right" title="Close against its 200-day average">vs 200-DMA</th>}
               <th className="pr-3">Bought</th>
               <th className="pr-3">Filed</th>
               <th className="pr-3">Badges</th>
@@ -108,6 +119,16 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                     {formatUsd(s.value)}
                   </td>
                   <td className="pr-3 text-right font-mono">{formatIncrease(s.pctIncrease, s.newPosition)}</td>
+                  {showPe && (
+                    <td className="pr-3 text-right font-mono" data-testid="col-pe" title={s.enrichment ? reasonOf(s.enrichment, "pe_ttm") ?? undefined : "not enriched"}>
+                      {s.enrichment ? fmtRatio(s.enrichment.peTtm, reasonOf(s.enrichment, "pe_ttm")) : "—"}
+                    </td>
+                  )}
+                  {showDma && (
+                    <td className="pr-3 text-right font-mono" data-testid="col-dma" title={s.enrichment ? reasonOf(s.enrichment, "pct_vs_dma") ?? undefined : "not enriched"}>
+                      {s.enrichment ? fmtSignedPct(s.enrichment.pctVsDma) : "—"}
+                    </td>
+                  )}
                   <td className="pr-3 font-mono">{s.txnDate}</td>
                   <td className="pr-3 font-mono">{formatEt(s.filedAt)}</td>
                   <td className="pr-3"><SignalBadges s={s} /></td>
@@ -115,7 +136,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                 </tr>
                 <tr>
                   <td />
-                  <td colSpan={9} className="pb-1"><ScoreBreakdown score={s.score} parts={s.parts} /></td>
+                  <td colSpan={span - 1} className="pb-1"><ScoreBreakdown score={s.score} parts={s.parts} /></td>
                 </tr>
               </Fragment>
             ))}

@@ -59,9 +59,7 @@ export function saveEnrichment(db: Database.Database, e: EnrichmentRow): void {
 
 type Raw = Record<string, string | number | null>;
 
-export function loadEnrichment(db: Database.Database, signalId: number): EnrichmentRow | null {
-  const r = db.prepare("SELECT * FROM enrichment WHERE signal_id = ?").get(signalId) as Raw | undefined;
-  if (!r) return null;
+function fromRaw(r: Raw): EnrichmentRow {
   return {
     signalId: r.signal_id as number,
     cik: r.cik as string,
@@ -89,4 +87,16 @@ export function loadEnrichment(db: Database.Database, signalId: number): Enrichm
     reasons: JSON.parse(r.reasons_json as string),
     error: r.error as string | null,
   };
+}
+
+export function loadEnrichment(db: Database.Database, signalId: number): EnrichmentRow | null {
+  const r = db.prepare("SELECT * FROM enrichment WHERE signal_id = ?").get(signalId) as Raw | undefined;
+  return r ? fromRaw(r) : null;
+}
+
+/** Enrichment of several signals at once, keyed by signal id (absent ids have none). */
+export function loadEnrichments(db: Database.Database, ids: number[]): Map<number, EnrichmentRow> {
+  if (ids.length === 0) return new Map();
+  const rows = db.prepare(`SELECT * FROM enrichment WHERE signal_id IN (${ids.map(() => "?").join(",")})`).all(...ids) as Raw[];
+  return new Map(rows.map((r) => [r.signal_id as number, fromRaw(r)]));
 }

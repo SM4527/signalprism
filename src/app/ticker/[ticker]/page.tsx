@@ -4,6 +4,7 @@ import { SignalBadges } from "@/components/badge";
 import { ScoreBreakdown } from "@/components/score-breakdown";
 import { SecLink } from "@/components/sec-link";
 import { SourceChips } from "@/components/source-chips";
+import { ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { formatEt, formatIncrease, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
@@ -18,11 +19,14 @@ export const dynamic = "force-dynamic";
 export default async function TickerPage({ params, searchParams }: PageProps<"/ticker/[ticker]">) {
   const { ticker } = await params;
   const showAll = (await searchParams).all === "1";
-  const db = getDb(loadConfig().DB_PATH);
+  const config = loadConfig();
+  const db = getDb(config.DB_PATH);
   const company = companyByTicker(db, ticker);
   if (!company) notFound();
   const signals = signalsForIssuer(db, company.cik);
   const clusters = clustersForIssuer(db, company.cik);
+  // The newest signal that has a snapshot: its valuation is the one shown.
+  const valued = signals.find((s) => s.enrichment !== null);
   const allGroups = groupAudit(auditLines(db, company.cik));
   const cutoff = monthsBefore(formatEt(new Date().toISOString()).slice(0, 10), 12);
   const audit = showAll ? allGroups : allGroups.filter((g) => g.filedAt >= cutoff);
@@ -35,6 +39,15 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         <span className="text-muted-foreground">{company.name}</span>
         <SourceChips c={company} />
       </header>
+
+      {valued?.enrichment && (
+        <div className="space-y-1">
+          <ValuationCard e={valued.enrichment} sample={config.DATA_MODE === "mock"} windowDays={config.ENRICH_PRICE_WINDOW_DAYS} />
+          <p className="text-xs text-muted-foreground">
+            Snapshot taken for the signal filed {valued.filedAt} ({valued.ownerNames.join(", ")}).
+          </p>
+        </div>
+      )}
 
       {clusters.length > 0 && (
         <section>

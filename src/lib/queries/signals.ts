@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { loadEnrichments, type EnrichmentRow } from "@/lib/enrich/store";
 import { HOLDING_TABLE } from "@/lib/sec/form4-types";
 import { ROLES, type Role } from "@/lib/sec/roles";
 import { addDays } from "@/lib/signals/dates";
@@ -59,6 +60,8 @@ export interface SignalListRow {
   inCluster: boolean;
   footnotes: string[];
   matchesRule: boolean;
+  /** Price and valuation snapshot, or null when the signal has none (enrichment off, or older than the feature). */
+  enrichment: EnrichmentRow | null;
 }
 
 const SELECT = `
@@ -105,14 +108,15 @@ function toRow(r: Record<string, string | number | null>, matches: boolean): Sig
     inCluster: !!r.in_cluster,
     footnotes: r.footnotes_json ? (JSON.parse(r.footnotes_json as string) as string[]) : [],
     matchesRule: matches,
+    enrichment: null,
   };
 }
 
 function load(db: Database.Database, where: string, params: unknown[], order: string): SignalListRow[] {
   const rule = loadRules(db)[0];
   const rows = db.prepare(`${SELECT} ${where} ${order}`).all(...params) as Record<string, string | number | null>[];
-  return rows.map((r) =>
-    toRow(
+  const enrichment = loadEnrichments(db, rows.map((r) => r.id as number));
+  return rows.map((r) => ({ ...toRow(
       r,
       !!rule &&
         evaluateRule(
@@ -127,8 +131,7 @@ function load(db: Database.Database, where: string, params: unknown[], order: st
           },
           rule,
         ).matches,
-    ),
-  );
+    ), enrichment: enrichment.get(r.id as number) ?? null }));
 }
 
 const NEWEST_FIRST = "ORDER BY f.filed_at DESC, f.accession_no DESC, s.id DESC";
