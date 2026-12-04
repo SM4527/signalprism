@@ -124,7 +124,8 @@ describe("companies inactive for 90+ days", () => {
     const signals = count(db, "signal");
 
     expect(runRetention(db, CFG, NOW).companies).toBe(1);
-    expect(count(db, "company", `cik = '${ACME}'`)).toBe(0);
+    // Signals still point at the CIK, so the company row stays, inactive, to name them.
+    expect(db.prepare("SELECT active FROM company WHERE cik = ?").pluck().get(ACME)).toBe(0);
     expect(count(db, "company_cursor", `cik = '${ACME}'`)).toBe(0);
     expect(count(db, "cluster", `issuer_cik = '${ACME}'`)).toBe(0);
     expect(count(db, "cluster_member")).toBe(0);
@@ -136,6 +137,18 @@ describe("companies inactive for 90+ days", () => {
     // The other company is untouched.
     expect(count(db, "company", `cik = '${FALCON}'`)).toBe(1);
     expect(count(db, "transaction_line", `filing_id IN (SELECT id FROM filing WHERE issuer_cik = '${FALCON}')`)).toBeGreaterThan(0);
+  });
+
+  it("deletes the company row only when no signal and no filing references it any more", () => {
+    const db = twoCompanies();
+    upsertCompany(db, { cik: "0000000777", ticker: "ZZZZ", name: "Nothing Inc", source: "in_manual" }, "2026-01-01");
+    deactivate(db, "0000000777", 91);
+    deactivate(db, FALCON, 91);
+    expect(runRetention(db, CFG, NOW).companies).toBe(2);
+    expect(count(db, "company", "cik = '0000000777'")).toBe(0);
+    expect(count(db, "company", `cik = '${FALCON}'`)).toBe(1); // has a signal
+    expect(runRetention(db, CFG, NOW).companies).toBe(1); // still stale, nothing left to purge, still kept
+    expect(count(db, "company", `cik = '${FALCON}'`)).toBe(1);
   });
 
   it("leaves a company inactive for under 90 days, and an active one, alone", () => {

@@ -57,6 +57,23 @@ const byCik = (db: Database.Database, cik: string, activeOnly: boolean): Company
   return r ? toRow(r) : null;
 };
 
+/**
+ * A company that has stored signals but no `company` row (0.3.0's weekly retention deleted the row of long-inactive
+ * companies while keeping their signals): name and tickers come from `ticker_map`, never from the watch list.
+ */
+function orphanRow(db: Database.Database, cik: string, symbol: string): CompanyRow {
+  const maps = db.prepare("SELECT ticker, name FROM ticker_map WHERE cik = ? ORDER BY ticker").all(cik) as { ticker: string; name: string | null }[];
+  const own = maps.find((m) => m.ticker === symbol) ?? maps[0];
+  const ticker = own?.ticker ?? symbol;
+  const others = maps.map((m) => m.ticker).filter((t) => t !== ticker);
+  const lastFiled = db.prepare("SELECT max(filed_at) FROM filing WHERE issuer_cik = ?").pluck().get(cik) as string | null;
+  const signalCount = db.prepare("SELECT count(*) FROM signal WHERE issuer_cik = ? AND superseded_by_filing_id IS NULL").pluck().get(cik) as number;
+  return {
+    cik, ticker, name: own?.name ?? null, inDirect: false, inFunds: false, inManual: false, lastFiled,
+    lastPolledAt: null, lastError: null, signalCount, otherTickers: others.filter(isCommonTicker), moreTickers: others.filter((t) => !isCommonTicker(t)),
+  };
+}
+
 const HAS_SIGNAL = "EXISTS (SELECT 1 FROM signal s WHERE s.issuer_cik = c.cik)";
 
 /**
@@ -68,8 +85,9 @@ const HAS_SIGNAL = "EXISTS (SELECT 1 FROM signal s WHERE s.issuer_cik = c.cik)";
  *     carry no trading symbol, so step 2 finds nothing);
  *  4. a watched company, or one with a stored signal, that has it in `ticker_map` (another ticker of the same issuer,
  *     such as an ADR and its OTC line).
- * Case-insensitive; `BRK.B` and `BRK-B` are the same. Null for anything else: unknown symbols, and unwatched
- * companies with no signals.
+ * Case-insensitive; `BRK.B` and `BRK-B` are the same. A company with signals but no `company` row (steps 2 and 4)
+ * still resolves, described from `ticker_map`. Null for anything else: unknown symbols, and unwatched companies with
+ * no signals.
  */
 export function resolveCompany(db: Database.Database, symbol: string): CompanyRow | null {
   const raw = symbol.trim().toUpperCase();
@@ -88,8 +106,7 @@ export function resolveCompany(db: Database.Database, symbol: string): CompanyRo
     )
     .pluck()
     .get(...forms) as string | undefined;
-  const viaSignal = signalCik ? byCik(db, signalCik, false) : null;
-  if (viaSignal) return viaSignal;
+  if (signalCik) return byCik(db, signalCik, false) ?? orphanRow(db, signalCik, norm);
 
   const withSignals = db.prepare(`${SELECT} WHERE upper(c.ticker) IN (${marks}) AND ${HAS_SIGNAL} LIMIT 1`).get(...forms) as Raw | undefined;
   if (withSignals) return toRow(withSignals);
@@ -100,5 +117,14 @@ export function resolveCompany(db: Database.Database, symbol: string): CompanyRo
        ORDER BY c.active DESC LIMIT 1`,
     )
     .get(...forms) as Raw | undefined;
-  return mapped ? toRow(mapped) : null;
+  if (mapped) return toRow(mapped);
+
+  const orphanCik = db
+    .prepare(
+      `SELECT m.cik FROM ticker_map m WHERE m.ticker IN (${marks}) AND NOT EXISTS (SELECT 1 FROM company c WHERE c.cik = m.cik)
+       AND EXISTS (SELECT 1 FROM signal s WHERE s.issuer_cik = m.cik) LIMIT 1`,
+    )
+    .pluck()
+    .get(...forms) as string | undefined;
+  return orphanCik ? orphanRow(db, orphanCik, norm) : null;
 }

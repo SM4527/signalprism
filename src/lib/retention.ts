@@ -25,7 +25,8 @@ const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 86_
  * - poll runs and notifications older than their periods, and failed fetches older than the poll-run period;
  * - audit lines (stored lines that did not become a signal) of filings filed more than the audit period ago;
  * - for each company inactive longer than the inactive period: all its stored lines, clusters, cursor, the filings
- *   and owners that have no signal, and the company row. Signals keep their filing and owner rows (foreign keys).
+ *   and owners that have no signal. Signals keep their filing and owner rows (foreign keys), and the company row stays,
+ *   inactive, for as long as any signal or filing still points at it: only a company nothing references is deleted.
  */
 export function runRetention(db: Database.Database, cfg: RetentionConfig, now: Date): RetentionResult {
   const today = now.toISOString().slice(0, 10);
@@ -62,7 +63,12 @@ function purgeCompany(db: Database.Database, cik: string): void {
   db.prepare(`DELETE FROM reporting_owner WHERE filing_id IN (${unsignaled})`).run(cik);
   db.prepare(`DELETE FROM filing WHERE id IN (${unsignaled})`).run(cik);
   db.prepare("DELETE FROM company_cursor WHERE cik = ?").run(cik);
-  db.prepare("DELETE FROM company WHERE cik = ?").run(cik);
+  // The row is what names the issuer behind the signals that remain: keep it while anything still references the CIK.
+  db.prepare(
+    `DELETE FROM company WHERE cik = ?
+     AND NOT EXISTS (SELECT 1 FROM signal WHERE issuer_cik = company.cik)
+     AND NOT EXISTS (SELECT 1 FROM filing WHERE issuer_cik = company.cik)`,
+  ).run(cik);
 }
 
 /** True when retention has never run or its last run is a week old. */
