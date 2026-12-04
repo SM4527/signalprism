@@ -1,4 +1,4 @@
-import { fmtFixed, fmtPct0, fmtPrice, fmtRatio, fmtSignedPct, halfNotices, reasonOf, REASON_TEXT } from "@/lib/enrich/display";
+import { PLAN_PURCHASE_TEXT, fmtFixed, fmtPct0, fmtPrice, fmtRatio, fmtSignedPct, halfNotices, reasonOf, REASON_TEXT } from "@/lib/enrich/display";
 import type { EnrichmentRow } from "@/lib/enrich/store";
 import { formatEt } from "@/lib/format";
 import { Badge } from "./badge";
@@ -31,7 +31,7 @@ function why(e: EnrichmentRow, field: string, extra?: string): string | undefine
  * Price and valuation snapshot of one signal (PLAN 20.7): values with their dates, the EPS basis and its caveats,
  * n/m explained with the figure behind it, and where the data came from. Public market data only.
  */
-export function ValuationCard({ e, sample, windowDays }: { e: EnrichmentRow; sample: boolean; windowDays: number }) {
+export function ValuationCard({ e, sample, windowDays, signalTicker }: { e: EnrichmentRow; sample: boolean; windowDays: number; signalTicker?: string }) {
   const notices = halfNotices(e, { sample, windowDays });
   const epsExtra = e.epsTtm !== null ? ` (EPS ${e.epsTtm})` : "";
   const equityNote = e.equityTag ? EQUITY_TEXT[e.equityTag] ?? e.equityTag : null;
@@ -41,6 +41,9 @@ export function ValuationCard({ e, sample, windowDays }: { e: EnrichmentRow; sam
         <h2 className="font-semibold">Valuation</h2>
         <Badge tone={TONE[e.status]}>{e.status}</Badge>
         <span className="text-xs text-muted-foreground" data-testid="valuation-asof">as of {formatEt(e.asOf)}</span>
+        {e.ticker && signalTicker && e.ticker !== signalTicker && (
+          <span className="text-xs text-muted-foreground" data-testid="priced-ticker">priced as {e.ticker} (the exchange-listed line)</span>
+        )}
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -102,5 +105,14 @@ export function ValuationCard({ e, sample, windowDays }: { e: EnrichmentRow; sam
         Prices: {e.priceSource ?? "none"}. Fundamentals: {sample ? "sample fixtures" : "SEC XBRL company facts"}. Not investment advice.
       </footer>
     </section>
+  );
+}
+
+/** Shown instead of the card when the newest signal is a plan purchase: those are never enriched. */
+export function PlanPurchaseNotice() {
+  return (
+    <p className="rounded border border-border p-3 text-sm text-muted-foreground" data-testid="plan-purchase-notice">
+      {PLAN_PURCHASE_TEXT}
+    </p>
   );
 }

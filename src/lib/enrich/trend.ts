@@ -1,4 +1,4 @@
-import { D, fmt4, missing, ok, type Dec, type Metric } from "./metric.ts";
+import { D, fmt4, fmtRatio4, missing, ok, type Dec, type Metric } from "./metric.ts";
 import type { PriceBar } from "./price-provider.ts";
 
 export const DMA_BARS = 200;
@@ -41,7 +41,7 @@ export function computeTrend(input: PriceBar[]): Trend {
   if (bars.length >= DMA_BARS) {
     const mean: Dec = bars.slice(-DMA_BARS).reduce((s, b) => s.plus(b.closeAdj), new D(0)).div(DMA_BARS);
     dma200 = ok(fmt4(mean));
-    pctVsDma = ok(fmt4(close.minus(mean).div(mean).times(100)));
+    pctVsDma = ok(fmtRatio4(close.minus(mean).div(mean).times(100)));
   }
 
   let high52w: Metric = missing("insufficient_history");
@@ -53,7 +53,7 @@ export function computeTrend(input: PriceBar[]): Trend {
     const low = D.min(...window);
     high52w = ok(fmt4(high));
     low52w = ok(fmt4(low));
-    pos52w = high.eq(low) ? missing("flat_range") : ok(fmt4(close.minus(low).div(high.minus(low)).times(100)));
+    pos52w = high.eq(low) ? missing("flat_range") : ok(fmtRatio4(close.minus(low).div(high.minus(low)).times(100)));
   }
   return { close: ok(fmt4(close)), closeDate: last.date, dma200, pctVsDma, high52w, low52w, pos52w };
 }

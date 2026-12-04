@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-04
+
+Fixes found on real filings: closed-end funds, a foreign issuer and plan buys. Shown, never scored; alerts and rules are unchanged.
+
+- SEC's companyfacts answering 404 (closed-end funds such as FMN, LEO, DSM, NAD) is now a final answer, not a failure: the fundamentals half is "not applicable" (reason `no_sec_facts`), so an otherwise-ok row is `ok`. The 404 is cached per CIK for 30 days (no retries, no sweep, no 30-minute cool-down loop). Card text: "SEC has no financial data for this issuer (common for funds)". Migration 0014 remembers the CIKs of rows that failed on a 404 and deletes those rows; `npm run enrich:missing` re-enriches them without a SEC request.
+- Foreign issuers: companyfacts with no us-gaap EPS or equity but with `ifrs-full` facts or non-USD units get reason `foreign_filer_unsupported` and the card text "Reports under IFRS in a non-US currency; P/E and P/B not computed". No currency conversion. Cached facts from 0.3.0 that hold no tags are fetched once more so they can be recognised.
+- Prices for an issuer with several tickers (an ADR and its OTC line, such as TSM and TSMWF) are looked up under the exchange-listed one. The exchange comes from SEC's `company_tickers_exchange.json`, fetched with the same User-Agent and limiter on the weekly ticker-map refresh (one more request a week); tickers that file does not list fall back to "five letters ending in F or Y are OTC". The card shows the priced ticker.
+- Plan buys (10b5-1, ESPP, DRIP, 401(k)) are no longer enriched: no row, no SEC or price request, no MCP enrichment. The card shows "Plan purchase: valuation not computed". `enrich:missing` no longer counts or estimates them; migration 0014 removes their existing rows.
+- Signals: optional "P/E (buy)" column (price the insider paid over trailing EPS), hidden by default, same remembered-columns cookie.
+- Status: the Pushover line shows the next monthly reset, never a date in the past.
+- P/E, P/B, "% vs 200-day average" and "position in 52-week range" are stored with exactly 4 decimals ("12.0000", not "12"). Prices, averages and book value per share are unchanged; `signal.pct_increase` is unchanged.
+- `npm run enrich:missing -- --refresh-fundamentals <TICKER|all>` recomputes only the fundamentals half of existing non-plan rows under the current rules (cached facts; companyfacts is fetched again only for an issuer whose cache is due). Stored price fields, the price half and `as_of` are untouched. `--dry-run` lists the rows and the estimated SEC requests. Run it after upgrading so rows enriched under 0.3.0 pick up the new fund and foreign-filer rules.
+- `enrich:missing` counts plan purchases on their own line ("N plan purchases skipped") instead of in "missing in all".
+- Migration 0015 rewrites stored P/E, P/B, % vs 200-day average and 52-week position strings to 4 decimals (pure string rewrite with decimal.js, no fetch, NULLs unchanged).
+- Ticker lookup: the Ticker page and `GET /api/mcp/ticker/[symbol]` use one resolver that also finds a company that has left the watch list, as long as it has a stored signal (filed under the ticker, or carrying it as the company's own ticker, which covers funds whose filings omit the trading symbol), and another ticker of a watched issuer (an ADR and its OTC line) through the ticker map. Before, only companies active on the watch list resolved (the same in 0.3.0), so FolioPrism dropping a holding turned its tickers into 404s. Unknown tickers still 404. On an upgraded live database the exchange list is loaded once in the background at start when empty; ticker lookup never depends on it.
+- Weekly retention used to delete the `company` row of a company inactive for 90 days while keeping its signals, so the Ticker page and `/api/mcp/ticker` had no row to describe (FMN and NMCO). It now keeps the row, inactive, while any signal or filing still points at it, and deletes it only when nothing does. Migration 0016 recreates the missing rows from `ticker_map` (or the latest filing's ticker), inactive with no source flags, from local data only. The Ticker page and the MCP route also describe an issuer with signals but no company row from `ticker_map`, so a ticker with signals no longer 404s.
+- `.env.example` lists every setting with safe placeholders.
+
 ## [0.3.0] - 2026-12-03
 
 Enrichment: price and valuation context for every signal. Shown, never scored; alerts and rules are unchanged.

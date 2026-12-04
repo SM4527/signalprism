@@ -1,0 +1,33 @@
+import type Database from "better-sqlite3";
+import { D } from "./enrich/metric.ts";
+
+const RATIO_COLUMNS = ["pe_ttm", "pe_at_insider_price", "pb", "pct_vs_dma", "pos_52w"] as const;
+
+/** Rewrite the stored ratio and percentage strings of `enrichment` with exactly 4 decimals. NULLs and anything not a decimal stay as they are. */
+export function normalizeRatioStrings(db: Database.Database): number {
+  let changed = 0;
+  db.transaction(() => {
+    for (const col of RATIO_COLUMNS) {
+      const rows = db.prepare(`SELECT id, ${col} AS v FROM enrichment WHERE ${col} IS NOT NULL`).all() as { id: number; v: string }[];
+      const set = db.prepare(`UPDATE enrichment SET ${col} = ? WHERE id = ?`);
+      for (const r of rows) {
+        let fixed: string;
+        try {
+          fixed = new D(r.v).toFixed(4);
+        } catch {
+          continue;
+        }
+        if (fixed !== r.v) {
+          set.run(fixed, r.id);
+          changed++;
+        }
+      }
+    }
+  })();
+  return changed;
+}
+
+/** Code that runs in the migration's transaction, right after its SQL file, keyed by file name. */
+export const AFTER_MIGRATION: Record<string, (db: Database.Database) => void> = {
+  "0015_enrichment_ratio_4dp.sql": (db) => void normalizeRatioStrings(db),
+};

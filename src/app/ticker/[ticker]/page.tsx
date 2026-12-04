@@ -4,11 +4,11 @@ import { SignalBadges } from "@/components/badge";
 import { ScoreBreakdown } from "@/components/score-breakdown";
 import { SecLink } from "@/components/sec-link";
 import { SourceChips } from "@/components/source-chips";
-import { ValuationCard } from "@/components/valuation-card";
+import { PlanPurchaseNotice, ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { formatEt, formatIncreaseTable, roleLabel, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
-import { companyByTicker } from "@/lib/queries/companies";
+import { resolveCompany } from "@/lib/queries/companies";
 import { groupAudit } from "@/lib/queries/audit";
 import { clustersForIssuer } from "@/lib/queries/rules";
 import { auditLines, signalsForIssuer } from "@/lib/queries/signals";
@@ -21,7 +21,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
   const showAll = (await searchParams).all === "1";
   const config = loadConfig();
   const db = getDb(config.DB_PATH);
-  const company = companyByTicker(db, ticker);
+  const company = resolveCompany(db, ticker);
   if (!company) notFound();
   const signals = signalsForIssuer(db, company.cik);
   const clusters = clustersForIssuer(db, company.cik);
@@ -40,9 +40,11 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         <SourceChips c={company} />
       </header>
 
+      {signals[0]?.planKind && signals[0].enrichment === null && <PlanPurchaseNotice />}
+
       {valued?.enrichment && (
         <div className="space-y-1">
-          <ValuationCard e={valued.enrichment} sample={config.DATA_MODE === "mock"} windowDays={config.ENRICH_PRICE_WINDOW_DAYS} />
+          <ValuationCard e={valued.enrichment} sample={config.DATA_MODE === "mock"} windowDays={config.ENRICH_PRICE_WINDOW_DAYS} signalTicker={company.ticker} />
           <p className="text-xs text-muted-foreground">
             Snapshot taken for the signal filed {valued.filedAt} ({valued.ownerNames.join(", ")}).
           </p>

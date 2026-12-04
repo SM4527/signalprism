@@ -7,10 +7,11 @@ import { normalizeTicker } from "../sec/ticker.ts";
 import { addDays } from "../signals/dates.ts";
 import { buildSignals } from "../signals/signal-builder.ts";
 import { NoFactsError, type FactsSource } from "./facts-source.ts";
-import { ensureFacts, errorClass, loadFacts } from "./facts-cache.ts";
+import { ensureFacts, errorClass, factsAbsentAt, factsRequestNeeded, loadFacts } from "./facts-cache.ts";
 import { computeBvps, computeTtmEps, computeValuation, type Bvps, type TtmEps } from "./fundamentals.ts";
 import { daysBetween, missing, type Metric, type NullReason } from "./metric.ts";
 import { countPriceCall } from "./price-calls.ts";
+import { pickPriceTicker } from "./price-ticker.ts";
 import { ensureBars, getBars } from "./price-cache.ts";
 import type { PriceProvider } from "./price-provider.ts";
 import { saveEnrichment, loadEnrichment, type EnrichStatus } from "./store.ts";
@@ -81,6 +82,23 @@ export interface FillReport {
   statuses: Partial<Record<EnrichStatus, number>>;
   /** Epoch ms when SEC said to stop (three 403s), else null. */
   pausedUntil: number | null;
+  /** Live plan purchases: never enriched, so never counted as missing. */
+  planSkipped: number;
+}
+
+export interface RefreshTarget {
+  id: number;
+  cik: string;
+}
+
+export interface RefreshReport {
+  considered: number;
+  /** Rows rewritten whose fundamentals fields or status actually changed. */
+  changed: number;
+  /** companyfacts requests made (one per issuer whose cache was due). */
+  secCalls: number;
+  /** Epoch ms when SEC said to stop (three 403s), else null. */
+  pausedUntil: number | null;
 }
 
 export interface PollBudget {
@@ -97,6 +115,9 @@ const noTrend = (reason: NullReason): Trend => {
   const m = missing(reason);
   return { close: m, closeDate: null, dma200: m, pctVsDma: m, high52w: m, low52w: m, pos52w: m };
 };
+
+/** Tags a P/E or P/B can be computed from. */
+const US_VALUATION_TAG = /^us-gaap:(EarningsPerShare|StockholdersEquity)/;
 
 type HalfState = { state: "ok" } | { state: "skipped" | "failed" | "pending"; reason: NullReason; error?: string };
 
@@ -138,8 +159,9 @@ export class Enricher {
   private async factsHalf(t: Target, now: Date): Promise<Half> {
     try {
       const latest = this.d.db.prepare("SELECT latest_periodic_accession FROM company_cursor WHERE cik = ?").pluck().get(t.cik) as string | null | undefined;
-      await ensureFacts(this.d.db, this.d.facts, t.cik, now, latest ?? null);
-      return { state: "ok" };
+      const r = await ensureFacts(this.d.db, this.d.facts, t.cik, now, latest ?? null);
+      // SEC's 404 is a final answer, not a failure: no cooldown, no retry for 30 days.
+      return r.absent ? { state: "skipped", reason: "no_sec_facts" } : { state: "ok" };
     } catch (e) {
       return e instanceof SecPaused ? { state: "error", error: "SecPaused", pausedUntil: e.until } : { state: "error", error: errorClass(e) };
     }
@@ -243,10 +265,12 @@ export class Enricher {
    */
   async prepare(i: { filedAt: string; xml: string; now: Date; budget?: PollBudget }): Promise<IngestContext["enrich"] | undefined> {
     const parsed = parseForm4(i.xml);
-    if (!parsed.ok || buildSignals(parsed.form4, i.filedAt).length === 0) return undefined;
+    if (!parsed.ok) return undefined;
+    // Plan buys (10b5-1, ESPP, DRIP, 401(k)) are never enriched: no prefetch, no row.
+    if (buildSignals(parsed.form4, i.filedAt).every((s) => s.planKind !== null)) return undefined;
     const cik = parsed.form4.issuerCik;
     const known = this.d.db.prepare("SELECT ticker FROM company WHERE cik = ?").pluck().get(cik) as string | undefined;
-    const ticker = normalizeTicker(parsed.form4.tickerRaw, cik, new Map(known ? [[cik, known]] : []));
+    const ticker = pickPriceTicker(this.d.db, cik, normalizeTicker(parsed.form4.tickerRaw, cik, new Map(known ? [[cik, known]] : [])));
     const asOf = i.now.toISOString();
     const t: Target = { cik, ticker, withPrice: daysBetween(i.filedAt, etDate(asOf)) <= this.window };
     const { outcome, entry } = await this.run(t, asOf, i.budget);
@@ -256,6 +280,7 @@ export class Enricher {
     return (signalIds, replaced) => {
       for (const id of signalIds) {
         try {
+          if (this.isPlan(id)) continue;
           const old = replaced.get(id);
           if (old && this.reuse(old.id, id, asOf)) continue;
           // The prefetch may have finished between the await and this synchronous hook.
@@ -278,7 +303,8 @@ export class Enricher {
       .prepare(
         `SELECT s.id, s.issuer_cik AS cik, f.filed_at, coalesce(c.ticker, f.ticker) AS ticker
          FROM signal s JOIN filing f ON f.id = s.filing_id LEFT JOIN company c ON c.cik = s.issuer_cik
-         WHERE s.superseded_by_filing_id IS NULL AND NOT EXISTS (SELECT 1 FROM enrichment e WHERE e.signal_id = s.id)
+         WHERE s.superseded_by_filing_id IS NULL AND s.plan_kind IS NULL
+           AND NOT EXISTS (SELECT 1 FROM enrichment e WHERE e.signal_id = s.id)
          ORDER BY f.filed_at ${o.newestFirst ? "DESC" : "ASC"}, s.id ${o.newestFirst ? "DESC" : "ASC"}${o.limit === undefined ? "" : " LIMIT ?"}`,
       )
       .all(...(o.limit === undefined ? [] : [o.limit])) as { id: number; cik: string; filed_at: string; ticker: string | null }[];
@@ -286,7 +312,7 @@ export class Enricher {
       id: r.id,
       cik: r.cik,
       filedAt: r.filed_at,
-      ticker: normalizeTicker(r.ticker, r.cik),
+      ticker: pickPriceTicker(this.d.db, r.cik, r.ticker),
       withPrice: daysBetween(r.filed_at, today) <= this.window,
     }));
   }
@@ -298,7 +324,7 @@ export class Enricher {
    */
   async fillMissingBatch(now: Date, o: { limit?: number; newestFirst?: boolean; onSignal?: (m: MissingSignal, status: EnrichStatus | "skipped") => void } = {}): Promise<FillReport> {
     const asOf = now.toISOString();
-    const report: FillReport = { considered: 0, enriched: 0, skipped: 0, statuses: {}, pausedUntil: null };
+    const report: FillReport = { considered: 0, enriched: 0, skipped: 0, statuses: {}, pausedUntil: null, planSkipped: this.planSignalCount() };
     for (const m of this.missingSignals(now, o)) {
       report.considered++;
       const t: Target = { cik: m.cik, ticker: m.ticker, withPrice: m.withPrice };
@@ -313,6 +339,7 @@ export class Enricher {
         break;
       }
       const status = this.enrichSignal(m.id, { asOf, outcome });
+      if (status === null) continue;
       report.enriched++;
       report.statuses[status] = (report.statuses[status] ?? 0) + 1;
       o.onSignal?.(m, status);
@@ -326,6 +353,116 @@ export class Enricher {
     return (await this.fillMissingBatch(now)).enriched;
   }
 
+  /**
+   * Existing enrichment rows of live, non-plan signals whose signal ticker or priced ticker is `ticker` (`all`: every one),
+   * oldest id first.
+   */
+  refreshTargets(ticker: string): RefreshTarget[] {
+    const want = ticker.toLowerCase() === "all" ? null : normalizeTicker(ticker, "");
+    const rows = this.d.db
+      .prepare(
+        `SELECT e.signal_id AS id, e.cik, e.ticker AS priced, coalesce(c.ticker, f.ticker) AS own
+         FROM enrichment e JOIN signal s ON s.id = e.signal_id JOIN filing f ON f.id = s.filing_id
+         LEFT JOIN company c ON c.cik = s.issuer_cik
+         WHERE s.superseded_by_filing_id IS NULL AND s.plan_kind IS NULL ORDER BY e.signal_id`,
+      )
+      .all() as { id: number; cik: string; priced: string | null; own: string | null }[];
+    return rows
+      .filter((r) => want === null || normalizeTicker(r.priced, r.cik) === want || normalizeTicker(r.own, r.cik) === want)
+      .map((r) => ({ id: r.id, cik: r.cik }));
+  }
+
+  /** How many companyfacts requests a refresh of these rows would send (each issuer once, only where the cache is due). */
+  refreshSecCalls(targets: RefreshTarget[], now: Date): number {
+    return [...new Set(targets.map((t) => t.cik))].filter((cik) => factsRequestNeeded(this.d.db, cik, now)).length;
+  }
+
+  /**
+   * Recompute only the fundamentals half of existing rows under the current rules, from the facts cache; facts are
+   * fetched again only for an issuer whose cache is due (`factsRequestNeeded`). Price fields, the price half's
+   * state and `as_of` stay as stored. A SEC pause stops the run and leaves the remaining rows as they were.
+   */
+  async refreshFundamentalsBatch(now: Date, o: { ticker: string }): Promise<RefreshReport> {
+    const asOfDay = etDate(now.toISOString());
+    const targets = this.refreshTargets(o.ticker);
+    const report: RefreshReport = { considered: targets.length, changed: 0, secCalls: 0, pausedUntil: null };
+    const byCik = new Map<string, number[]>();
+    for (const t of targets) byCik.set(t.cik, [...(byCik.get(t.cik) ?? []), t.id]);
+    for (const [cik, ids] of byCik) {
+      let fetched: Half | null = null;
+      if (factsRequestNeeded(this.d.db, cik, now)) {
+        report.secCalls++;
+        fetched = (await this.half("facts", { cik, ticker: null, withPrice: false }, now, false))!;
+        if (fetched.state === "error" && fetched.pausedUntil) {
+          report.pausedUntil = fetched.pausedUntil;
+          break;
+        }
+      }
+      for (const id of ids) if (this.refreshRowFundamentals(id, asOfDay, fetched)) report.changed++;
+    }
+    return report;
+  }
+
+  /** Rewrites the fundamentals fields, the fundamentals half, the status and the facts part of the error. True when something changed. */
+  private refreshRowFundamentals(id: number, asOfDay: string, fetched: Half | null): boolean {
+    const { db } = this.d;
+    const e = loadEnrichment(db, id);
+    if (!e || this.isPlan(id)) return false;
+    const avgPrice = db.prepare("SELECT avg_price FROM signal WHERE id = ?").pluck().get(id) as string;
+    const { fundamentals, eps, bvps } = this.fundamentalsOf(e.cik, asOfDay, () => {
+      if (!fetched || (fetched.state === "skipped" && fetched.reason === "cooldown")) return { state: "pending", reason: "timeout" };
+      return { state: "failed", reason: "no_facts", error: fetched.state === "error" ? fetched.error : "no_data" };
+    });
+    // The price half is whatever was stored: only its state is read back, to put the row's status together.
+    const priceReason = e.reasons.halves.price;
+    const priceState: HalfState =
+      priceReason === "ok" ? { state: "ok" }
+      : priceReason === "backfill_no_price" ? { state: "skipped", reason: "backfill_no_price" }
+      : priceReason === "timeout" ? { state: "pending", reason: "timeout" }
+      : { state: "failed", reason: priceReason as NullReason };
+    let val = computeValuation({ close: e.close, avgPrice, eps, bvps });
+    if (priceState.state !== "ok") {
+      const m = missing(priceState.reason);
+      val = { ...val, peTtm: m, pb: m };
+    }
+    const states = [fundamentals, priceState];
+    const applicable = states.filter((h) => h.state !== "skipped");
+    const okCount = applicable.filter((h) => h.state === "ok").length;
+    const status: EnrichStatus = states.some((h) => h.state === "pending")
+      ? "timeout"
+      : okCount === applicable.length ? "ok" : okCount > 0 ? "partial" : "failed";
+    const errors = [
+      ...(e.error ?? "").split("; ").filter((x) => x.startsWith("price:")),
+      ...(fundamentals.state === "failed" && fundamentals.error ? [`facts:${fundamentals.error}`] : []),
+    ];
+    const why = (m: Metric): NullReason | null => (m.value === null ? m.reason : null);
+    const next = {
+      ...e,
+      epsTtm: eps.value,
+      epsBasis: eps.tag,
+      epsQ4Derived: eps.derivedQ4,
+      peTtm: val.peTtm.value,
+      peAtInsiderPrice: val.peAtInsiderPrice.value,
+      bvps: bvps.value,
+      equityTag: bvps.equityTag,
+      equityIncludesNci: bvps.equityIncludesNci,
+      pb: val.pb.value,
+      fundamentalsPeriodEnd: eps.periodEnd,
+      status,
+      reasons: {
+        fields: {
+          ...e.reasons.fields,
+          eps_ttm: why(eps), pe_ttm: why(val.peTtm), pe_at_insider_price: why(val.peAtInsiderPrice), bvps: why(bvps), pb: why(val.pb),
+        },
+        halves: { ...e.reasons.halves, fundamentals: fundamentals.state === "ok" ? "ok" : fundamentals.reason },
+      },
+      error: errors.length ? errors.join("; ") : null,
+    };
+    if (JSON.stringify(next) === JSON.stringify(e)) return false;
+    saveEnrichment(db, next);
+    return true;
+  }
+
   /** A 4/A that replaces a signal reuses the original's enrichment when it is under a day old and usable. */
   private reuse(oldId: number, newId: number, asOf: string): boolean {
     const old = loadEnrichment(this.d.db, oldId);
@@ -337,9 +474,57 @@ export class Enricher {
 
   // ---- compute: caches only, synchronous, safe inside the ingest transaction ----
 
-  /** Compute the enrichment of one signal from the facts and price caches and upsert its row. */
-  enrichSignal(signalId: number, o: { asOf: string; outcome?: Outcome }): EnrichStatus {
+  /** The fundamentals half from the facts cache (and what is known about SEC having none), under the current rules. */
+  private fundamentalsOf(
+    cik: string,
+    asOfDay: string,
+    gone: () => HalfState & { state: "failed" | "pending" },
+  ): { fundamentals: HalfState; eps: TtmEps; bvps: Bvps } {
     const { db } = this.d;
+    let facts = null;
+    let factsError: string | undefined;
+    try {
+      facts = loadFacts(db, cik);
+    } catch (e) {
+      factsError = errorClass(e);
+    }
+    if (facts && facts.foreign && !Object.keys(facts.tags).some((k) => US_VALUATION_TAG.test(k))) {
+      // IFRS or non-USD reporter: nothing us-gaap to compute from, and no currency conversion.
+      const reason = "foreign_filer_unsupported";
+      return { fundamentals: { state: "skipped", reason }, eps: noEps(reason), bvps: noBvps(reason) };
+    }
+    if (facts) {
+      return { fundamentals: { state: "ok" }, eps: computeTtmEps(facts, this.d.factsAsOf ?? asOfDay), bvps: computeBvps(facts) };
+    }
+    if (factsAbsentAt(db, cik) !== null) {
+      // SEC answered 404 (closed-end funds and the like): not applicable, so the half does not count against the row.
+      const reason = "no_sec_facts";
+      return { fundamentals: { state: "skipped", reason }, eps: noEps(reason), bvps: noBvps(reason) };
+    }
+    const g = gone();
+    const reason: NullReason =
+      g.state === "pending" ? "timeout" : g.error === NoFactsError.name || g.error === "no_data" ? "no_facts" : "facts_unavailable";
+    return { fundamentals: { state: g.state, reason, error: factsError ?? g.error }, eps: noEps(reason), bvps: noBvps(reason) };
+  }
+
+  /** Live signals that are plan purchases (10b5-1, ESPP, DRIP, 401(k)): they never get an enrichment row. */
+  planSignalCount(): number {
+    return this.d.db.prepare("SELECT count(*) FROM signal WHERE superseded_by_filing_id IS NULL AND plan_kind IS NOT NULL").pluck().get() as number;
+  }
+
+  /** A plan buy (10b5-1, ESPP, DRIP, 401(k)): never enriched. */
+  private isPlan(signalId: number): boolean {
+    return this.d.db.prepare("SELECT plan_kind FROM signal WHERE id = ?").pluck().get(signalId) !== null;
+  }
+
+  /**
+   * Compute the enrichment of one signal from the facts and price caches and upsert its row. Returns null, writing
+   * nothing, for a plan buy. The row's `ticker` is the one prices were looked up under (an exchange-listed line
+   * of the issuer when the signal's own is an OTC one).
+   */
+  enrichSignal(signalId: number, o: { asOf: string; outcome?: Outcome }): EnrichStatus | null {
+    const { db } = this.d;
+    if (this.isPlan(signalId)) return null;
     const s = db
       .prepare(
         `SELECT s.issuer_cik AS cik, s.avg_price, f.filed_at, coalesce(c.ticker, f.ticker) AS ticker
@@ -347,7 +532,7 @@ export class Enricher {
       )
       .get(signalId) as { cik: string; avg_price: string; filed_at: string; ticker: string | null };
     const asOfDay = etDate(o.asOf);
-    const ticker = normalizeTicker(s.ticker, s.cik);
+    const ticker = pickPriceTicker(db, s.cik, s.ticker);
     const outcome = o.outcome ?? null;
     const gone = (which: "facts" | "price"): HalfState & { state: "failed" | "pending" } => {
       if (outcome?.kind === "done") {
@@ -359,28 +544,7 @@ export class Enricher {
     };
 
     // Fundamentals half.
-    let facts = null;
-    let factsError: string | undefined;
-    try {
-      facts = loadFacts(db, s.cik);
-    } catch (e) {
-      factsError = errorClass(e);
-    }
-    let fundamentals: HalfState;
-    let eps: TtmEps;
-    let bvps: Bvps;
-    if (facts) {
-      fundamentals = { state: "ok" };
-      eps = computeTtmEps(facts, this.d.factsAsOf ?? asOfDay);
-      bvps = computeBvps(facts);
-    } else {
-      const g = gone("facts");
-      const reason: NullReason =
-        g.state === "pending" ? "timeout" : g.error === NoFactsError.name || g.error === "no_data" ? "no_facts" : "facts_unavailable";
-      fundamentals = { state: g.state, reason, error: factsError ?? g.error };
-      eps = noEps(reason);
-      bvps = noBvps(reason);
-    }
+    const { fundamentals, eps, bvps } = this.fundamentalsOf(s.cik, asOfDay, () => gone("facts"));
 
     // Price half.
     let price: HalfState;

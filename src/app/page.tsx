@@ -24,8 +24,9 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
   const rows = listSignals(getDb(loadConfig().DB_PATH), filters, today);
   const cols = ((await cookies()).get(COLUMNS_COOKIE)?.value ?? "").split(",").filter(Boolean);
   const showPe = cols.includes("pe");
+  const showPeBuy = cols.includes("pebuy");
   const showDma = cols.includes("dma");
-  const span = 9 + +showPe + +showDma;
+  const span = 9 + +showPe + +showPeBuy + +showDma;
 
   return (
     <div className="space-y-3">
@@ -96,6 +97,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
               <th className="pr-3 text-right">Value</th>
               <th className="pr-3 text-right">Increase</th>
               {showPe && <th className="pr-3 text-right" title="Latest close over trailing-12-month EPS (approx)">P/E (now)</th>}
+              {showPeBuy && <th className="pr-3 text-right" title="Price the insider paid ÷ trailing EPS">P/E (buy)</th>}
               {showDma && <th className="pr-3 text-right" title="Latest close vs 200-day average">vs 200-DMA</th>}
               <th className="pr-3">Bought</th>
               <th className="pr-3">Filed</th>
@@ -123,6 +125,11 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                   {showPe && (
                     <td className="pr-3 text-right font-mono" data-testid="col-pe" title={s.enrichment ? reasonOf(s.enrichment, "pe_ttm") ?? undefined : "not enriched"}>
                       {s.enrichment ? fmtRatio(s.enrichment.peTtm, reasonOf(s.enrichment, "pe_ttm")) : "—"}
+                    </td>
+                  )}
+                  {showPeBuy && (
+                    <td className="pr-3 text-right font-mono" data-testid="col-pebuy" title={s.enrichment ? reasonOf(s.enrichment, "pe_at_insider_price") ?? undefined : s.planKind ? "plan purchase: valuation not computed" : "not enriched"}>
+                      {s.enrichment ? fmtRatio(s.enrichment.peAtInsiderPrice, reasonOf(s.enrichment, "pe_at_insider_price")) : "—"}
                     </td>
                   )}
                   {showDma && (

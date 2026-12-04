@@ -1,0 +1,34 @@
+import type Database from "better-sqlite3";
+import { isCommonTicker, normalizeTicker } from "../sec/ticker.ts";
+
+/** Exchanges whose tickers are priced by the providers; OTC and unknown are not. */
+const LISTED = /^(nasdaq|nyse|cboe|bats|amex|nyse american|nyse arca)$/i;
+/** An OTC foreign ordinary or ADR: five letters ending in F or Y. Only a fallback for tickers the exchange file does not list. */
+const OTC_SHAPE = /^[A-Z]{4}[FY]$/;
+
+/** 0 = exchange-listed, 1 = unknown exchange, 2 = unknown and shaped like an OTC foreign line, 3 = OTC (per the exchange file). */
+function rank(ticker: string, exchange: string | null): number {
+  if (exchange !== null) return LISTED.test(exchange) ? 0 : 3;
+  return OTC_SHAPE.test(ticker) ? 2 : 1;
+}
+
+/**
+ * The ticker to look prices up under. An issuer can have several (TSM and TSMWF): prefer the exchange-listed one,
+ * using `ticker_exchange` (from SEC's company_tickers_exchange.json); for a ticker that file has no entry for, fall
+ * back to the five-letter F/Y shape. Ties keep the signal's own ticker, then the shorter, then the alphabetically first.
+ * Preferred, warrant, unit and rights lines are never chosen. Null stays null.
+ */
+export function pickPriceTicker(db: Database.Database, cik: string, signalTicker: string | null): string | null {
+  const own = normalizeTicker(signalTicker, cik);
+  if (!own) return null;
+  const rows = db.prepare("SELECT m.ticker, x.exchange FROM ticker_map m LEFT JOIN ticker_exchange x ON x.ticker = m.ticker WHERE m.cik = ?").all(cik) as { ticker: string; exchange: string | null }[];
+  const own1 = rows.find((r) => r.ticker === own);
+  const all = [{ ticker: own, exchange: own1?.exchange ?? null }, ...rows.filter((r) => r.ticker !== own && isCommonTicker(r.ticker))];
+  const best = all.reduce((a, b) => {
+    const [ra, rb] = [rank(a.ticker, a.exchange), rank(b.ticker, b.exchange)];
+    if (ra !== rb) return ra < rb ? a : b;
+    if (a.ticker === own || b.ticker === own) return a.ticker === own ? a : b;
+    return a.ticker.length !== b.ticker.length ? (a.ticker.length < b.ticker.length ? a : b) : a.ticker < b.ticker ? a : b;
+  });
+  return best.ticker;
+}

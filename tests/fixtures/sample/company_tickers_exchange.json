@@ -1,0 +1,178 @@
+{
+ "fields": [
+  "cik",
+  "name",
+  "ticker",
+  "exchange"
+ ],
+ "data": [
+  [
+   9000001,
+   "Acme Robotics Corp",
+   "ACMR",
+   "Nasdaq"
+  ],
+  [
+   9000002,
+   "Bluefield Energy Inc",
+   "BFLD",
+   "NYSE"
+  ],
+  [
+   9000003,
+   "Cedarwood Software Inc",
+   "CDWD",
+   "Nasdaq"
+  ],
+  [
+   9000004,
+   "Dunmore Foods Co",
+   "DNMF",
+   "NYSE"
+  ],
+  [
+   9000005,
+   "Evergreen Medical Inc",
+   "EVMD",
+   "Nasdaq"
+  ],
+  [
+   9000006,
+   "Falconridge Logistics Inc",
+   "FLCN",
+   "NYSE"
+  ],
+  [
+   9000008,
+   "Harborlight Financial Inc",
+   "HLFN",
+   "Nasdaq"
+  ],
+  [
+   9000009,
+   "Ironbridge Industrial Corp",
+   "IRBR",
+   "NYSE"
+  ],
+  [
+   9000010,
+   "Juniper Biosciences Inc",
+   "JNPR",
+   "Nasdaq"
+  ],
+  [
+   9000012,
+   "Harborlight Foods Inc",
+   "HLFD",
+   "NYSE"
+  ],
+  [
+   1018724,
+   "Amazon.com Inc",
+   "AMZN",
+   "Nasdaq"
+  ],
+  [
+   1067983,
+   "Berkshire Hathaway Inc",
+   "BRK-B",
+   "NYSE"
+  ],
+  [
+   1652044,
+   "Alphabet Inc",
+   "GOOGL",
+   "Nasdaq"
+  ],
+  [
+   200406,
+   "Johnson & Johnson",
+   "JNJ",
+   "NYSE"
+  ],
+  [
+   19617,
+   "JPMorgan Chase & Co",
+   "JPM",
+   "Nasdaq"
+  ],
+  [
+   1326801,
+   "Meta Platforms Inc",
+   "META",
+   "NYSE"
+  ],
+  [
+   789019,
+   "Microsoft Corp",
+   "MSFT",
+   "Nasdaq"
+  ],
+  [
+   80424,
+   "Procter & Gamble Co",
+   "PG",
+   "NYSE"
+  ],
+  [
+   732712,
+   "Verizon Communications Inc",
+   "VZ",
+   "Nasdaq"
+  ],
+  [
+   2115436,
+   "Exxon Mobil Corp",
+   "XOM",
+   "NYSE"
+  ],
+  [
+   320193,
+   "Apple Inc",
+   "AAPL",
+   "Nasdaq"
+  ],
+  [
+   1045810,
+   "NVIDIA Corp",
+   "NVDA",
+   "NYSE"
+  ],
+  [
+   1067839,
+   "Invesco QQQ Trust Series 1",
+   "QQQ",
+   "Nasdaq"
+  ],
+  [
+   36405,
+   "Vanguard Index Funds",
+   "VTI",
+   "NYSE"
+  ],
+  [
+   1652044,
+   "Alphabet Inc",
+   "GOOG",
+   "Nasdaq"
+  ],
+  [
+   1067983,
+   "Berkshire Hathaway Inc",
+   "BRK-A",
+   "NYSE"
+  ],
+  [
+   19617,
+   "JPMorgan Chase & Co",
+   "JPM-PC",
+   "Nasdaq"
+  ],
+  [
+   19617,
+   "JPMorgan Chase & Co",
+   "JPM-PD",
+   "NYSE"
+  ]
+ ]
+}

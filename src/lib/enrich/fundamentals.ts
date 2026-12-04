@@ -1,5 +1,5 @@
 import { trimmedFactsSchema, type TrimmedFact, type TrimmedFacts } from "../sec/companyfacts-schema.ts";
-import { D, daysBetween, fmt4, missing, ok, type Dec, type Metric, type NullReason } from "./metric.ts";
+import { D, daysBetween, fmt4, fmtRatio4, missing, ok, type Dec, type Metric, type NullReason } from "./metric.ts";
 
 /** Quarter and year durations in days, start and end both counted. 52/53-week calendars fit inside them. */
 const QUARTER = [80, 100] as const;
@@ -198,7 +198,7 @@ function ratio(price: string | null, eps: TtmEps): Metric {
   if (price === null) return missing("no_price");
   if (eps.value === null) return missing(eps.reason!);
   const e = new D(eps.value);
-  return e.lte(0) ? missing("eps_not_meaningful") : ok(fmt4(new D(price).div(e)));
+  return e.lte(0) ? missing("eps_not_meaningful") : ok(fmtRatio4(new D(price).div(e)));
 }
 
 /** P/E at the close and at the insider's average price, and P/B at the close. */
@@ -206,6 +206,6 @@ export function computeValuation(i: { close: string | null; avgPrice: string | n
   return {
     peTtm: ratio(i.close, i.eps),
     peAtInsiderPrice: ratio(i.avgPrice, i.eps),
-    pb: i.close === null ? missing("no_price") : i.bvps.value === null ? missing(i.bvps.reason!) : ok(fmt4(new D(i.close).div(i.bvps.value))),
+    pb: i.close === null ? missing("no_price") : i.bvps.value === null ? missing(i.bvps.reason!) : ok(fmtRatio4(new D(i.close).div(i.bvps.value))),
   };
 }

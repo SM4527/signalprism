@@ -22,7 +22,7 @@ describe("200-day average", () => {
     const t = computeTrend(bars(seq(200)));
     expect(t.dma200).toEqual({ value: "100.5", reason: null });
     expect(t.close.value).toBe("200");
-    expect(t.pctVsDma.value).toBe("99.005"); // (200 − 100.5) ÷ 100.5 × 100 = 99.00497…
+    expect(t.pctVsDma.value).toBe("99.0050"); // (200 − 100.5) ÷ 100.5 × 100 = 99.00497…
   });
 
   it("is null with 199 bars", () => {
@@ -41,10 +41,10 @@ describe("200-day average", () => {
     const above = computeTrend(bars([...base, 110]));
     const below = computeTrend(bars([...base, 90]));
     const mean = (last: number) => new D(199 * 100 + last).div(200);
-    expect(above.pctVsDma.value).toBe(new D(110).minus(mean(110)).div(mean(110)).times(100).toDecimalPlaces(4).toFixed());
+    expect(above.pctVsDma.value).toBe(new D(110).minus(mean(110)).div(mean(110)).times(100).toFixed(4));
     expect(new D(above.pctVsDma.value!).gt(0)).toBe(true);
     expect(new D(below.pctVsDma.value!).lt(0)).toBe(true);
-    expect(computeTrend(bars(Array(200).fill(100))).pctVsDma.value).toBe("0");
+    expect(computeTrend(bars(Array(200).fill(100))).pctVsDma.value).toBe("0.0000");
   });
 });
 
@@ -60,13 +60,13 @@ describe("52-week range", () => {
     expect(t.high52w.value).toBe(String(Math.max(...window)));
     expect(t.low52w.value).toBe(String(Math.min(...window)));
     expect(t.high52w.value).toBe("120"); // the 500s are outside the window
-    expect(t.pos52w.value).toBe("75"); // (110 − 80) ÷ (120 − 80) × 100
+    expect(t.pos52w.value).toBe("75.0000"); // (110 − 80) ÷ (120 − 80) × 100
   });
 
   it("is 0 at the low and 100 at the high", () => {
     const base = Array(251).fill(100);
-    expect(computeTrend(bars([...base.slice(0, 250), 120, 80])).pos52w.value).toBe("0");
-    expect(computeTrend(bars([...base.slice(0, 250), 80, 120])).pos52w.value).toBe("100");
+    expect(computeTrend(bars([...base.slice(0, 250), 120, 80])).pos52w.value).toBe("0.0000");
+    expect(computeTrend(bars([...base.slice(0, 250), 80, 120])).pos52w.value).toBe("100.0000");
   });
 
   it("needs a full 252 bars: 252 works, 251 is null", () => {
@@ -84,7 +84,7 @@ describe("52-week range", () => {
     expect(t.low52w.value).toBe("50");
     expect(t.pos52w).toEqual({ value: null, reason: "flat_range" });
     expect(t.dma200.value).toBe("50");
-    expect(t.pctVsDma.value).toBe("0");
+    expect(t.pctVsDma.value).toBe("0.0000");
   });
 });
 

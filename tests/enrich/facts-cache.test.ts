@@ -100,7 +100,9 @@ describe("ensureFacts", () => {
 
   it("a failed refresh keeps the old cache and reports it; without a cache it throws", async () => {
     const src = source();
-    await expect(ensureFacts(db, src, "0000000404", NOW, null)).rejects.toThrow();
+    fake.rules = [{ match: "CIK0000000500", status: 500, times: 9 }];
+    await expect(ensureFacts(db, src, "0000000500", NOW, null)).rejects.toThrow();
+    fake.rules = [];
     await ensureFacts(db, src, ACME, NOW, "A-1");
     fake.rules = [{ match: "companyfacts", status: 500, times: 9 }];
     const r = await ensureFacts(db, src, ACME, NOW, "A-2");

@@ -230,7 +230,7 @@ describe("book value per share", () => {
     expect(b).toMatchObject({ value: null, reason: "equity_not_meaningful", equityEnd: "2026-03-31" });
     const v = computeValuation({ close: "12", avgPrice: "11", eps: computeTtmEps(f, "2026-05-31"), bvps: b });
     expect(v.pb).toEqual({ value: null, reason: "equity_not_meaningful" });
-    expect(v.peTtm.value).toBe("12"); // 12 ÷ 1.00
+    expect(v.peTtm.value).toBe("12.0000"); // 12 ÷ 1.00
   });
 
   it("no equity fact at all is no_equity", () => {
@@ -277,8 +277,8 @@ describe("valuation", () => {
     const v = computeValuation({ close: "20", avgPrice: "17", eps: computeTtmEps(f, "2026-11-15"), bvps: computeBvps(f) });
     // EPS 3.4; equity 170,000,000 ÷ 85,000,000 shares = 2.00 per share
     expect(v.peTtm.value).toBe("5.8824");
-    expect(v.peAtInsiderPrice.value).toBe("5");
-    expect(v.pb.value).toBe("10");
+    expect(v.peAtInsiderPrice.value).toBe("5.0000");
+    expect(v.pb.value).toBe("10.0000");
   });
 
   it("a missing price is no_price, and missing fundamentals carry their own reason", () => {

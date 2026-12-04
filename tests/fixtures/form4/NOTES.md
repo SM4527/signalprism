@@ -44,3 +44,4 @@ Real public filings, one line per file, then synthetic files (`synthetic_*.xml`:
 - `synthetic_espp.xml` - CFO, two P lines (2026-10-15, 2026-10-30), both ESPP: the first with the real footnote wording "purchased by the administrator of the issuer's Employee Stock Purchase Plan ... terms predetermined by the issuer", the second "purchased and held under the issuer's Employee Stock Purchase Plan"; a plan buy.
 - `synthetic_espp_mixed.xml` - CEO, one discretionary P of 5,000 and one ESPP P of 80 in one filing; only the discretionary line makes the signal.
 - `synthetic_drip.xml` - director, one P of 15 shares with a dividend reinvestment plan (DRIP) footnote; a plan buy.
+- `synthetic_foreign_issuer.xml` - CEO, three P lines at a made-up foreign issuer (CIK 0009100101) whose Form 4 ticker is the OTC line `MOPTF`; its companyfacts is IFRS in a non-US currency (`companyfacts/synthetic_raw/foreign_ifrs.json`) and `MOPT` is its exchange-listed line.
