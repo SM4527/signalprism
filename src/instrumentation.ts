@@ -5,7 +5,12 @@ export async function register() {
   const { getDb } = await import("@/lib/db");
   const { seedDefaults } = await import("@/lib/signals/rules");
   const config = loadConfig();
+  // The sample stack starts from an empty database every time, so it always reflects the current fixtures.
+  const { resetSampleDb, markSampleDb } = await import("@/lib/sample-reset");
+  if (resetSampleDb(config.DB_PATH, config.DATA_MODE)) console.log("[startup] sample database rebuilt from the fixtures");
   const db = getDb(config.DB_PATH);
+  // Only an empty mock database is marked as a sample build; a mock-mode file with filings in it is left unmarked.
+  if (config.DATA_MODE === "mock" && db.prepare("SELECT count(*) FROM filing").pluck().get() === 0) markSampleDb(db);
   seedDefaults(db, config.PUSH_PORTFOLIO_HINT);
   const { reclassifyPlanBuys } = await import("@/lib/signals/reclassify");
   const reclassified = reclassifyPlanBuys(db, new Date().toISOString().slice(0, 10));

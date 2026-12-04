@@ -83,12 +83,12 @@ describe("both halves", () => {
     expect(e.ticker).toBe("ACMR");
     expect(e.priceSource).toBe("fake");
     expect(e.reasons.halves).toEqual({ fundamentals: "ok", price: "ok" });
-    // ACMR: base 0.40; Q4 2025 = FY 1.60 − 9M 1.20 = 0.40 (derived), then 0.45, 0.50, 0.60.
-    expect(e.epsTtm).toBe("1.95");
+    // ACMR (sample fixture): Q4 2025 = FY 0.74 − 9M 0.56 = 0.18 (derived), then 0.19, 0.21, 0.21.
+    expect(e.epsTtm).toBe("0.79");
     expect(e.epsQ4Derived).toBe(true);
     expect(e.epsBasis).toBe("diluted");
     expect(e.fundamentalsPeriodEnd).toBe("2026-09-30");
-    expect(new D(e.peTtm!).toFixed(2)).toBe(new D(e.close!).div("1.95").toFixed(2));
+    expect(new D(e.peTtm!).toFixed(2)).toBe(new D(e.close!).div("0.79").toFixed(2));
     expect(e.pb).not.toBeNull();
     expect(e.dma200).not.toBeNull();
     expect(e.pos52w).not.toBeNull();
@@ -103,7 +103,7 @@ describe("both halves", () => {
     const r = await ingest(c, "synthetic_ceo_multi_p.xml", "T-1", FRESH);
     const e = row(c, r.signalIds[0]);
     expect(e.status).toBe("partial");
-    expect(e.epsTtm).toBe("1.95");
+    expect(e.epsTtm).toBe("0.79");
     expect(e.peAtInsiderPrice).not.toBeNull();
     expect(e.close).toBeNull();
     expect(e.reasons.halves).toEqual({ fundamentals: "ok", price: "price_unavailable" });
@@ -203,7 +203,7 @@ describe("backfill rule", () => {
       expect(e.reasons.fields[f]).toBe("backfill_no_price");
     }
     // Fundamentals and P/E at the insider's price are still there, and the row is complete as far as it applies.
-    expect(e.epsTtm).toBe("1.95");
+    expect(e.epsTtm).toBe("0.79");
     expect(e.peAtInsiderPrice).not.toBeNull();
     expect(e.pb).toBeNull();
     expect(e.bvps).not.toBeNull();
@@ -257,7 +257,7 @@ describe("timeout", () => {
     const early = row(c, id);
     expect(early.status).toBe("timeout");
     expect(early.reasons.halves.price).toBe("timeout");
-    expect(early.epsTtm).toBe("1.95"); // the half that finished is already stored
+    expect(early.epsTtm).toBe("0.79"); // the half that finished is already stored
 
     gate.open();
     await c.enricher.idle();
