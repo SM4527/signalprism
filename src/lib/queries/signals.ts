@@ -21,11 +21,13 @@ export interface SignalFilters {
   matchesRule: boolean;
   /** Hide plan buys (10b5-1 box, ESPP, DRIP, 401(k)). On by default. */
   hidePlan: boolean;
+  /** Hide round trips (a buy offset by a same-day sale). On by default. */
+  hideRoundTrips: boolean;
   sort: "filed" | "score";
 }
 
 export const DEFAULT_FILTERS: SignalFilters = {
-  days: DEFAULT_DAYS, minScore: 0, role: null, heldOnly: false, watchedOnly: true, matchesRule: false, hidePlan: true, sort: "filed",
+  days: DEFAULT_DAYS, minScore: 0, role: null, heldOnly: false, watchedOnly: true, matchesRule: false, hidePlan: true, hideRoundTrips: true, sort: "filed",
 };
 
 export interface SignalListRow {
@@ -56,6 +58,10 @@ export interface SignalListRow {
   planSuspected: boolean;
   /** Set for a plan buy (10b5-1 box, ESPP, DRIP, 401(k)). */
   planKind: PlanKind | null;
+  /** Same-day sales offset the buy: shown with a badge, never alerted, never in a cluster. */
+  roundTrip: boolean;
+  /** Shares sold on the buy's date(s); "0" when none. */
+  soldSameDayShares: string;
   heldVia: "direct" | "funds" | null;
   inCluster: boolean;
   footnotes: string[];
@@ -68,7 +74,7 @@ const SELECT = `
   SELECT s.id, c.ticker, c.name AS issuer_name, s.issuer_cik, s.filing_id, o.joint_group_id, o.owner_name, o.role,
          o.officer_title_raw AS title_raw,
          s.shares, s.value, s.avg_price, s.pct_increase, s.new_position, s.txn_date, f.filed_at, f.form_type,
-         f.accession_no, s.score, s.score_parts_json, s.late, s.indirect, s.non_common, s.plan_suspected, s.plan_kind,
+         f.accession_no, s.score, s.score_parts_json, s.late, s.indirect, s.non_common, s.plan_suspected, s.plan_kind, s.round_trip, s.sold_same_day_shares,
          s.held_via, s.footnotes_json,
          EXISTS (SELECT 1 FROM cluster_member m WHERE m.signal_id = s.id) AS in_cluster
   FROM signal s
@@ -104,6 +110,8 @@ function toRow(r: Record<string, string | number | null>, matches: boolean): Sig
     nonCommon: !!r.non_common,
     planSuspected: !!r.plan_suspected,
     planKind: r.plan_kind as PlanKind | null,
+    roundTrip: !!r.round_trip,
+    soldSameDayShares: r.sold_same_day_shares as string,
     heldVia: r.held_via as SignalListRow["heldVia"],
     inCluster: !!r.in_cluster,
     footnotes: r.footnotes_json ? (JSON.parse(r.footnotes_json as string) as string[]) : [],
@@ -128,6 +136,7 @@ function load(db: Database.Database, where: string, params: unknown[], order: st
             late: !!r.late,
             nonCommon: !!r.non_common,
             planKind: r.plan_kind as PlanKind | null,
+            roundTrip: !!r.round_trip,
           },
           rule,
         ).matches,
@@ -180,7 +189,8 @@ export function listSignals(db: Database.Database, f: SignalFilters, today: stri
     .filter((r) => !f.role || r.role === f.role)
     .filter((r) => !f.heldOnly || r.heldVia !== null)
     .filter((r) => !f.matchesRule || r.matchesRule)
-    .filter((r) => !f.hidePlan || !r.planKind);
+    .filter((r) => !f.hidePlan || !r.planKind)
+    .filter((r) => !f.hideRoundTrips || !r.roundTrip);
   if (f.sort === "score") rows.sort((a, b) => b.score - a.score);
   return rows.slice(0, MAX_ROWS);
 }
@@ -264,6 +274,8 @@ export function parseFilters(q: Record<string, string | string[] | undefined>): 
     matchesRule: one("rule") === "1",
     // The form sends hideplan=0 when unchecked and 0 then 1 when checked; no parameter at all means the default, on.
     hidePlan: hide.length === 0 || hide.includes("1"),
+    // Unlike hideplan, hidden by default and shown only when rt=1 is sent ("Show round trips").
+    hideRoundTrips: one("rt") !== "1",
     sort: one("sort") === "score" ? "score" : "filed",
   };
 }

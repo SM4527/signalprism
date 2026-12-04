@@ -75,6 +75,9 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
           <input name="hideplan" type="hidden" value="0" />
           <input name="hideplan" type="checkbox" value="1" defaultChecked={filters.hidePlan} /> Hide plan buys
         </label>
+        <label className="flex items-center gap-1">
+          <input name="rt" type="checkbox" value="1" defaultChecked={!filters.hideRoundTrips} /> Show round trips
+        </label>
         <button type="submit" className="rounded bg-secondary px-3 py-1 text-secondary-foreground">Apply</button>
       </form>
 

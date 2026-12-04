@@ -15,6 +15,9 @@ export async function register() {
   const { reclassifyPlanBuys } = await import("@/lib/signals/reclassify");
   const reclassified = reclassifyPlanBuys(db, new Date().toISOString().slice(0, 10));
   if (reclassified > 0) console.log(`[startup] reclassified plan buys in ${reclassified} filings`);
+  const { backfillRoundTrips } = await import("@/lib/signals/round-trip-backfill");
+  const tripped = backfillRoundTrips(db, new Date().toISOString().slice(0, 10));
+  if (tripped > 0) console.log(`[startup] flagged round trips in ${tripped} filings`);
   if (config.DATA_MODE === "mock") {
     const { seedSampleEnriched, seedSample, seedSamplePollRuns } = await import("@/lib/seed-sample");
     const { buildEnricher } = await import("@/lib/enrich/providers");

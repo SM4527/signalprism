@@ -29,6 +29,16 @@ describe("GET /api/mcp/ticker/[symbol]", () => {
     expect(t.plan_count).toBe(t.signals.filter((s) => s.badges.some((b) => b.startsWith("plan:"))).length);
   });
 
+  it("keeps round trips on the ticker endpoint, flagged and counted", async () => {
+    const { status, body } = await get("HLCM");
+    expect(status).toBe(200);
+    const t = TickerResponse.parse(body);
+    expect(t.round_trip_count).toBe(1);
+    expect(t.signals).toHaveLength(1);
+    expect(t.signals[0]).toMatchObject({ round_trip: true, sold_same_day_shares: "50000" });
+    expect(t.clusters).toEqual([]);
+  });
+
   it("answers an unknown ticker with 404 JSON", async () => {
     const { status, body } = await get("NOPE");
     expect(status).toBe(404);

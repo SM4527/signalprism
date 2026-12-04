@@ -24,6 +24,7 @@ export const SignalsQuery = z.strictObject({
   heldOnly: flag.default(false),
   watchedOnly: flag.default(true),
   includePlan: flag.default(false),
+  includeRoundTrips: flag.default(false),
 });
 export const ClustersQuery = z.strictObject({ days: days.default(30) });
 
@@ -37,6 +38,7 @@ function badges(s: SignalListRow): string[] {
     s.nonCommon && "non-common",
     s.planKind && `plan:${s.planKind}`,
     s.planSuspected && "plan-suspected",
+    s.roundTrip && "round-trip",
     s.inCluster && "cluster",
   ].filter((b): b is string => !!b);
 }
@@ -81,6 +83,8 @@ export const signalItem = (s: SignalListRow): SignalItem => ({
   score: s.score,
   score_parts: s.parts,
   badges: badges(s),
+  round_trip: s.roundTrip,
+  sold_same_day_shares: s.soldSameDayShares,
   rule_match: s.matchesRule,
   held_via: s.heldVia,
   sec_url: filingIndexUrl(s.issuerCik, s.accession),
@@ -99,11 +103,11 @@ const clusterItem = (c: ClusterDetail): ClusterItem => ({
 });
 
 export function buildSignals(db: Database.Database, q: z.infer<typeof SignalsQuery>, now: Date): SignalsResponse {
-  const filters = { ...DEFAULT_FILTERS, days: q.days, minScore: q.minScore, role: q.role ?? null, heldOnly: q.heldOnly, watchedOnly: q.watchedOnly, hidePlan: !q.includePlan };
+  const filters = { ...DEFAULT_FILTERS, days: q.days, minScore: q.minScore, role: q.role ?? null, heldOnly: q.heldOnly, watchedOnly: q.watchedOnly, hidePlan: !q.includePlan, hideRoundTrips: !q.includeRoundTrips };
   const rows = listSignals(db, filters, etToday(now));
   return SignalsResponse.parse({
     as_of: etNow(now),
-    filters: { days: q.days, min_score: q.minScore, role: q.role ?? null, held_only: q.heldOnly, watched_only: q.watchedOnly, include_plan: q.includePlan },
+    filters: { days: q.days, min_score: q.minScore, role: q.role ?? null, held_only: q.heldOnly, watched_only: q.watchedOnly, include_plan: q.includePlan, include_round_trips: q.includeRoundTrips },
     count: rows.length,
     truncated: rows.length === MAX_ROWS,
     signals: rows.map(signalItem),
@@ -131,6 +135,7 @@ export function buildTicker(db: Database.Database, symbol: string, now: Date): T
     held_via: company.inDirect ? "direct" : company.inFunds ? "funds" : null,
     since,
     plan_count: signals.filter((s) => s.planKind).length,
+    round_trip_count: signals.filter((s) => s.roundTrip).length,
     signals: signals.map(signalItem),
     clusters: clustersSince(db, since, company.cik).map(clusterItem),
   });

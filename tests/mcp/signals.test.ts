@@ -17,7 +17,7 @@ describe("GET /api/mcp/signals", () => {
     expect(status).toBe(200);
     const parsed = SignalsResponse.parse(body);
     expect(parsed.as_of).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET$/);
-    expect(parsed.filters).toEqual({ days: 30, min_score: 0, role: null, held_only: false, watched_only: true, include_plan: false });
+    expect(parsed.filters).toEqual({ days: 30, min_score: 0, role: null, held_only: false, watched_only: true, include_plan: false, include_round_trips: false });
     expect(parsed.count).toBe(parsed.signals.length);
     expect(parsed.count).toBeGreaterThan(0);
   });
@@ -48,6 +48,19 @@ describe("GET /api/mcp/signals", () => {
     expect(withPlan.count).toBeGreaterThanOrEqual(SignalsResponse.parse((await get("?days=400")).body).count);
   });
 
+  it("hides round trips unless includeRoundTrips is set; they carry round_trip and sold_same_day_shares", async () => {
+    const base = SignalsResponse.parse((await get("?days=400")).body);
+    expect(base.signals.every((s) => !s.round_trip && !s.badges.includes("round-trip"))).toBe(true);
+    const withTrips = SignalsResponse.parse((await get("?days=400&includeRoundTrips=true")).body);
+    expect(withTrips.filters.include_round_trips).toBe(true);
+    const trips = withTrips.signals.filter((s) => s.round_trip);
+    expect(trips).toHaveLength(1);
+    expect(trips[0]).toMatchObject({ ticker: "HLCM", sold_same_day_shares: "50000", role: "HOLDER_10PCT" });
+    expect(trips[0].badges).toContain("round-trip");
+    expect(withTrips.count).toBe(base.count + 1);
+    expect(base.signals.find((s) => s.ticker === "IRBK")).toMatchObject({ round_trip: false, sold_same_day_shares: "3000" });
+  });
+
   it("heldOnly keeps only held signals", async () => {
     const held = SignalsResponse.parse((await get("?days=400&heldOnly=1")).body);
     expect(held.filters.held_only).toBe(true);
@@ -71,7 +84,7 @@ describe("GET /api/mcp/signals", () => {
     expect(has((await get("?days=400&includePlan=1")).body)).toBe(true);
   });
 
-  it.each(["days=0", "days=abc", "role=KING", "heldOnly=maybe", "watchedOnly=maybe","bogus=1"])("rejects %s with 400", async (q) => {
+  it.each(["days=0", "days=abc", "role=KING", "heldOnly=maybe", "watchedOnly=maybe","bogus=1", "include_round_trips=1"])("rejects %s with 400", async (q) => {
     const { status, body } = await get(`?${q}`);
     expect(status).toBe(400);
     expect(body.error).toBeTruthy();
