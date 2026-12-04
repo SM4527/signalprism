@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { AFTER_MIGRATION } from "./migrations-code.ts";
 
 const MIGRATIONS_DIR = join(process.cwd(), "migrations");
 
@@ -17,6 +18,7 @@ export function migrate(db: Database.Database): void {
     const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf8");
     db.transaction(() => {
       db.exec(sql);
+      AFTER_MIGRATION[file]?.(db);
       db.prepare("INSERT INTO schema_migrations VALUES (?, ?)").run(file, new Date().toISOString());
     })();
   }

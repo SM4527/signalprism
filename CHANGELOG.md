@@ -13,6 +13,9 @@ Fixes found on real filings: closed-end funds, a foreign issuer and plan buys. S
 - Signals: optional "P/E (buy)" column (price the insider paid over trailing EPS), hidden by default, same remembered-columns cookie.
 - Status: the Pushover line shows the next monthly reset, never a date in the past.
 - P/E, P/B, "% vs 200-day average" and "position in 52-week range" are stored with exactly 4 decimals ("12.0000", not "12"). Prices, averages and book value per share are unchanged; `signal.pct_increase` is unchanged.
+- `npm run enrich:missing -- --refresh-fundamentals <TICKER|all>` recomputes only the fundamentals half of existing non-plan rows under the current rules (cached facts; companyfacts is fetched again only for an issuer whose cache is due). Stored price fields, the price half and `as_of` are untouched. `--dry-run` lists the rows and the estimated SEC requests. Run it after upgrading so rows enriched under 0.3.0 pick up the new fund and foreign-filer rules.
+- `enrich:missing` counts plan purchases on their own line ("N plan purchases skipped") instead of in "missing in all".
+- Migration 0015 rewrites stored P/E, P/B, % vs 200-day average and 52-week position strings to 4 decimals (pure string rewrite with decimal.js, no fetch, NULLs unchanged).
 - `.env.example` lists every setting with safe placeholders.
 
 ## [0.3.0] - 2026-12-03
