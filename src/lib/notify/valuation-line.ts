@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
-import type { EnrichmentRow } from "@/lib/enrich/store";
-import { LIMITS } from "./format";
+import type { EnrichmentRow } from "../enrich/store.ts";
+import { LIMITS } from "./format.ts";
 
 /** The parts of the valuation line, each in the exact shape `isValuationLine` recognises. */
 const PART = /^(P\/E (\d+(\.\d)?|n\/m)( \((\d+(\.\d)?|n\/m) at buy\)| at buy)?|P\/B \d+(\.\d)?|\d+% (above|below) 200-DMA|52w \d+%)$/;

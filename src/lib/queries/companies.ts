@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { isCommonTicker } from "@/lib/sec/ticker";
+import { isCommonTicker } from "../sec/ticker.ts";
 
 export interface CompanyRow {
   cik: string;

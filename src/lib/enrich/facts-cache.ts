@@ -26,6 +26,22 @@ export function loadFacts(db: Database.Database, cik: string): TrimmedFacts | nu
   return json ? parseTrimmedFacts(JSON.parse(json)) : null;
 }
 
+function cacheRow(db: Database.Database, cik: string): { fetched_at: string; acc: string | null } | undefined {
+  return db.prepare("SELECT fetched_at, last_periodic_accession AS acc FROM company_facts_cache WHERE cik = ?").get(cik) as
+    | { fetched_at: string; acc: string | null }
+    | undefined;
+}
+
+function factsDue(row: { fetched_at: string; acc: string | null } | undefined, now: Date, latestPeriodic: string | null): boolean {
+  return !row || now.getTime() - Date.parse(row.fetched_at) > FACTS_MAX_AGE_MS || (latestPeriodic !== null && latestPeriodic !== row.acc);
+}
+
+/** Whether `ensureFacts` would send a request now (no cache, an older-than-30-days cache, or a newer periodic filing seen). */
+export function factsRequestNeeded(db: Database.Database, cik: string, now: Date): boolean {
+  const latest = db.prepare("SELECT latest_periodic_accession FROM company_cursor WHERE cik = ?").pluck().get(cik) as string | null | undefined;
+  return factsDue(cacheRow(db, cik), now, latest ?? null);
+}
+
 /**
  * Keep `company_facts_cache` current with at most one request: only when there is no cache row, the submissions
  * poll saw a different newest 10-Q/10-K/amendment than the cached one (`latestPeriodic`), or the cache is more than
@@ -39,14 +55,8 @@ export async function ensureFacts(
   now: Date,
   latestPeriodic: string | null,
 ): Promise<FactsEnsure> {
-  const row = db.prepare("SELECT fetched_at, last_periodic_accession AS acc FROM company_facts_cache WHERE cik = ?").get(cik) as
-    | { fetched_at: string; acc: string | null }
-    | undefined;
-  const due =
-    !row ||
-    now.getTime() - Date.parse(row.fetched_at) > FACTS_MAX_AGE_MS ||
-    (latestPeriodic !== null && latestPeriodic !== row.acc);
-  if (!due) return { refreshed: false, error: null };
+  const row = cacheRow(db, cik);
+  if (!factsDue(row, now, latestPeriodic)) return { refreshed: false, error: null };
   try {
     const facts = await source.get(cik);
     db.prepare(

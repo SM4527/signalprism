@@ -1,10 +1,10 @@
 import type Database from "better-sqlite3";
-import type { Enricher, PollBudget } from "@/lib/enrich/service";
-import { ingestFiling } from "@/lib/ingest";
-import { SecPaused, type SecClient } from "@/lib/sec/client";
-import { form4Entries, form4Url, latestPeriodic, submissionsUrl } from "@/lib/sec/submissions";
-import { monthsBefore } from "@/lib/signals/dates";
-import { saveParseError } from "@/lib/store/filings";
+import type { Enricher, PollBudget } from "../enrich/service.ts";
+import { ingestFiling } from "../ingest.ts";
+import { SecPaused, type SecClient } from "../sec/client.ts";
+import { form4Entries, form4Url, latestPeriodic, submissionsUrl } from "../sec/submissions.ts";
+import { monthsBefore } from "../signals/dates.ts";
+import { saveParseError } from "../store/filings.ts";
 
 /** Window long enough that "first buy in 12 months" is complete for every signal in range. */
 export const HISTORY_MONTHS = 13;

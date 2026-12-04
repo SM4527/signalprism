@@ -1,20 +1,20 @@
 import type Database from "better-sqlite3";
-import { formatEt } from "@/lib/format";
-import type { IngestContext } from "@/lib/ingest";
-import { SecPaused } from "@/lib/sec/client";
-import { parseForm4 } from "@/lib/sec/form4-parser";
-import { normalizeTicker } from "@/lib/sec/ticker";
-import { addDays } from "@/lib/signals/dates";
-import { buildSignals } from "@/lib/signals/signal-builder";
-import { NoFactsError, type FactsSource } from "./facts-source";
-import { ensureFacts, errorClass, loadFacts } from "./facts-cache";
-import { computeBvps, computeTtmEps, computeValuation, type Bvps, type TtmEps } from "./fundamentals";
-import { daysBetween, missing, type Metric, type NullReason } from "./metric";
-import { countPriceCall } from "./price-calls";
-import { ensureBars, getBars } from "./price-cache";
-import type { PriceProvider } from "./price-provider";
-import { saveEnrichment, loadEnrichment, type EnrichStatus } from "./store";
-import { computeTrend, type Trend } from "./trend";
+import { formatEt } from "../format.ts";
+import type { IngestContext } from "../ingest.ts";
+import { SecPaused } from "../sec/client.ts";
+import { parseForm4 } from "../sec/form4-parser.ts";
+import { normalizeTicker } from "../sec/ticker.ts";
+import { addDays } from "../signals/dates.ts";
+import { buildSignals } from "../signals/signal-builder.ts";
+import { NoFactsError, type FactsSource } from "./facts-source.ts";
+import { ensureFacts, errorClass, loadFacts } from "./facts-cache.ts";
+import { computeBvps, computeTtmEps, computeValuation, type Bvps, type TtmEps } from "./fundamentals.ts";
+import { daysBetween, missing, type Metric, type NullReason } from "./metric.ts";
+import { countPriceCall } from "./price-calls.ts";
+import { ensureBars, getBars } from "./price-cache.ts";
+import type { PriceProvider } from "./price-provider.ts";
+import { saveEnrichment, loadEnrichment, type EnrichStatus } from "./store.ts";
+import { computeTrend, type Trend } from "./trend.ts";
 
 /** Default for ENRICH_PRICE_WINDOW_DAYS: only signals filed within this many days get the price half. */
 export const DEFAULT_PRICE_WINDOW_DAYS = 7;
@@ -61,6 +61,26 @@ interface Entry {
   ids: Set<number>;
   asOf: string;
   result: PrefetchResult | null;
+}
+
+export interface MissingSignal {
+  id: number;
+  cik: string;
+  /** Filing date, `YYYY-MM-DD`. */
+  filedAt: string;
+  ticker: string | null;
+  /** Whether the filing is inside the price window (the price half is wanted). */
+  withPrice: boolean;
+}
+
+export interface FillReport {
+  considered: number;
+  enriched: number;
+  /** Left without a row because their fetch failed a moment ago; the next run retries them. */
+  skipped: number;
+  statuses: Partial<Record<EnrichStatus, number>>;
+  /** Epoch ms when SEC said to stop (three 403s), else null. */
+  pausedUntil: number | null;
 }
 
 export interface PollBudget {
@@ -250,26 +270,60 @@ export class Enricher {
     };
   }
 
-  /**
-   * Enrich every live signal that has no enrichment row (a database seeded before enrichment existed). Mock-mode
-   * startup only: awaits each issuer's fetch (fixtures, no network). Returns how many signals were filled.
-   */
-  async fillMissing(now: Date): Promise<number> {
+  /** Live signals with no enrichment row, with what the enrichment needs to know about each. */
+  missingSignals(now: Date, o: { limit?: number; newestFirst?: boolean } = {}): MissingSignal[] {
+    const asOf = now.toISOString();
+    const today = etDate(asOf);
     const rows = this.d.db
       .prepare(
         `SELECT s.id, s.issuer_cik AS cik, f.filed_at, coalesce(c.ticker, f.ticker) AS ticker
          FROM signal s JOIN filing f ON f.id = s.filing_id LEFT JOIN company c ON c.cik = s.issuer_cik
          WHERE s.superseded_by_filing_id IS NULL AND NOT EXISTS (SELECT 1 FROM enrichment e WHERE e.signal_id = s.id)
-         ORDER BY f.filed_at, s.id`,
+         ORDER BY f.filed_at ${o.newestFirst ? "DESC" : "ASC"}, s.id ${o.newestFirst ? "DESC" : "ASC"}${o.limit === undefined ? "" : " LIMIT ?"}`,
       )
-      .all() as { id: number; cik: string; filed_at: string; ticker: string | null }[];
+      .all(...(o.limit === undefined ? [] : [o.limit])) as { id: number; cik: string; filed_at: string; ticker: string | null }[];
+    return rows.map((r) => ({
+      id: r.id,
+      cik: r.cik,
+      filedAt: r.filed_at,
+      ticker: normalizeTicker(r.ticker, r.cik),
+      withPrice: daysBetween(r.filed_at, today) <= this.window,
+    }));
+  }
+
+  /**
+   * Enrich live signals that have no enrichment row, one at a time, awaiting each issuer's fetch (within the
+   * per-signal timeout). Stops at `limit`. A signal whose facts or price fetch failed in the last 30 minutes (this
+   * process) is left without a row, so the next run retries it; a SEC pause stops the run. Returns what happened.
+   */
+  async fillMissingBatch(now: Date, o: { limit?: number; newestFirst?: boolean; onSignal?: (m: MissingSignal, status: EnrichStatus | "skipped") => void } = {}): Promise<FillReport> {
     const asOf = now.toISOString();
-    for (const r of rows) {
-      const t: Target = { cik: r.cik, ticker: normalizeTicker(r.ticker, r.cik), withPrice: daysBetween(r.filed_at, etDate(asOf)) <= this.window };
+    const report: FillReport = { considered: 0, enriched: 0, skipped: 0, statuses: {}, pausedUntil: null };
+    for (const m of this.missingSignals(now, o)) {
+      report.considered++;
+      const t: Target = { cik: m.cik, ticker: m.ticker, withPrice: m.withPrice };
+      if (this.cooling(`facts:${t.cik}`) || (t.withPrice && t.ticker && this.d.price && this.cooling(`price:${t.ticker}`))) {
+        report.skipped++;
+        o.onSignal?.(m, "skipped");
+        continue;
+      }
       const { outcome } = await this.run(t, asOf);
-      this.enrichSignal(r.id, { asOf, outcome });
+      if (outcome?.kind === "done" && outcome.result.facts.state === "error" && outcome.result.facts.pausedUntil) {
+        report.pausedUntil = outcome.result.facts.pausedUntil;
+        break;
+      }
+      const status = this.enrichSignal(m.id, { asOf, outcome });
+      report.enriched++;
+      report.statuses[status] = (report.statuses[status] ?? 0) + 1;
+      o.onSignal?.(m, status);
     }
-    return rows.length;
+    await this.idle();
+    return report;
+  }
+
+  /** Mock-mode startup: enrich every live signal without a row. Returns how many were filled. */
+  async fillMissing(now: Date): Promise<number> {
+    return (await this.fillMissingBatch(now)).enriched;
   }
 
   /** A 4/A that replaces a signal reuses the original's enrichment when it is under a day old and usable. */

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
-import { SecPaused, type SecClient } from "@/lib/sec/client";
-import { pollCompany, type PollCounts, type PollOptions, type SecUrls } from "./poll-company";
+import { SecPaused, type SecClient } from "../sec/client.ts";
+import { pollCompany, type PollCounts, type PollOptions, type SecUrls } from "./poll-company.ts";
 
 export interface PollStatus {
   lastRun: { started_at: string; finished_at: string | null; requests: number; filings_new: number; signals_new: number; errors: number } | null;

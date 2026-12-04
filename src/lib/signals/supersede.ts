@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import Decimal from "decimal.js";
-import { personKey, type SignalRow } from "./issuer-rows";
+import { personKey, type SignalRow } from "./issuer-rows.ts";
 
 interface FilingOwner {
   filing_id: number;

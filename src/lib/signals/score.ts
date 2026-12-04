@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
-import type { Role } from "@/lib/sec/roles";
-import { SCORE } from "./score-config";
+import type { Role } from "../sec/roles.ts";
+import { SCORE } from "./score-config.ts";
 
 export interface ScoreInput {
   role: Role;

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
-import type { Role } from "@/lib/sec/roles";
-import type { PlanKind } from "./plan";
+import type { Role } from "../sec/roles.ts";
+import type { PlanKind } from "./plan.ts";
 
 /** One stored signal joined with its owner and filing. */
 export interface SignalRow {

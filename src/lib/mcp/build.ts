@@ -1,18 +1,18 @@
 import type Database from "better-sqlite3";
 import { z } from "zod";
-import { formatEt } from "@/lib/format";
-import { clustersSince, type ClusterDetail } from "@/lib/queries/clusters";
-import { companyByTicker, listWatchlist } from "@/lib/queries/companies";
-import { DEFAULT_FILTERS, MAX_ROWS, listSignals, signalsForIssuer, type SignalListRow } from "@/lib/queries/signals";
-import { parseErrors } from "@/lib/queries/status";
-import type { EnrichmentRow } from "@/lib/enrich/store";
-import { getPollStatus } from "@/lib/poll/poll-all";
-import { ROLES } from "@/lib/sec/roles";
-import { filingIndexUrl } from "@/lib/sec/links";
-import { addDays, monthsBefore } from "@/lib/signals/dates";
+import { formatEt } from "../format.ts";
+import { clustersSince, type ClusterDetail } from "../queries/clusters.ts";
+import { companyByTicker, listWatchlist } from "../queries/companies.ts";
+import { DEFAULT_FILTERS, MAX_ROWS, listSignals, signalsForIssuer, type SignalListRow } from "../queries/signals.ts";
+import { parseErrors } from "../queries/status.ts";
+import type { EnrichmentRow } from "../enrich/store.ts";
+import { getPollStatus } from "../poll/poll-all.ts";
+import { ROLES } from "../sec/roles.ts";
+import { filingIndexUrl } from "../sec/links.ts";
+import { addDays, monthsBefore } from "../signals/dates.ts";
 import {
   ClustersResponse, SignalsResponse, StatusResponse, TickerResponse, type ClusterItem, type EnrichmentItem, type SignalItem,
-} from "./schemas";
+} from "./schemas.ts";
 
 const flag = z.enum(["1", "true", "0", "false"]).transform((v) => v === "1" || v === "true");
 const days = z.coerce.number().int().min(1).max(400);

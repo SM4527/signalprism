@@ -1,17 +1,17 @@
 import type Database from "better-sqlite3";
-import { loadEnrichment } from "@/lib/enrich/store";
-import { loadNotificationConfig } from "@/lib/queries/rules";
-import { peopleFirst } from "@/lib/queries/signals";
-import { filingIndexUrl } from "@/lib/sec/links";
-import { ROLES, type Role } from "@/lib/sec/roles";
-import { detectClusters, insiderKeys } from "@/lib/signals/clusters";
-import { addDays } from "@/lib/signals/dates";
-import { loadIssuerRows, type SignalRow } from "@/lib/signals/issuer-rows";
-import type { PlanKind } from "@/lib/signals/plan";
-import { evaluateRule, loadRules, type AlertRule } from "@/lib/signals/rules";
-import type { ScorePart } from "@/lib/signals/score";
-import { formatClusterAlert, formatSignalAlert, type Alert, type PortfolioHint } from "./format";
-import { valuationLine, withValuationLine } from "./valuation-line";
+import { loadEnrichment } from "../enrich/store.ts";
+import { loadNotificationConfig } from "../queries/rules.ts";
+import { peopleFirst } from "../queries/signals.ts";
+import { filingIndexUrl } from "../sec/links.ts";
+import { ROLES, type Role } from "../sec/roles.ts";
+import { detectClusters, insiderKeys } from "../signals/clusters.ts";
+import { addDays } from "../signals/dates.ts";
+import { loadIssuerRows, type SignalRow } from "../signals/issuer-rows.ts";
+import type { PlanKind } from "../signals/plan.ts";
+import { evaluateRule, loadRules, type AlertRule } from "../signals/rules.ts";
+import type { ScorePart } from "../signals/score.ts";
+import { formatClusterAlert, formatSignalAlert, type Alert, type PortfolioHint } from "./format.ts";
+import { valuationLine, withValuationLine } from "./valuation-line.ts";
 
 /** A cluster pushes only when it holds an insider not seen in a cluster notification for the issuer in this many days. */
 export const CLUSTER_MEMORY_DAYS = 60;

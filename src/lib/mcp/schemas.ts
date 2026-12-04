@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ROLES } from "@/lib/sec/roles";
+import { ROLES } from "../sec/roles.ts";
 
 /**
  * Response contract of `/api/mcp/*`. The prism-mcp repo mirrors these schemas.

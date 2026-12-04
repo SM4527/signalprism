@@ -1,11 +1,11 @@
 import type Database from "better-sqlite3";
-import { loadEnrichments, type EnrichmentRow } from "@/lib/enrich/store";
-import { HOLDING_TABLE } from "@/lib/sec/form4-types";
-import { ROLES, type Role } from "@/lib/sec/roles";
-import { addDays } from "@/lib/signals/dates";
-import type { PlanKind } from "@/lib/signals/plan";
-import { evaluateRule, loadRules } from "@/lib/signals/rules";
-import type { ScorePart } from "@/lib/signals/score";
+import { loadEnrichments, type EnrichmentRow } from "../enrich/store.ts";
+import { HOLDING_TABLE } from "../sec/form4-types.ts";
+import { ROLES, type Role } from "../sec/roles.ts";
+import { addDays } from "../signals/dates.ts";
+import type { PlanKind } from "../signals/plan.ts";
+import { evaluateRule, loadRules } from "../signals/rules.ts";
+import type { ScorePart } from "../signals/score.ts";
 
 export const MAX_ROWS = 200;
 export const DEFAULT_DAYS = 30;

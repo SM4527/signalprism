@@ -1,6 +1,6 @@
-import { loadConfig } from "@/lib/config";
-import { getDb } from "@/lib/db";
-import { rejectUnlessLoopback } from "@/lib/loopback";
+import { loadConfig } from "./config.ts";
+import { getDb } from "./db.ts";
+import { rejectUnlessLoopback } from "./loopback.ts";
 
 /** Bad input from a form: its message goes back to the page, nothing is saved. */
 export class FormError extends Error {}

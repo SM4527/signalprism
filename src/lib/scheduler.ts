@@ -1,15 +1,15 @@
 import type Database from "better-sqlite3";
-import type { Config } from "@/lib/config";
-import { formatEt } from "@/lib/format";
-import { buildEnricher } from "@/lib/enrich/providers";
-import { pollAll } from "@/lib/poll/poll-all";
-import type { PollOptions, SecUrls } from "@/lib/poll/poll-company";
-import { releaseSending } from "@/lib/notify/deliver";
-import { runRetentionIfDue } from "@/lib/retention";
-import { deliverOnce } from "@/lib/notify/runtime";
-import { SecClient, SecPaused } from "@/lib/sec/client";
-import { getSecClient } from "@/lib/sec/shared-client";
-import { refreshTickerMap, tickerMapStale } from "@/lib/sec/ticker-map";
+import type { Config } from "./config.ts";
+import { formatEt } from "./format.ts";
+import { buildEnricher } from "./enrich/providers.ts";
+import { pollAll } from "./poll/poll-all.ts";
+import type { PollOptions, SecUrls } from "./poll/poll-company.ts";
+import { releaseSending } from "./notify/deliver.ts";
+import { runRetentionIfDue } from "./retention.ts";
+import { deliverOnce } from "./notify/runtime.ts";
+import { SecClient, SecPaused } from "./sec/client.ts";
+import { getSecClient } from "./sec/shared-client.ts";
+import { refreshTickerMap, tickerMapStale } from "./sec/ticker-map.ts";
 
 const MINUTE_MS = 60_000;
 const STALE_LOCK_MS = 2 * MINUTE_MS;

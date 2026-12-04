@@ -1,6 +1,6 @@
-import { toId } from "@/lib/store/rowid";
+import { toId } from "../store/rowid.ts";
 import type Database from "better-sqlite3";
-import type { Signal } from "./signal-builder";
+import type { Signal } from "./signal-builder.ts";
 
 /** Insert one signal row per owner; returns the new signal ids in owner order. Score comes later. */
 export function persistSignals(

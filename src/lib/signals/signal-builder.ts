@@ -1,8 +1,8 @@
 import Decimal from "decimal.js";
-import type { Line, Owner, ParsedForm4 } from "@/lib/sec/form4-types";
-import { isLate, lagDays } from "@/lib/sec/lag";
-import { ownedBefore } from "./holdings";
-import { planKindOfFootnotes, type PlanKind } from "./plan";
+import type { Line, Owner, ParsedForm4 } from "../sec/form4-types.ts";
+import { isLate, lagDays } from "../sec/lag.ts";
+import { ownedBefore } from "./holdings.ts";
+import { planKindOfFootnotes, type PlanKind } from "./plan.ts";
 
 /** Anything not matching is common: Common Stock, Class A Shares, Ordinary Shares, Beneficial Interest. */
 const NON_COMMON = /preferred|warrant|note|debenture|\bunits?\b|\brights?\b|option/i;

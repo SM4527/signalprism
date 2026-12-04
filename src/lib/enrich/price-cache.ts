@@ -59,6 +59,14 @@ function validate(bars: RawBar[], today: string): RawBar[] {
   return bars.filter((b) => b.date <= today);
 }
 
+/** Whether `ensureBars` would send a provider request today: the cache stops before the last trading day and the ticker was not fetched today. */
+export function priceRequestNeeded(db: Database.Database, tickerIn: string, today: string): boolean {
+  const ticker = canonical(tickerIn);
+  const cached = db.prepare("SELECT max(date) FROM price_bar WHERE ticker = ?").pluck().get(ticker) as string | null;
+  const fetchedOn = db.prepare("SELECT last_fetched_on FROM price_fetch WHERE ticker = ?").pluck().get(ticker) as string | undefined;
+  return !((cached && cached >= lastExpectedBar(today)) || fetchedOn === today);
+}
+
 /**
  * Bring a ticker's cached bars up to date with at most one provider request (two when a split forces a refetch),
  * and none when the cache already reaches the last expected trading day or the ticker was fetched today.
@@ -86,8 +94,7 @@ export async function ensureBars(
   const prune = () => db.prepare("DELETE FROM price_bar WHERE ticker = ? AND date < ?").run(ticker, cutoff);
 
   const cached = lastBar();
-  const fetchedOn = db.prepare("SELECT last_fetched_on FROM price_fetch WHERE ticker = ?").pluck().get(ticker) as string | undefined;
-  if ((cached && cached >= lastExpectedBar(today)) || fetchedOn === today) {
+  if (!priceRequestNeeded(db, ticker, today)) {
     prune();
     return { calls: 0, added: 0, refetched: false, lastBar: cached };
   }

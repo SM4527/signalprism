@@ -1,4 +1,4 @@
-import { HOLIDAYS } from "./holidays";
+import { HOLIDAYS } from "./holidays.ts";
 
 const DAY_MS = 86_400_000;
 

@@ -1,10 +1,10 @@
 import type Database from "better-sqlite3";
-import { loadEnrichment } from "@/lib/enrich/store";
-import { loadNotificationConfig, type NotificationConfig } from "@/lib/queries/rules";
-import { dueAfter, etTime, inQuietHours } from "./clock";
-import { formatDigest, type Alert } from "./format";
-import type { PushoverUsage, Sender } from "./pushover";
-import { hasValuationLine, valuationLine, withValuationLine } from "./valuation-line";
+import { loadEnrichment } from "../enrich/store.ts";
+import { loadNotificationConfig, type NotificationConfig } from "../queries/rules.ts";
+import { dueAfter, etTime, inQuietHours } from "./clock.ts";
+import { formatDigest, type Alert } from "./format.ts";
+import type { PushoverUsage, Sender } from "./pushover.ts";
+import { hasValuationLine, valuationLine, withValuationLine } from "./valuation-line.ts";
 
 export const MAX_ATTEMPTS = 3;
 const DEFAULT_DIGEST_TIME = "08:00";

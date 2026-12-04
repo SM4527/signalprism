@@ -1,4 +1,4 @@
-import type { Role } from "./roles";
+import type { Role } from "./roles.ts";
 
 /** Table value of a `nonDerivativeHolding` row: holdings reported without a transaction. */
 export const HOLDING_TABLE = "I-holding";

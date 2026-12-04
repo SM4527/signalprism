@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { HOLDING_TABLE, type Line } from "@/lib/sec/form4-types";
+import { HOLDING_TABLE, type Line } from "../sec/form4-types.ts";
 
 const bucketKey = (l: Line) => `${l.securityTitle}|${l.ownershipForm ?? ""}|${l.nature}`;
 

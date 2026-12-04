@@ -1,6 +1,6 @@
-import { formatIncrease, formatShares, formatUsd } from "@/lib/format";
-import type { Role } from "@/lib/sec/roles";
-import { scoreText, type ScorePart } from "@/lib/signals/score";
+import { formatIncrease, formatShares, formatUsd } from "../format.ts";
+import type { Role } from "../sec/roles.ts";
+import { scoreText, type ScorePart } from "../signals/score.ts";
 
 /** Pushover limits. */
 export const LIMITS = { title: 250, message: 1024, url: 512 } as const;
