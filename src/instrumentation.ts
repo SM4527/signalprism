@@ -17,6 +17,9 @@ export async function register() {
     const enricher = buildEnricher(db, config, null, config.SEC_DATA_URL);
     if (enricher) await seedSampleEnriched(db, today, enricher);
     else seedSample(db, today);
+    // A sample database from before enrichment existed heals itself: enrich the signals that have no row.
+    const filled = enricher ? await enricher.fillMissing(new Date()) : 0;
+    if (filled > 0) console.log(`[startup] enriched ${filled} seeded signals`);
     seedSamplePollRuns(db, new Date());
     // The sample stack has no scheduler: log the would-be messages once, here.
     const { deliverOnce } = await import("@/lib/notify/runtime");

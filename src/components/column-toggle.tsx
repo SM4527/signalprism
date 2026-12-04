@@ -2,8 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-
-export const COLUMNS_COOKIE = "sp_cols";
+import { COLUMNS_COOKIE } from "@/lib/columns";
 
 /** Which optional Signals columns to show; remembered in a cookie so the server renders them without a flash. */
 export function ColumnToggle({ initial }: { initial: string[] }) {

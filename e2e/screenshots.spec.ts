@@ -19,7 +19,9 @@ for (const { name, path, fullPage, target, columns } of pages as { name: string;
     if (columns) await context.addCookies([{ name: "sp_cols", value: "pe,dma", url: "http://127.0.0.1:8500" }]);
     await page.goto(path);
     await expect(page.getByText("SAMPLE DATA")).toBeVisible();
-    if (target) await page.getByTestId(target).screenshot({ path: `docs/screenshots/${name}.png` });
-    else await page.screenshot({ path: `docs/screenshots/${name}.png`, fullPage });
+    if (target) {
+      await expect(page.getByTestId(target), `no enrichment snapshot for ${path.split("/").pop()}`).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId(target).screenshot({ path: `docs/screenshots/${name}.png` });
+    } else await page.screenshot({ path: `docs/screenshots/${name}.png`, fullPage });
   });
 }

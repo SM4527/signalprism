@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "@/lib/config";
 import { openDb } from "@/lib/db";
 import { buildEnricher, buildPriceProvider } from "@/lib/enrich/providers";
-import { seedSampleEnriched } from "@/lib/seed-sample";
+import { seedSample, seedSampleEnriched } from "@/lib/seed-sample";
 import { seedDefaults } from "@/lib/signals/rules";
 
 const NOW = new Date("2026-12-03T15:00:00Z");
@@ -122,6 +122,22 @@ describe("the sample stack", () => {
     const total = db.prepare("SELECT count(*) FROM enrichment").pluck().get() as number;
     expect(withPrice).toBeGreaterThan(0);
     expect(withPrice).toBeLessThan(total / 2);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("a sample database from before enrichment heals itself", () => {
+  it("fillMissing enriches signals without a row, once, with no network", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const db = openDb(":memory:");
+    seedDefaults(db);
+    const enricher = buildEnricher(db, loadConfig({ ENRICH_PRICE_WINDOW_DAYS: "400" }), null, "http://127.0.0.1:1", NOW)!;
+    seedSample(db, "2026-12-03"); // the old seed: signals, no enrichment
+    expect(db.prepare("SELECT count(*) FROM enrichment").pluck().get()).toBe(0);
+    const signals = db.prepare("SELECT count(*) FROM signal WHERE superseded_by_filing_id IS NULL").pluck().get();
+    expect(await enricher.fillMissing(new Date("2026-12-03T12:00:00Z"))).toBe(signals);
+    expect(db.prepare("SELECT count(*) FROM enrichment").pluck().get()).toBe(signals);
+    expect(await enricher.fillMissing(new Date("2026-12-03T12:00:00Z"))).toBe(0);
     vi.unstubAllGlobals();
   });
 });

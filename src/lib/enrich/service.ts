@@ -250,6 +250,28 @@ export class Enricher {
     };
   }
 
+  /**
+   * Enrich every live signal that has no enrichment row (a database seeded before enrichment existed). Mock-mode
+   * startup only: awaits each issuer's fetch (fixtures, no network). Returns how many signals were filled.
+   */
+  async fillMissing(now: Date): Promise<number> {
+    const rows = this.d.db
+      .prepare(
+        `SELECT s.id, s.issuer_cik AS cik, f.filed_at, coalesce(c.ticker, f.ticker) AS ticker
+         FROM signal s JOIN filing f ON f.id = s.filing_id LEFT JOIN company c ON c.cik = s.issuer_cik
+         WHERE s.superseded_by_filing_id IS NULL AND NOT EXISTS (SELECT 1 FROM enrichment e WHERE e.signal_id = s.id)
+         ORDER BY f.filed_at, s.id`,
+      )
+      .all() as { id: number; cik: string; filed_at: string; ticker: string | null }[];
+    const asOf = now.toISOString();
+    for (const r of rows) {
+      const t: Target = { cik: r.cik, ticker: normalizeTicker(r.ticker, r.cik), withPrice: daysBetween(r.filed_at, etDate(asOf)) <= this.window };
+      const { outcome } = await this.run(t, asOf);
+      this.enrichSignal(r.id, { asOf, outcome });
+    }
+    return rows.length;
+  }
+
   /** A 4/A that replaces a signal reuses the original's enrichment when it is under a day old and usable. */
   private reuse(oldId: number, newId: number, asOf: string): boolean {
     const old = loadEnrichment(this.d.db, oldId);
