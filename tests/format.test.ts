@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatEt, formatIncrease, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { formatEt, formatIncrease, formatIncreaseTable, roleLabel, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
 import { filingIndexUrl } from "@/lib/sec/links";
 
 describe("formatEt", () => {
@@ -52,5 +52,20 @@ describe("formatSignalCount", () => {
   it("shows the plan buys only when there are some", () => {
     expect(formatSignalCount(14, 0)).toBe("Signals (14)");
     expect(formatSignalCount(261, 247)).toBe("Signals (261, 247 plan)");
+  });
+});
+
+describe("table display", () => {
+  it("increase always has one decimal; the push title form is unchanged", () => {
+    expect(formatIncreaseTable("35", false)).toBe("+35.0%");
+    expect(formatIncreaseTable("38.2345", false)).toBe("+38.2%");
+    expect(formatIncreaseTable(null, true)).toBe("New position");
+    expect(formatIncrease("35", false)).toBe("+35%");
+  });
+
+  it("HOLDER_10PCT reads 10% owner, other roles are shown as stored", () => {
+    expect(roleLabel("HOLDER_10PCT")).toBe("10% owner");
+    expect(roleLabel("CEO")).toBe("CEO");
+    expect(roleLabel("OTHER_OFFICER")).toBe("OTHER_OFFICER");
   });
 });

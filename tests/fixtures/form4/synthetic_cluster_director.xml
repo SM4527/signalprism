@@ -11,7 +11,7 @@
     <reportingOwner>
         <reportingOwnerId>
             <rptOwnerCik>0009100014</rptOwnerCik>
-            <rptOwnerName>Okafor Sam</rptOwnerName>
+            <rptOwnerName>Mensah Priya</rptOwnerName>
         </reportingOwnerId>
         <reportingOwnerRelationship>
             <isDirector>1</isDirector>
@@ -35,5 +35,5 @@
             <ownershipNature><directOrIndirectOwnership><value>D</value></directOrIndirectOwnership></ownershipNature>
         </nonDerivativeTransaction>
     </nonDerivativeTable>
-    <ownerSignature><signatureName>/s/ Sam Okafor</signatureName><signatureDate>2026-11-17</signatureDate></ownerSignature>
+    <ownerSignature><signatureName>/s/ Priya Mensah</signatureName><signatureDate>2026-11-17</signatureDate></ownerSignature>
 </ownershipDocument>

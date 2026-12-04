@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { normalizeTicker } from "../sec/ticker.ts";
 import { addDays } from "../signals/dates.ts";
-import { daysBetween } from "./metric.ts";
+import { D, daysBetween } from "./metric.ts";
 import { PriceProviderError, type PriceBar, type PriceProvider } from "./price-provider.ts";
 
 const fileSchema = z.object({
@@ -18,6 +18,11 @@ export interface MockPriceOptions {
   dir?: string;
   /** When set, shift every series by whole weeks so its last bar lands in the last week before this date (weekdays stay weekdays). */
   today?: string;
+  /**
+   * Per ticker, the (date, price) points of the sample's seeded purchases. A series with anchors is scaled by the
+   * median of price / close-on-that-date, so each buy price lands near its day's close (and inside the 52-week range).
+   */
+  anchors?: Map<string, { date: string; price: string }[]>;
 }
 
 /** Reads `tests/fixtures/prices/*.json`, keyed by the `ticker` field inside each file. Used by the sample stack and tests. */
@@ -34,7 +39,10 @@ export class MockPriceProvider implements PriceProvider {
         const shift = Math.floor((daysBetween(bars[bars.length - 1].date, opts.today) - 1) / 7) * 7;
         bars = bars.map((b) => ({ ...b, date: addDays(b.date, shift) }));
       }
-      this.series.set(normalizeTicker(parsed.ticker, "")!, bars);
+      const key = normalizeTicker(parsed.ticker, "")!;
+      const points = opts.anchors?.get(key);
+      if (points?.length && bars.length) bars = anchorSeries(bars, points);
+      this.series.set(key, bars);
     }
   }
 
@@ -43,4 +51,13 @@ export class MockPriceProvider implements PriceProvider {
     if (!bars) throw new PriceProviderError("not_found", `no mock prices for ${ticker}`);
     return bars.filter((b) => b.date >= from && b.date <= to).map((b) => ({ ...b }));
   }
+}
+
+/** Scale a series by the median ratio of each anchor price to the close on (or just before) its date. */
+export function anchorSeries(bars: PriceBar[], points: { date: string; price: string }[]): PriceBar[] {
+  const close = (date: string) => (bars.filter((b) => b.date <= date).at(-1) ?? bars[0]).closeAdj;
+  const ratios = points.map((p) => new D(p.price).div(close(p.date))).sort((a, b) => a.cmp(b));
+  const mid = ratios.length >> 1;
+  const scale = ratios.length % 2 ? ratios[mid] : ratios[mid - 1].plus(ratios[mid]).div(2);
+  return bars.map((b) => ({ ...b, closeAdj: new D(b.closeAdj).times(scale).toDecimalPlaces(2).toFixed(2) }));
 }

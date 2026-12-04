@@ -7,7 +7,7 @@ import { SourceChips } from "@/components/source-chips";
 import { ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
-import { formatEt, formatIncrease, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { formatEt, formatIncreaseTable, roleLabel, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
 import { companyByTicker } from "@/lib/queries/companies";
 import { groupAudit } from "@/lib/queries/audit";
 import { clustersForIssuer } from "@/lib/queries/rules";
@@ -70,10 +70,10 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
             <li key={s.id} data-testid="ticker-signal" className="rounded border border-border p-2 text-sm">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="font-mono font-semibold">{s.score}</span>
-                <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({s.titleRaw ?? s.role})</span></span>
+                <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({s.titleRaw ?? roleLabel(s.role)})</span></span>
                 <span className="font-mono">{formatUsd(s.value)}</span>
                 <span className="font-mono">{formatShares(s.shares)} sh at ${s.avgPrice}</span>
-                <span className="font-mono">{formatIncrease(s.pctIncrease, s.newPosition)}</span>
+                <span className="font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition)}</span>
                 <span className="font-mono">bought {s.txnDate}, filed {formatEt(s.filedAt)}</span>
                 <SignalBadges s={s} />
                 <SecLink issuerCik={s.issuerCik} accession={s.accession} />

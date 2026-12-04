@@ -3,6 +3,7 @@ import type { Config } from "../config.ts";
 import { formatEt } from "../format.ts";
 import type { SecClient } from "../sec/client.ts";
 import { FixtureFactsSource, SecFactsSource, type FactsSource } from "./facts-source.ts";
+import { sampleBuyAnchors } from "../seed-sample.ts";
 import { MockPriceProvider } from "./mock-price-provider.ts";
 import type { PriceProvider } from "./price-provider.ts";
 import { Enricher } from "./service.ts";
@@ -16,13 +17,15 @@ export interface PriceSetup {
   note: string | null;
 }
 
+const etDay = (now: Date) => formatEt(now.toISOString()).slice(0, 10);
+
 /** The price provider the config asks for. Nothing here can refuse to start: an unusable setup skips the price half. */
 export function buildPriceProvider(config: Config, now: Date): PriceSetup {
   const name = (config.PRICE_PROVIDER ?? (config.DATA_MODE === "mock" ? "mock" : "none")).toLowerCase();
   if (name === "none") return { provider: null, note: "price half off: PRICE_PROVIDER is none" };
   if (name === "mock") {
     return config.DATA_MODE === "mock"
-      ? { provider: new MockPriceProvider({ today: formatEt(now.toISOString()).slice(0, 10) }), note: null }
+      ? { provider: new MockPriceProvider({ today: etDay(now), anchors: sampleBuyAnchors(now.toISOString().slice(0, 10)) }), note: null }
       : { provider: null, note: "price half off: PRICE_PROVIDER=mock is only for the sample stack" };
   }
   // No live provider is implemented yet: the key (when set) is not used and never logged.

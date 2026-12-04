@@ -41,6 +41,9 @@ export function fmtSignedPct(value: string | null): string {
   return `${d.gte(0) ? "+" : "-"}${fixed(d.abs().toString(), 1)}%`;
 }
 
+/** A decimal rounded half-up to `dp` places, or `—`. */
+export const fmtFixed = (v: string | null, dp: number) => (v === null ? "—" : fixed(v, dp));
+
 /** `31%` (whole percent), or `—`. */
 export const fmtPct0 = (v: string | null) => (v === null ? "—" : `${fixed(v, 0)}%`);
 

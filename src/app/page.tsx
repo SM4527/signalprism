@@ -9,7 +9,7 @@ import { COLUMNS_COOKIE } from "@/lib/columns";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { fmtRatio, fmtSignedPct, reasonOf } from "@/lib/enrich/display";
-import { formatEt, formatIncrease, formatShares, formatUsd } from "@/lib/format";
+import { formatEt, formatIncreaseTable, roleLabel, formatShares, formatUsd } from "@/lib/format";
 import { MAX_ROWS, listSignals, parseFilters } from "@/lib/queries/signals";
 import { ROLES } from "@/lib/sec/roles";
 
@@ -95,8 +95,8 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
               <th className="pr-3">Role</th>
               <th className="pr-3 text-right">Value</th>
               <th className="pr-3 text-right">Increase</th>
-              {showPe && <th className="pr-3 text-right" title="Price over trailing-12-month EPS (approx)">P/E</th>}
-              {showDma && <th className="pr-3 text-right" title="Close against its 200-day average">vs 200-DMA</th>}
+              {showPe && <th className="pr-3 text-right" title="Latest close over trailing-12-month EPS (approx)">P/E (now)</th>}
+              {showDma && <th className="pr-3 text-right" title="Latest close vs 200-day average">vs 200-DMA</th>}
               <th className="pr-3">Bought</th>
               <th className="pr-3">Filed</th>
               <th className="pr-3">Badges</th>
@@ -115,11 +115,11 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                     {s.ticker ? <Link href={`/ticker/${s.ticker}`} className="hover:underline">{s.ticker}</Link> : s.issuerCik}
                   </td>
                   <td className="pr-3" title={s.titleRaw ?? undefined}>{s.ownerNames.join(", ")}</td>
-                  <td className="pr-3">{s.role}</td>
+                  <td className="pr-3">{roleLabel(s.role)}</td>
                   <td className="pr-3 text-right font-mono" title={`${formatShares(s.shares)} sh at $${s.avgPrice}`}>
                     {formatUsd(s.value)}
                   </td>
-                  <td className="pr-3 text-right font-mono">{formatIncrease(s.pctIncrease, s.newPosition)}</td>
+                  <td className="pr-3 text-right font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition)}</td>
                   {showPe && (
                     <td className="pr-3 text-right font-mono" data-testid="col-pe" title={s.enrichment ? reasonOf(s.enrichment, "pe_ttm") ?? undefined : "not enriched"}>
                       {s.enrichment ? fmtRatio(s.enrichment.peTtm, reasonOf(s.enrichment, "pe_ttm")) : "—"}

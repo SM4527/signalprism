@@ -1,4 +1,4 @@
-import { fmtPct0, fmtPrice, fmtRatio, fmtSignedPct, halfNotices, reasonOf, REASON_TEXT } from "@/lib/enrich/display";
+import { fmtFixed, fmtPct0, fmtPrice, fmtRatio, fmtSignedPct, halfNotices, reasonOf, REASON_TEXT } from "@/lib/enrich/display";
 import type { EnrichmentRow } from "@/lib/enrich/store";
 import { formatEt } from "@/lib/format";
 import { Badge } from "./badge";
@@ -87,7 +87,7 @@ export function ValuationCard({ e, sample, windowDays }: { e: EnrichmentRow; sam
             v={fmtRatio(e.peAtInsiderPrice, reasonOf(e, "pe_at_insider_price"))}
             note={e.peAtInsiderPrice === null ? why(e, "pe_at_insider_price", epsExtra) : undefined}
           />
-          <Row id="v-bvps" k="Book value per share" v={e.bvps ?? "—"} note={e.bvps === null ? why(e, "bvps") : equityNote ? `from ${equityNote}` : undefined} />
+          <Row id="v-bvps" k="Book value per share" v={fmtFixed(e.bvps, 2)} note={e.bvps === null ? why(e, "bvps") : equityNote ? `from ${equityNote}` : undefined} />
           <Row id="v-pb" k="P/B" v={fmtRatio(e.pb, reasonOf(e, "pb"))} note={e.pb === null ? why(e, "pb") : undefined} />
           {e.equityIncludesNci && (
             <p className="text-xs text-muted-foreground" data-testid="nci-note">Equity includes non-controlling interests (no minority-interest figure was reported to remove).</p>
