@@ -56,8 +56,9 @@ describe("price provider choice", () => {
   it("an unknown PRICE_PROVIDER value (say, a pasted key) never appears in the note or the log", () => {
     const pasted = "9f2c4e7a1b8d03a65c9e2f4b7d1a8c30";
     const generic = "price half off: PRICE_PROVIDER is not a supported provider (supported: tiingo)";
-    for (const extra of [{}, { PRICE_API_KEY: KEY }]) {
-      const config = live({ PRICE_PROVIDER: pasted, ...extra });
+    const cases: Record<string, string>[] = [{ PRICE_PROVIDER: pasted }, { PRICE_PROVIDER: pasted, PRICE_API_KEY: KEY }];
+    for (const env of cases) {
+      const config = live(env);
       const setup = buildPriceProvider(config, NOW, openDb(":memory:"));
       expect(setup).toEqual({ provider: null, note: generic });
       expect(JSON.stringify(setup).toLowerCase()).not.toContain(pasted);
