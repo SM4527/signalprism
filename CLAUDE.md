@@ -48,6 +48,7 @@ Next.js 16 (App Router), TypeScript strict, Node 24, Tailwind v4, shadcn/ui, SQL
 - `src/lib/sec/` — EDGAR client, rate limiter, submissions reader, Form 4 parser, title normalizer, ticker map
 - `src/lib/signals/` — signal builder, score, cluster detector, rule evaluator
 - `src/lib/watchlist/` — watch list builder, FolioPrism client
+- `src/lib/enrich/` — fundamentals (TTM EPS, BVPS), price provider adapter, `price_bar` cache, trend math (M9)
 - `src/lib/notify/` — Pushover client, formatter, quiet hours, digest
 - `src/app/api/mcp/` — read-only JSON for Prism MCP
 - `tests/fixtures/form4/` — `<accession>.xml` plus a one-line note of the case it covers

@@ -7,7 +7,7 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Shares, prices, values and percentages are strings or Decimal, never JS numbers.
   {
-    files: ["src/lib/signals/**/*.ts", "src/lib/sec/form4-*.ts"],
+    files: ["src/lib/signals/**/*.ts", "src/lib/sec/form4-*.ts", "src/lib/enrich/**/*.ts"],
     rules: {
       "no-restricted-globals": [
         "error",

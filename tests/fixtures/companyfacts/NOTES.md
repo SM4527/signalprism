@@ -1,0 +1,17 @@
+# companyfacts fixtures
+
+Trimmed to the tags in `src/lib/sec/companyfacts-schema.ts` by `npm run trim:facts` (raw downloads live in the gitignored `raw/`). Real files are large, well-known companies saved from SEC; synthetic files are made up (issuers, CIKs 91000xx).
+
+- `ATT_CIK0000732717.json` - calendar year; no `StockholdersEquity` (NCI-inclusive tag less `MinorityInterest`); Q4 must be derived from the 10-K.
+- `JNJ_CIK0000200406.json` - 52/53-week fiscal year (364-day years, 91-day quarters); has both equity tags; Q4 derived across years.
+- `MSFT_CIK0000789019.json` - June fiscal year; `StockholdersEquity` as filed; a us-gaap share count next to the cover-page one.
+- `PG_CIK0000080424.json` - June fiscal year; NCI-inclusive equity less `MinorityInterest`.
+- `SPG_CIK0001063761.json` - Q4 reported directly in the 10-K (no derivation); multi-class issuer with no usable non-dimensional share total, so `no_shares_outstanding` (expected).
+- `synthetic_missing_q4.json` - calendar year; Q4 only as FY − 9-month YTD; has equity and shares.
+- `synthetic_negative_eps.json` - four quarters summing to −0.20 (P/E is n/m).
+- `synthetic_negative_equity.json` - positive EPS, negative equity (P/B is n/m).
+- `synthetic_basic_only.json` - only `EarningsPerShareBasic`.
+- `synthetic_three_quarters.json` - three quarters only (`insufficient_quarters`).
+- `synthetic_fiscal_year_june.json` - June year end, Q4 derived, latest quarter is Q1 of the next year; has equity and shares.
+- `synthetic_fiscal_52_53.json` - quarters separated by gaps of 1, 2 and 2 days (J&J's real quarters have none).
+- `synthetic_stale_shares.json` - cover-page share count more than 120 days from the equity date (`shares_outstanding_stale`).
