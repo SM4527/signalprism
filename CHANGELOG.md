@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Startup log: an unrecognised `PRICE_PROVIDER` value is never printed (a pasted API key would have shown up in the "not implemented" note). The note now reads "PRICE_PROVIDER is not a supported provider (supported: tiingo)"; only `none`, `mock` and `tiingo` are ever named. Fixes CodeQL alert js/clear-text-logging (#4).
+
 ## [0.3.1] - 2026-12-04
 
 Fixes found on real filings: closed-end funds, a foreign issuer and plan buys. Shown, never scored; alerts and rules are unchanged.

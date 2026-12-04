@@ -34,4 +34,14 @@ describe("enrichmentStatus", () => {
     expect(price.provider?.name).toBe("tiingo");
     expect(JSON.stringify(price)).not.toContain("SECRET");
   });
+
+  it("what the Status page shows for a pasted-key PRICE_PROVIDER is a fixed placeholder, never the value", () => {
+    const hex = "9f2c4e7a1b8d03a65c9e2f4b7d1a8c30";
+    const config = loadConfig({ DATA_MODE: "live", SEC_USER_AGENT: "x y@example.invalid", PRICE_PROVIDER: hex, PRICE_API_KEY: "key-SECRET-1" });
+    const price = buildPriceProvider(config, new Date(), openDb(":memory:"));
+    // The page renders price.provider?.name ?? "none" and price.note, and nothing else from the config.
+    expect(price.provider).toBeNull();
+    expect(`${price.provider?.name ?? "none"} ${price.note}`.toLowerCase()).not.toContain(hex);
+    expect(price.note).toBe("price half off: PRICE_PROVIDER is not a supported provider (supported: tiingo)");
+  });
 });

@@ -50,12 +50,34 @@ describe("price provider choice", () => {
     expect(tiingo).toMatchObject({ note: null });
     expect(tiingo.provider?.name).toBe("tiingo");
     expect(JSON.stringify(tiingo)).not.toContain(KEY);
-    expect(buildPriceProvider(live({ PRICE_PROVIDER: "other", PRICE_API_KEY: KEY }), NOW, db).note).toMatch(/not implemented/);
+    expect(buildPriceProvider(live({ PRICE_PROVIDER: "other", PRICE_API_KEY: KEY }), NOW, db).note).toMatch(/not a supported provider/);
+  });
+
+  it("an unknown PRICE_PROVIDER value (say, a pasted key) never appears in the note or the log", () => {
+    const pasted = "9f2c4e7a1b8d03a65c9e2f4b7d1a8c30";
+    const generic = "price half off: PRICE_PROVIDER is not a supported provider (supported: tiingo)";
+    for (const extra of [{}, { PRICE_API_KEY: KEY }]) {
+      const config = live({ PRICE_PROVIDER: pasted, ...extra });
+      const setup = buildPriceProvider(config, NOW, openDb(":memory:"));
+      expect(setup).toEqual({ provider: null, note: generic });
+      expect(JSON.stringify(setup).toLowerCase()).not.toContain(pasted);
+      buildEnricher(openDb(":memory:"), config, null, "http://127.0.0.1:1");
+    }
+    expect(logs.join("\n").toLowerCase()).not.toContain(pasted);
+    expect(logs.join("\n")).toContain(generic);
+  });
+
+  it("known names are still named in their notes", () => {
+    const db = openDb(":memory:");
+    expect(buildPriceProvider(live({ PRICE_PROVIDER: "none" }), NOW, db).note).toBe("price half off: PRICE_PROVIDER is none");
+    expect(buildPriceProvider(live({ PRICE_PROVIDER: "mock" }), NOW, db).note).toBe("price half off: PRICE_PROVIDER=mock is only for the sample stack");
+    expect(buildPriceProvider(live({ PRICE_PROVIDER: "Tiingo" }), NOW, db).note).toBe('price half off: PRICE_API_KEY is not set for provider "tiingo"');
   });
 
   it("logs the reason once, and never the key", () => {
     const db = openDb(":memory:");
-    const config = live({ PRICE_PROVIDER: "other", PRICE_API_KEY: KEY });
+    // logOnce dedups per process, so this uses a note no other test logs.
+    const config = live({ PRICE_PROVIDER: "mock", PRICE_API_KEY: KEY });
     buildEnricher(db, config, null, "http://127.0.0.1:1");
     buildEnricher(db, config, null, "http://127.0.0.1:1");
     const lines = logs.filter((l) => l.includes("price half off"));
