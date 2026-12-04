@@ -14,15 +14,19 @@ export const MOCK_FACTS_AS_OF = "2026-12-03";
 
 export interface PriceSetup {
   provider: PriceProvider | null;
-  /** Why the price half is off, for one log line; null when a provider is in use. Never contains a key. */
+  /** Why the price half is off, for one log line; null when a provider is in use. Never contains a key or a raw env value. */
   note: string | null;
 }
 
 const etDay = (now: Date) => formatEt(now.toISOString()).slice(0, 10);
 
+const KNOWN_PROVIDERS = ["none", "mock", "tiingo"];
+
 /** The price provider the config asks for. Nothing here can refuse to start: an unusable setup skips the price half. */
 export function buildPriceProvider(config: Config, now: Date, db: Database.Database): PriceSetup {
   const name = (config.PRICE_PROVIDER ?? (config.DATA_MODE === "mock" ? "mock" : "none")).toLowerCase();
+  // PRICE_PROVIDER is user input and may hold a pasted key: only a known name is ever echoed into a note.
+  if (!KNOWN_PROVIDERS.includes(name)) return { provider: null, note: "price half off: PRICE_PROVIDER is not a supported provider (supported: tiingo)" };
   if (name === "none") return { provider: null, note: "price half off: PRICE_PROVIDER is none" };
   if (name === "mock") {
     return config.DATA_MODE === "mock"
@@ -31,8 +35,7 @@ export function buildPriceProvider(config: Config, now: Date, db: Database.Datab
   }
   // A live provider needs a key; without one the price half is skipped (fundamentals still run) and nothing refuses to start.
   if (!config.PRICE_API_KEY) return { provider: null, note: `price half off: PRICE_API_KEY is not set for provider "${name}"` };
-  if (name === "tiingo") return { provider: new TiingoPriceProvider({ key: config.PRICE_API_KEY, db }), note: null };
-  return { provider: null, note: `price half off: provider "${name}" is not implemented` };
+  return { provider: new TiingoPriceProvider({ key: config.PRICE_API_KEY, db }), note: null };
 }
 
 const logged = new Set<string>();
