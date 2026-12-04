@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openDb } from "@/lib/db";
-import { listWatchlist, companyByTicker } from "@/lib/queries/companies";
+import { listWatchlist, resolveCompany } from "@/lib/queries/companies";
 import { ingestFiling } from "@/lib/ingest";
 import { groupAudit } from "@/lib/queries/audit";
 import { DEFAULT_FILTERS, auditLines, groupJoint, listSignals, parseFilters, peopleFirst, signalsForIssuer, type SignalListRow } from "@/lib/queries/signals";
@@ -117,8 +117,8 @@ describe("ticker page queries", () => {
   const company = listWatchlist(db).find((c) => signalsForIssuer(db, c.cik).length > 0)!;
 
   it("finds a company case-insensitively and rejects an unknown one", () => {
-    expect(companyByTicker(db, company.ticker.toLowerCase())?.cik).toBe(company.cik);
-    expect(companyByTicker(db, "NOPE")).toBeNull();
+    expect(resolveCompany(db, company.ticker.toLowerCase())?.cik).toBe(company.cik);
+    expect(resolveCompany(db, "NOPE")).toBeNull();
   });
 
   it("audit lines never include a qualifying purchase", () => {

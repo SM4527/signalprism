@@ -40,3 +40,33 @@ describe("ensureTickerMap", () => {
     expect(fake.requests).toHaveLength(4);
   });
 });
+
+describe("ensureTickerExchanges (upgraded live database)", () => {
+  it("loads the exchanges once when the table is empty, with the same User-Agent, and never again", async () => {
+    const { ensureTickerExchanges } = await import("@/lib/watchlist/ensure-ticker-map");
+    (globalThis as { __signalprismExchangeTried?: boolean }).__signalprismExchangeTried = false;
+    fake.requests = [];
+    const config = loadConfig({ DATA_MODE: "live", SEC_USER_AGENT: "T t@example.invalid", SEC_ARCHIVES_URL: fake.url });
+    const db = openDb(":memory:");
+    expect(await ensureTickerExchanges(db, config)).toBe(3);
+    expect(db.prepare("SELECT count(*) FROM ticker_exchange").pluck().get()).toBe(3);
+    expect(fake.requests.map((r) => r.path)).toEqual(["/files/company_tickers_exchange.json"]);
+    expect(fake.requests[0].userAgent).toBe("T t@example.invalid");
+    expect(await ensureTickerExchanges(db, config)).toBe(0);
+    expect(fake.requests).toHaveLength(1);
+    (globalThis as { __signalprismExchangeTried?: boolean }).__signalprismExchangeTried = false;
+  });
+
+  it("does nothing in mock mode, and a failing fetch is swallowed", async () => {
+    const { ensureTickerExchanges } = await import("@/lib/watchlist/ensure-ticker-map");
+    (globalThis as { __signalprismExchangeTried?: boolean }).__signalprismExchangeTried = false;
+    fake.requests = [];
+    expect(await ensureTickerExchanges(openDb(":memory:"), loadConfig({ SEC_ARCHIVES_URL: fake.url }))).toBe(0);
+    expect(fake.requests).toHaveLength(0);
+    fake.rules = [{ match: "company_tickers_exchange", status: 500, times: 9 }];
+    const live = loadConfig({ DATA_MODE: "live", SEC_USER_AGENT: "T t@example.invalid", SEC_ARCHIVES_URL: fake.url });
+    await expect(ensureTickerExchanges(openDb(":memory:"), live)).resolves.toBe(0);
+    fake.rules = [];
+    (globalThis as { __signalprismExchangeTried?: boolean }).__signalprismExchangeTried = false;
+  });
+});

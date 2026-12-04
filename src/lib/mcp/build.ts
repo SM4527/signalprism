@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { z } from "zod";
 import { formatEt } from "../format.ts";
 import { clustersSince, type ClusterDetail } from "../queries/clusters.ts";
-import { companyByTicker, listWatchlist } from "../queries/companies.ts";
+import { listWatchlist, resolveCompany } from "../queries/companies.ts";
 import { DEFAULT_FILTERS, MAX_ROWS, listSignals, signalsForIssuer, type SignalListRow } from "../queries/signals.ts";
 import { parseErrors } from "../queries/status.ts";
 import type { EnrichmentRow } from "../enrich/store.ts";
@@ -118,9 +118,9 @@ export function buildClusters(db: Database.Database, q: z.infer<typeof ClustersQ
   });
 }
 
-/** Last 12 months of one company; null when the ticker is not on the watch list. */
+/** Last 12 months of one company; null when the symbol resolves to no company (see `resolveCompany`). */
 export function buildTicker(db: Database.Database, symbol: string, now: Date): TickerResponse | null {
-  const company = companyByTicker(db, symbol);
+  const company = resolveCompany(db, symbol);
   if (!company) return null;
   const since = monthsBefore(etToday(now), 12);
   const signals = signalsForIssuer(db, company.cik).filter((s) => s.filedAt >= since);

@@ -32,6 +32,9 @@ export async function register() {
   }
   const { startScheduler } = await import("@/lib/scheduler");
   startScheduler(db, config);
+  // Upgraded live databases start with no exchange data: load it once in the background (never blocks startup).
+  const { ensureTickerExchanges } = await import("@/lib/watchlist/ensure-ticker-map");
+  void ensureTickerExchanges(db, config).then((n) => n > 0 && console.log(`[startup] loaded exchanges for ${n} tickers`));
   const { startFolioRefresh } = await import("@/lib/watchlist/folio-timer");
   startFolioRefresh(db, config);
 }

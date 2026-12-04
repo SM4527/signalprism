@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { isCommonTicker } from "../sec/ticker.ts";
+import { isCommonTicker, normalizeTicker } from "../sec/ticker.ts";
 
 export interface CompanyRow {
   cik: string;
@@ -24,8 +24,8 @@ const SELECT = `
          k.last_polled_at, k.last_error,
          (SELECT count(*) FROM signal s WHERE s.issuer_cik = c.cik AND s.superseded_by_filing_id IS NULL) AS signal_count,
          (SELECT group_concat(t.ticker, ' ') FROM ticker_map t WHERE t.cik = c.cik AND t.ticker != c.ticker) AS other_tickers
-  FROM company c LEFT JOIN company_cursor k ON k.cik = c.cik
-  WHERE c.active = 1`;
+  FROM company c LEFT JOIN company_cursor k ON k.cik = c.cik`;
+const ACTIVE = "WHERE c.active = 1";
 
 type Raw = Record<string, string | number | null>;
 
@@ -50,9 +50,42 @@ const toRowWith = (r: Raw, otherTickers: string[], moreTickers: string[]): Compa
 });
 
 export const listWatchlist = (db: Database.Database): CompanyRow[] =>
-  (db.prepare(`${SELECT} ORDER BY c.ticker`).all() as Raw[]).map(toRow);
+  (db.prepare(`${SELECT} ${ACTIVE} ORDER BY c.ticker`).all() as Raw[]).map(toRow);
 
-export function companyByTicker(db: Database.Database, ticker: string): CompanyRow | null {
-  const r = db.prepare(`${SELECT} AND upper(c.ticker) = upper(?)`).get(ticker) as Raw | undefined;
+const byCik = (db: Database.Database, cik: string, activeOnly: boolean): CompanyRow | null => {
+  const r = db.prepare(`${SELECT} WHERE c.cik = ?${activeOnly ? " AND c.active = 1" : ""}`).get(cik) as Raw | undefined;
   return r ? toRow(r) : null;
+};
+
+/**
+ * The company a symbol stands for: the one resolver behind the Ticker page and `/api/mcp/ticker/[symbol]`. It reads only
+ * the tables the poll fills (never `ticker_exchange`, which only chooses a price ticker), in this order:
+ *  1. a watched company whose own ticker it is;
+ *  2. the issuer of a signal filed under it (the Form 4's trading symbol), even if the company has since left the
+ *     watch list: a ticker that appears on a signal always resolves;
+ *  3. a watched company that has it in `ticker_map` (another ticker of the same issuer: an ADR and its OTC line).
+ * Case-insensitive; `BRK.B` and `BRK-B` are the same. Null for anything else.
+ */
+export function resolveCompany(db: Database.Database, symbol: string): CompanyRow | null {
+  const raw = symbol.trim().toUpperCase();
+  if (!raw) return null;
+  const norm = normalizeTicker(raw, "") ?? raw;
+  const forms = [...new Set([raw, norm, norm.replaceAll("-", ".")])];
+  const marks = forms.map(() => "?").join(",");
+
+  const own = db.prepare(`${SELECT} ${ACTIVE} AND upper(c.ticker) IN (${marks})`).get(...forms) as Raw | undefined;
+  if (own) return toRow(own);
+
+  const signalCik = db
+    .prepare(
+      `SELECT s.issuer_cik FROM signal s JOIN filing f ON f.id = s.filing_id
+       WHERE upper(f.ticker) IN (${marks}) ORDER BY f.filed_at DESC, s.id DESC LIMIT 1`,
+    )
+    .pluck()
+    .get(...forms) as string | undefined;
+  const viaSignal = signalCik ? byCik(db, signalCik, false) : null;
+  if (viaSignal) return viaSignal;
+
+  const mapCik = db.prepare(`SELECT cik FROM ticker_map WHERE ticker IN (${marks}) LIMIT 1`).pluck().get(...forms) as string | undefined;
+  return mapCik ? byCik(db, mapCik, true) : null;
 }

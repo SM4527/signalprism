@@ -23,11 +23,16 @@ export async function refreshTickerMap(
 ): Promise<number> {
   const n = storeTickerMap(db, await client.get(`${archivesUrl}/files/company_tickers.json`), now);
   try {
-    storeTickerExchanges(db, await client.get(`${archivesUrl}/files/company_tickers_exchange.json`));
+    await refreshTickerExchanges(db, client, archivesUrl);
   } catch (e) {
     if (e instanceof SecPaused) throw e;
   }
   return n;
+}
+
+/** Fetch `company_tickers_exchange.json` through the shared client and store it. Returns rows stored; throws on any failure. */
+export async function refreshTickerExchanges(db: Database.Database, client: SecClient, archivesUrl: string): Promise<number> {
+  return storeTickerExchanges(db, await client.get(`${archivesUrl}/files/company_tickers_exchange.json`));
 }
 
 /** Replace `ticker_exchange` with the contents of a `company_tickers_exchange.json` body. Returns rows stored. */

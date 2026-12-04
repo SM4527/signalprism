@@ -16,6 +16,7 @@ Fixes found on real filings: closed-end funds, a foreign issuer and plan buys. S
 - `npm run enrich:missing -- --refresh-fundamentals <TICKER|all>` recomputes only the fundamentals half of existing non-plan rows under the current rules (cached facts; companyfacts is fetched again only for an issuer whose cache is due). Stored price fields, the price half and `as_of` are untouched. `--dry-run` lists the rows and the estimated SEC requests. Run it after upgrading so rows enriched under 0.3.0 pick up the new fund and foreign-filer rules.
 - `enrich:missing` counts plan purchases on their own line ("N plan purchases skipped") instead of in "missing in all".
 - Migration 0015 rewrites stored P/E, P/B, % vs 200-day average and 52-week position strings to 4 decimals (pure string rewrite with decimal.js, no fetch, NULLs unchanged).
+- Ticker lookup: the Ticker page and `GET /api/mcp/ticker/[symbol]` use one resolver that also finds a company that has left the watch list, as long as a stored signal was filed under the ticker, and another ticker of a watched issuer (an ADR and its OTC line) through the ticker map. Before, only companies active on the watch list resolved (the same in 0.3.0), so FolioPrism dropping a holding turned its tickers into 404s. Unknown tickers still 404. On an upgraded live database the exchange list is loaded once in the background at start when empty; ticker lookup never depends on it.
 - `.env.example` lists every setting with safe placeholders.
 
 ## [0.3.0] - 2026-12-03
