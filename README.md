@@ -190,7 +190,7 @@ A new CEO or CFO buy (default: at least $100K or a 10% holdings increase, not la
 
 Set `PUSHOVER_APP_TOKEN` and `PUSHOVER_USER_KEY` in `.env.personal` (never committed; they are only read by the client and never logged or stored). Without them, or on the sample stack, nothing is sent: the sample stack logs the would-be messages. `PUSH_PORTFOLIO_HINT` (`off`, `flag`, `detail`) seeds the Rules page setting; default `off`. Delivery is at-least-once: a crash during a request can repeat a push, never lose one.
 
-Housekeeping runs weekly in the scheduler and deletes old poll runs, failed fetches, notifications, audit lines and the stored data of long-inactive companies, never signals (`RETENTION_*` variables change the periods).
+Housekeeping runs weekly in the scheduler and deletes old poll runs, failed fetches, notifications, audit lines and the stored data of long-inactive companies, never signals. A company's row is kept (inactive) while any filing or signal still references it, so its tickers keep resolving on the Ticker page and in the API; it is deleted only when nothing references it. Earlier versions deleted such rows while keeping the signals; 0.3.1's migration 0016 restores them, inactive and from local data only (`RETENTION_*` variables change the periods).
 
 ## Enrichment
 
@@ -226,6 +226,24 @@ docker compose --env-file .env.personal -p signalprism-personal -f docker/compos
 
 `--limit N` (default 25) takes the newest N. Plan buys are not counted as missing and are left out of the estimate. The helper applies the same price window, price-provider guards, 30-minute retry cool-down and SEC pause as the poller; a signal whose fetch just failed is left for the next run. It runs in its own process with its own SEC limiter at 2 requests per second, so it stays inside SEC's limit next to the scheduler. On a dev machine the same thing is `npm run enrich:missing -- --dry-run`.
 
+### Upgrading to 0.3.1
+
+Migration 0014 removes the enrichment rows of signals that failed on a SEC 404 under 0.3.0 and those of plan buys, and migration 0015 rewrites the stored P/E, P/B, % vs 200-DMA and 52-week position values to 4 decimals on its own. After upgrading:
+
+1. Refill the removed fund rows (this costs no SEC request for them; the 404 is remembered). Dry run first:
+
+```bash
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --dry-run
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts
+```
+
+2. Optionally apply the new fund and foreign-filer rules to rows enriched under 0.3.0 (for example a foreign issuer that still says "no earnings-per-share data"). This recomputes only the fundamentals half; price fields stay as stored. Dry run first, then one ticker or `all`:
+
+```bash
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --refresh-fundamentals all --dry-run
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --refresh-fundamentals TICKER
+```
+
 ## Scripts
 
 Run inside the container with `docker compose ... exec app node scripts/<name>.ts` (see the sections above), or on a dev machine with `npm run`:
@@ -236,10 +254,31 @@ Run inside the container with `docker compose ... exec app node scripts/<name>.t
 | `scripts/personal-start.sh`, `personal-restart.sh`, `personal-logs.sh`, `personal-stop.sh` | Control the personal stack. |
 | `watch-add.ts`, `watch-remove.ts` | Add or remove manual watch list tickers (`npm run watch:add`, `watch:remove`). |
 | `poll-now.ts` | Ask the running scheduler to poll now (`npm run poll:now`). |
-| `enrich-missing.ts` | Enrich live signals that have no enrichment row (`npm run enrich:missing`). |
+| `enrich-missing.ts` | Enrich live signals that have no enrichment row, or recompute the fundamentals of existing rows with `--refresh-fundamentals` (`npm run enrich:missing`); see below. |
 | `scripts/capture-mcp-fixtures.sh` | Dev only: capture `/api/mcp/*` responses from the sample stack into `tests/fixtures/mcp/`. |
 | `trim-companyfacts.ts` | Dev only: trim raw SEC company facts downloads into fixtures (`npm run trim:facts`). |
 | `scripts/privacy-scan.sh` | Scan for personal ports and secret values (`npm run privacy`). |
+
+### enrich-missing
+
+Fills or refreshes enrichment rows. Inside the container (personal stack):
+
+```bash
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --dry-run
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --limit 25
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --refresh-fundamentals TICKER --dry-run
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --refresh-fundamentals all
+```
+
+On a dev machine, or inside the container, the plain forms are `node scripts/enrich-missing.ts ...` and `npm run enrich:missing -- ...`.
+
+| Flag | Meaning |
+|---|---|
+| `--dry-run` | Read only the database and list what a run would do, with the estimated SEC and price requests; no network, nothing written. |
+| `--limit N` | Enrich the newest N live signals that have no enrichment row. N is a positive whole number; default `25`. |
+| `--refresh-fundamentals <TICKER\|all>` | Recompute only the fundamentals half of existing non-plan rows under the current rules, from the cached facts. companyfacts is fetched again only for an issuer whose cache is due. Stored price fields, the price half and `as_of` are untouched, so no price request is made. `TICKER` matches the signal's ticker or the ticker it was priced under (case-insensitive). Not combinable with `--limit`. |
+
+Without `--refresh-fundamentals` the helper enriches signals that have no row; with it, it only rewrites existing rows. Plan purchases (10b5-1, ESPP, DRIP, 401(k)) are never enriched, never refreshed, and are reported on their own line ("N plan purchases skipped") instead of in the "missing in all" count. Both modes respect the SEC pause, use their own SEC limiter at 2 requests per second, and exit with 1 when SEC paused them or a run failed, 2 on a usage error. They stop with a message when `ENRICH_ENABLED` is `false`.
 
 ## API endpoints
 
