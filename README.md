@@ -103,6 +103,16 @@ Pushover note: alerts reveal which stocks you follow to an outside service. Enab
 
 Housekeeping runs weekly in the scheduler and deletes old poll runs, failed fetches, notifications, audit lines and the stored data of long-inactive companies, never signals (`RETENTION_*` variables change the periods).
 
+## Prices and valuation (optional)
+
+Each alert and signal can carry a valuation line (P/E now and at the insider's price, distance from the 200-day average, position in the 52-week range). Fundamentals come from SEC XBRL company facts; prices need a keyed API. Without a key the price half is simply skipped.
+
+- **Provider:** [Tiingo](https://www.tiingo.com/) (`PRICE_PROVIDER=tiingo`). Bring your own key and put it in `PRICE_API_KEY` in `.env.personal` only. It is sent in the `Authorization` header and never logged, stored or shown; Status only says whether a key is set.
+- **Terms:** Tiingo's free tier is for internal, personal use. Fetched prices stay in your own database and are never committed or redistributed. Check Tiingo's current terms and limits (about 50 requests an hour, 1,000 a day, 500 unique tickers a month) before relying on them; SignalPrism stops short of the hourly and daily limits on its own and shows its call counts on Status.
+- **Privacy:** every price request tells Tiingo which ticker you are looking at, the same kind of exposure as Pushover. The requests are per ticker only, with no account or portfolio data.
+- **Splits:** closes are stored raw with their split factors and adjusted locally; dividends are ignored.
+- The sample stack uses made-up mock prices and never calls Tiingo.
+
 ## Prism MCP
 
 `GET /api/mcp/signals`, `/clusters`, `/ticker/[symbol]` and `/status` serve read-only JSON, bound to `127.0.0.1` and answering loopback requests only. The only portfolio information returned is the `held_via` flag, never dollar holdings. The matching `signalprism_*` tools live in [prism-mcp](https://github.com/SM4527/prism-mcp); a local model (for example in LM Studio) can answer questions about signals with no data leaving the machine, and [PrismBrief](https://github.com/SM4527/prismbrief) uses it to generate scheduled weekly Markdown briefs.

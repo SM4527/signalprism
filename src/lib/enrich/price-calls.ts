@@ -23,3 +23,11 @@ export function priceCallsOnEtDay(db: Database.Database, etDay: string, provider
     .all(...(provider ? [provider] : [])) as { hour_utc: string; calls: number }[];
   return rows.filter((r) => formatEt(`${r.hour_utc}:30:00Z`).slice(0, 10) === etDay).reduce((n, r) => n + r.calls, 0);
 }
+
+/** Distinct tickers requested from a provider in the UTC month of `at` (Tiingo's free tier allows 500 a month). */
+export function uniqueTickersInMonth(db: Database.Database, provider: string, at: Date): number {
+  return db
+    .prepare("SELECT count(*) FROM price_ticker_month WHERE provider = ? AND month_utc = ?")
+    .pluck()
+    .get(provider, at.toISOString().slice(0, 7)) as number;
+}

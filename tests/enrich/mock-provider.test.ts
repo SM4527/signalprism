@@ -4,10 +4,8 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { migrate } from "@/lib/db";
-import { LivePriceProvider } from "@/lib/enrich/live-price-provider";
 import { MockPriceProvider } from "@/lib/enrich/mock-price-provider";
 import { ensureBars, getBars } from "@/lib/enrich/price-cache";
-import { PriceProviderError, type PriceProvider } from "@/lib/enrich/price-provider";
 import { computeTrend } from "@/lib/enrich/trend";
 
 const PRICES = join(process.cwd(), "tests", "fixtures", "prices");
@@ -30,7 +28,7 @@ describe("MockPriceProvider", () => {
 
   it("matches BRK.B to a BRK-B file", async () => {
     const dir = mkdtempSync(join(tmpdir(), "prices-"));
-    writeFileSync(join(dir, "x.json"), JSON.stringify({ ticker: "BRK-B", bars: [{ date: "2026-01-02", closeAdj: "10.00" }] }));
+    writeFileSync(join(dir, "x.json"), JSON.stringify({ ticker: "BRK-B", bars: [{ date: "2026-01-02", close: "10.00" }] }));
     expect(await new MockPriceProvider({ dir }).dailyCloses("BRK.B", "2026-01-01", "2026-01-31")).toHaveLength(1);
   });
 
@@ -40,7 +38,7 @@ describe("MockPriceProvider", () => {
 
   it("a malformed fixture file fails loudly at load", () => {
     const dir = mkdtempSync(join(tmpdir(), "prices-"));
-    writeFileSync(join(dir, "bad.json"), JSON.stringify({ ticker: "X", bars: [{ date: "nope", closeAdj: "1" }] }));
+    writeFileSync(join(dir, "bad.json"), JSON.stringify({ ticker: "X", bars: [{ date: "nope", close: "1" }] }));
     expect(() => new MockPriceProvider({ dir })).toThrow();
   });
 
@@ -51,7 +49,7 @@ describe("MockPriceProvider", () => {
     expect(shift % 7).toBe(0);
     expect(shifted[299].date < "2027-03-10").toBe(true);
     expect(Date.parse("2027-03-10") - Date.parse(shifted[299].date)).toBeLessThanOrEqual(7 * 86_400_000);
-    expect(shifted.map((b) => b.closeAdj)).toEqual(plain.map((b) => b.closeAdj));
+    expect(shifted.map((b) => b.close)).toEqual(plain.map((b) => b.close));
   });
 
   it("works with the cache end to end: one request, then none", async () => {
@@ -79,15 +77,10 @@ describe("price fixtures", () => {
       const { bars } = JSON.parse(readFileSync(join(PRICES, f), "utf8"));
       const dates = bars.map((b: { date: string }) => b.date);
       expect(dates, f).toEqual([...new Set(dates)].sort());
-      for (const b of bars) expect(Number(b.closeAdj), f).toBeGreaterThan(0);
+      for (const b of bars) {
+        expect(Number(b.close), f).toBeGreaterThan(0);
+        expect(Number(b.splitFactor ?? "1"), f).toBeGreaterThan(0);
+      }
     }
-  });
-});
-
-describe("LivePriceProvider stub", () => {
-  it("always fails with `unavailable`", async () => {
-    const live: PriceProvider = new LivePriceProvider();
-    await expect(live.dailyCloses("ACMR", "2026-01-01", "2026-02-01")).rejects.toBeInstanceOf(PriceProviderError);
-    await expect(live.dailyCloses("ACMR", "2026-01-01", "2026-02-01")).rejects.toMatchObject({ kind: "unavailable" });
   });
 });

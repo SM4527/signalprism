@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "@/lib/db";
 import { ensureBars, getBars, lastExpectedBar, WINDOW_DAYS } from "@/lib/enrich/price-cache";
-import { PriceProviderError, type PriceBar, type PriceProvider } from "@/lib/enrich/price-provider";
+import { PriceProviderError, type PriceProvider, type RawBar } from "@/lib/enrich/price-provider";
 import { isBusinessDay } from "@/lib/sec/lag";
 import { addDays } from "@/lib/signals/dates";
 
@@ -11,24 +11,24 @@ class FakeProvider implements PriceProvider {
   name = "fake";
   calls: { ticker: string; from: string; to: string }[] = [];
   fail: PriceProviderError | null = null;
-  bars: PriceBar[];
+  bars: RawBar[];
 
-  constructor(bars: PriceBar[]) {
+  constructor(bars: RawBar[]) {
     this.bars = bars;
   }
 
-  async dailyCloses(ticker: string, from: string, to: string): Promise<PriceBar[]> {
+  async dailyCloses(ticker: string, from: string, to: string): Promise<RawBar[]> {
     this.calls.push({ ticker, from, to });
     if (this.fail) throw this.fail;
     return this.bars.filter((b) => b.date >= from && b.date <= to);
   }
 }
 
-/** Business-day closes ending on `end`, price rising by 1 a day. */
-function series(end: string, n: number): PriceBar[] {
-  const out: PriceBar[] = [];
-  for (let d = end; out.length < n; d = addDays(d, -1)) if (isBusinessDay(d)) out.unshift({ date: d, closeAdj: "0" });
-  return out.map((b, i) => ({ ...b, closeAdj: String(100 + i) }));
+/** Business-day closes ending on `end`, price rising by 1 a day, no splits. */
+function series(end: string, n: number): RawBar[] {
+  const out: RawBar[] = [];
+  for (let d = end; out.length < n; d = addDays(d, -1)) if (isBusinessDay(d)) out.unshift({ date: d, close: "0", splitFactor: "1" });
+  return out.map((b, i) => ({ ...b, close: String(100 + i) }));
 }
 
 let db: Database.Database;
@@ -93,26 +93,26 @@ describe("ensureBars", () => {
     expect((await ensureBars(db, p, "ACMR", "2026-12-04")).calls).toBe(1); // next day it may ask again
   });
 
-  it("a changed overlap bar (split) replaces the whole window with a second request", async () => {
+  it("a data correction (the overlap bar's raw close changed) replaces the whole window with a second request", async () => {
     const p = new FakeProvider(series("2026-12-02", 300));
     await ensureBars(db, p, "ACMR", TODAY);
     const before = getBars(db, "ACMR");
-    // A 2-for-1 split: every adjusted close, old and new, is halved.
-    p.bars = series("2026-12-03", 301).map((b) => ({ ...b, closeAdj: (Number(b.closeAdj) / 2).toFixed(2) }));
+    // The provider corrected its history: every raw close, old and new, is now halved.
+    p.bars = series("2026-12-03", 301).map((b) => ({ ...b, close: (Number(b.close) / 2).toFixed(2) }));
     const r = await ensureBars(db, p, "ACMR", "2026-12-04");
     expect(r).toMatchObject({ calls: 2, refetched: true });
-    expect(p.calls[1].from).toBe("2026-12-02"); // the incremental request that exposed the split
+    expect(p.calls[1].from).toBe("2026-12-02"); // the incremental request that exposed the correction
     expect(p.calls[2].from).toBe(addDays("2026-12-04", -WINDOW_DAYS));
     const after = getBars(db, "ACMR");
     const old = before[10];
-    expect(after.find((b) => b.date === old.date)?.closeAdj).toBe((Number(old.closeAdj) / 2).toFixed(2));
+    expect(Number(after.find((b) => b.date === old.date)?.closeAdj)).toBe(Number(old.closeAdj) / 2);
     expect(after[after.length - 1].date).toBe("2026-12-03");
   });
 
   it("an unchanged overlap bar is not a split, even when the provider's decimals differ past 4 places", async () => {
     const p = new FakeProvider(series("2026-12-02", 300));
     await ensureBars(db, p, "ACMR", TODAY);
-    p.bars = series("2026-12-03", 301).map((b) => ({ ...b, closeAdj: `${b.closeAdj}.00001` }));
+    p.bars = series("2026-12-03", 301).map((b) => ({ ...b, close: `${b.close}.00001` }));
     expect((await ensureBars(db, p, "ACMR", "2026-12-04")).refetched).toBe(false);
   });
 
@@ -137,8 +137,8 @@ describe("ensureBars", () => {
   });
 
   it("an invalid bar rejects the whole response with bad_response and writes nothing", async () => {
-    for (const closeAdj of ["abc", "-5", "0"]) {
-      const p = new FakeProvider([...series("2026-12-01", 5), { date: "2026-12-02", closeAdj }]);
+    for (const close of ["abc", "-5", "0"]) {
+      const p = new FakeProvider([...series("2026-12-01", 5), { date: "2026-12-02", close, splitFactor: "1" }]);
       await expect(ensureBars(db, p, "ACMR", TODAY)).rejects.toMatchObject({ kind: "bad_response" });
     }
     expect(getBars(db, "ACMR")).toEqual([]);
@@ -152,14 +152,14 @@ describe("ensureBars", () => {
 
   it("prunes rows older than about 400 calendar days on every call", async () => {
     const p = new FakeProvider(series("2026-12-02", 300));
-    db.prepare("INSERT INTO price_bar VALUES ('ACMR', ?, '1', 'old')").run(addDays(TODAY, -WINDOW_DAYS - 1));
-    db.prepare("INSERT INTO price_bar VALUES ('ACMR', ?, '1', 'old')").run(addDays(TODAY, -WINDOW_DAYS));
+    db.prepare("INSERT INTO price_bar VALUES ('ACMR', ?, '1', '1', 'old')").run(addDays(TODAY, -WINDOW_DAYS - 1));
+    db.prepare("INSERT INTO price_bar VALUES ('ACMR', ?, '1', '1', 'old')").run(addDays(TODAY, -WINDOW_DAYS));
     await ensureBars(db, p, "ACMR", TODAY);
     const dates = getBars(db, "ACMR").map((b) => b.date);
     expect(dates).not.toContain(addDays(TODAY, -WINDOW_DAYS - 1));
     expect(dates.every((d) => d >= addDays(TODAY, -WINDOW_DAYS))).toBe(true);
     // And on a cache hit too.
-    db.prepare("INSERT INTO price_bar VALUES ('ACMR', '2020-01-02', '1', 'old')").run();
+    db.prepare("INSERT INTO price_bar VALUES ('ACMR', '2020-01-02', '1', '1', 'old')").run();
     expect((await ensureBars(db, p, "ACMR", TODAY)).calls).toBe(0);
     expect(getBars(db, "ACMR").map((b) => b.date)).not.toContain("2020-01-02");
   });
@@ -179,5 +179,68 @@ describe("ensureBars", () => {
     expect(last5.map((b) => b.date)).toEqual([...last5.map((b) => b.date)].sort());
     expect(last5[4].date).toBe("2026-12-02");
     expect(last5).toHaveLength(5);
+  });
+});
+
+describe("split adjustment (computed locally, ex-date bar unchanged)", () => {
+  const fill = async (bars: RawBar[]) => {
+    await ensureBars(db, new FakeProvider(bars), "ACMR", TODAY);
+    return getBars(db, "ACMR");
+  };
+  const at = (bars: { date: string; closeAdj: string }[], d: string) => Number(bars.find((b) => b.date === d)!.closeAdj);
+
+  it("a forward split: the ex-date bar is unchanged and the day before is divided by the factor", async () => {
+    // 2-for-1 on 2026-11-18: the raw close falls from about 200 to about 100 that day.
+    const bars = series("2026-12-02", 300).map((b) => ({ ...b, close: b.date < "2026-11-18" ? "200" : "100", splitFactor: b.date === "2026-11-18" ? "2" : "1" }));
+    const got = await fill(bars);
+    expect(at(got, "2026-11-18")).toBe(100);
+    expect(at(got, "2026-11-17")).toBe(100); // 200 / 2
+    expect(at(got, "2026-11-19")).toBe(100);
+    expect(at(got, got[0].date)).toBe(100);
+  });
+
+  it("a reverse split (factor below 1) multiplies the earlier closes", async () => {
+    // 1-for-10 on 2026-11-18: raw close goes from 10 to 100.
+    const bars = series("2026-12-02", 300).map((b) => ({ ...b, close: b.date < "2026-11-18" ? "10" : "100", splitFactor: b.date === "2026-11-18" ? "0.1" : "1" }));
+    const got = await fill(bars);
+    expect(at(got, "2026-11-17")).toBe(100); // 10 / 0.1
+    expect(at(got, "2026-11-18")).toBe(100);
+  });
+
+  it("two splits in the window multiply: bars before both are divided by both factors", async () => {
+    // 3-for-1 on 2026-10-15, then 2-for-1 on 2026-11-18; raw closes 600 / 200 / 100.
+    const bars = series("2026-12-02", 300).map((b) => ({
+      ...b,
+      close: b.date < "2026-10-15" ? "600" : b.date < "2026-11-18" ? "200" : "100",
+      splitFactor: b.date === "2026-10-15" ? "3" : b.date === "2026-11-18" ? "2" : "1",
+    }));
+    const got = await fill(bars);
+    expect(at(got, "2026-10-14")).toBe(100); // 600 / (3 * 2)
+    expect(at(got, "2026-10-15")).toBe(100); // 200 / 2
+    expect(at(got, "2026-11-17")).toBe(100);
+    expect(at(got, "2026-11-18")).toBe(100);
+  });
+
+  it("a new split arriving in an incremental fetch recomputes locally with no extra request", async () => {
+    const p = new FakeProvider(series("2026-12-02", 300));
+    await ensureBars(db, p, "ACMR", TODAY);
+    expect(at(getBars(db, "ACMR"), "2026-12-02")).toBe(399);
+    // 2-for-1 on 2026-12-03: the new bar's raw close is half, its factor 2; older raw closes are unchanged.
+    p.bars = [...series("2026-12-02", 300), { date: "2026-12-03", close: "199.5", splitFactor: "2" }];
+    const r = await ensureBars(db, p, "ACMR", "2026-12-04");
+    expect(r).toMatchObject({ calls: 1, refetched: false, added: 1 });
+    expect(p.calls).toHaveLength(2); // the first fetch and one incremental: no refetch
+    const got = getBars(db, "ACMR");
+    expect(at(got, "2026-12-03")).toBe(199.5);
+    expect(at(got, "2026-12-02")).toBe(199.5); // 399 / 2
+    const first = series("2026-12-02", 300).find((b) => b.date === got[0].date)!;
+    expect(at(got, got[0].date)).toBe(Number(first.close) / 2); // an old bar is halved too: its factor is applied locally
+  });
+
+  it("an invalid or non-positive split factor rejects the response", async () => {
+    for (const splitFactor of ["0", "-2", "x"]) {
+      const p = new FakeProvider([...series("2026-12-01", 5), { date: "2026-12-02", close: "5", splitFactor }]);
+      await expect(ensureBars(db, p, "ACMR", TODAY)).rejects.toMatchObject({ kind: "bad_response" });
+    }
   });
 });

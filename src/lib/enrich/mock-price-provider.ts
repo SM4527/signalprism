@@ -4,11 +4,11 @@ import { z } from "zod";
 import { normalizeTicker } from "../sec/ticker.ts";
 import { addDays } from "../signals/dates.ts";
 import { D, daysBetween } from "./metric.ts";
-import { PriceProviderError, type PriceBar, type PriceProvider } from "./price-provider.ts";
+import { PriceProviderError, type PriceProvider, type RawBar } from "./price-provider.ts";
 
 const fileSchema = z.object({
   ticker: z.string().min(1),
-  bars: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), closeAdj: z.string().regex(/^\d+(\.\d+)?$/) })),
+  bars: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), close: z.string().regex(/^\d+(\.\d+)?$/), splitFactor: z.string().regex(/^\d+(\.\d+)?$/).default("1") })),
 });
 
 export const DEFAULT_PRICE_FIXTURES = join(process.cwd(), "tests", "fixtures", "prices");
@@ -28,7 +28,7 @@ export interface MockPriceOptions {
 /** Reads `tests/fixtures/prices/*.json`, keyed by the `ticker` field inside each file. Used by the sample stack and tests. */
 export class MockPriceProvider implements PriceProvider {
   name = "mock";
-  private series = new Map<string, PriceBar[]>();
+  private series = new Map<string, RawBar[]>();
 
   constructor(opts: MockPriceOptions = {}) {
     const dir = opts.dir ?? DEFAULT_PRICE_FIXTURES;
@@ -46,7 +46,7 @@ export class MockPriceProvider implements PriceProvider {
     }
   }
 
-  async dailyCloses(ticker: string, from: string, to: string): Promise<PriceBar[]> {
+  async dailyCloses(ticker: string, from: string, to: string): Promise<RawBar[]> {
     const bars = this.series.get(normalizeTicker(ticker, "") ?? "");
     if (!bars) throw new PriceProviderError("not_found", `no mock prices for ${ticker}`);
     return bars.filter((b) => b.date >= from && b.date <= to).map((b) => ({ ...b }));
@@ -54,10 +54,10 @@ export class MockPriceProvider implements PriceProvider {
 }
 
 /** Scale a series by the median ratio of each anchor price to the close on (or just before) its date. */
-export function anchorSeries(bars: PriceBar[], points: { date: string; price: string }[]): PriceBar[] {
-  const close = (date: string) => (bars.filter((b) => b.date <= date).at(-1) ?? bars[0]).closeAdj;
+export function anchorSeries(bars: RawBar[], points: { date: string; price: string }[]): RawBar[] {
+  const close = (date: string) => (bars.filter((b) => b.date <= date).at(-1) ?? bars[0]).close;
   const ratios = points.map((p) => new D(p.price).div(close(p.date))).sort((a, b) => a.cmp(b));
   const mid = ratios.length >> 1;
   const scale = ratios.length % 2 ? ratios[mid] : ratios[mid - 1].plus(ratios[mid]).div(2);
-  return bars.map((b) => ({ ...b, closeAdj: new D(b.closeAdj).times(scale).toDecimalPlaces(2).toFixed(2) }));
+  return bars.map((b) => ({ ...b, close: new D(b.close).times(scale).toDecimalPlaces(2).toFixed(2) }));
 }

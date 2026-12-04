@@ -10,8 +10,12 @@ import { addDays } from "@/lib/signals/dates";
 const bars = (closes: (number | string)[]): PriceBar[] =>
   closes.map((c, i) => ({ date: addDays("2025-01-01", i), closeAdj: String(c) }));
 const seq = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+/** A price fixture as adjusted bars (the fixtures carry raw closes with no splits, so close = adjusted close). */
 const fixture = (name: string): PriceBar[] =>
-  JSON.parse(readFileSync(join(process.cwd(), "tests", "fixtures", "prices", `${name}.json`), "utf8")).bars;
+  (JSON.parse(readFileSync(join(process.cwd(), "tests", "fixtures", "prices", `${name}.json`), "utf8")).bars as { date: string; close: string }[]).map((b) => ({
+    date: b.date,
+    closeAdj: b.close,
+  }));
 
 describe("200-day average", () => {
   it("is computed with exactly 200 bars", () => {

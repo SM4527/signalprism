@@ -36,20 +36,26 @@ describe("config", () => {
 
 describe("price provider choice", () => {
   it("mock mode uses the mock provider unless it is turned off", () => {
-    expect(buildPriceProvider(loadConfig({}), NOW).provider?.name).toBe("mock");
-    expect(buildPriceProvider(loadConfig({ PRICE_PROVIDER: "none" }), NOW)).toMatchObject({ provider: null, note: expect.stringContaining("none") });
+    const db = openDb(":memory:");
+    expect(buildPriceProvider(loadConfig({}), NOW, db).provider?.name).toBe("mock");
+    expect(buildPriceProvider(loadConfig({ PRICE_PROVIDER: "none" }), NOW, openDb(":memory:"))).toMatchObject({ provider: null, note: expect.stringContaining("none") });
   });
 
   it("live mode skips the price half: default, mock (sample only), a named provider without a key, and one with a key", () => {
-    expect(buildPriceProvider(live(), NOW)).toMatchObject({ provider: null });
-    expect(buildPriceProvider(live({ PRICE_PROVIDER: "mock" }), NOW).note).toMatch(/only for the sample stack/);
-    expect(buildPriceProvider(live({ PRICE_PROVIDER: "tiingo" }), NOW).note).toMatch(/PRICE_API_KEY is not set/);
-    expect(buildPriceProvider(live({ PRICE_PROVIDER: "tiingo", PRICE_API_KEY: KEY }), NOW).note).toMatch(/not implemented yet/);
+    const db = openDb(":memory:");
+    expect(buildPriceProvider(live(), NOW, db)).toMatchObject({ provider: null });
+    expect(buildPriceProvider(live({ PRICE_PROVIDER: "mock" }), NOW, db).note).toMatch(/only for the sample stack/);
+    expect(buildPriceProvider(live({ PRICE_PROVIDER: "tiingo" }), NOW, db).note).toMatch(/PRICE_API_KEY is not set/);
+    const tiingo = buildPriceProvider(live({ PRICE_PROVIDER: "tiingo", PRICE_API_KEY: KEY }), NOW, db);
+    expect(tiingo).toMatchObject({ note: null });
+    expect(tiingo.provider?.name).toBe("tiingo");
+    expect(JSON.stringify(tiingo)).not.toContain(KEY);
+    expect(buildPriceProvider(live({ PRICE_PROVIDER: "other", PRICE_API_KEY: KEY }), NOW, db).note).toMatch(/not implemented/);
   });
 
   it("logs the reason once, and never the key", () => {
     const db = openDb(":memory:");
-    const config = live({ PRICE_PROVIDER: "tiingo", PRICE_API_KEY: KEY });
+    const config = live({ PRICE_PROVIDER: "other", PRICE_API_KEY: KEY });
     buildEnricher(db, config, null, "http://127.0.0.1:1");
     buildEnricher(db, config, null, "http://127.0.0.1:1");
     const lines = logs.filter((l) => l.includes("price half off"));

@@ -30,8 +30,8 @@ describe("enrichmentStatus", () => {
     countPriceCall(db, "mock", new Date("2026-12-03T16:00:00Z"));
     expect(priceCallsOnEtDay(db, "2026-12-03")).toBe(2);
     const config = loadConfig({ DATA_MODE: "live", SEC_USER_AGENT: "x y@example.invalid", PRICE_PROVIDER: "tiingo", PRICE_API_KEY: "key-SECRET-1" });
-    const price = buildPriceProvider(config, new Date());
-    expect(price.provider).toBeNull();
+    const price = buildPriceProvider(config, new Date(), db);
+    expect(price.provider?.name).toBe("tiingo");
     expect(JSON.stringify(price)).not.toContain("SECRET");
   });
 });

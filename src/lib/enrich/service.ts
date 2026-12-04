@@ -132,7 +132,7 @@ export class Enricher {
     if (!provider) return { state: "skipped", reason: "price_unconfigured" };
     try {
       await ensureBars(this.d.db, provider, t.ticker, etDate(now.toISOString()), {
-        onCall: () => countPriceCall(this.d.db, provider.name, new Date()),
+        onCall: provider.countsOwnRequests ? undefined : () => countPriceCall(this.d.db, provider.name, new Date()),
       });
       return { state: "ok" };
     } catch (e) {

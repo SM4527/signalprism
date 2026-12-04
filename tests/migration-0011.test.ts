@@ -35,7 +35,7 @@ describe("migration 0011", () => {
   it("price_bar is unique per ticker and date", () => {
     const db = new Database(":memory:");
     migrate(db);
-    const ins = db.prepare("INSERT INTO price_bar VALUES ('ACMR', '2026-12-02', '1', 'mock')");
+    const ins = db.prepare("INSERT INTO price_bar VALUES ('ACMR', '2026-12-02', '1', '1', 'mock')");
     ins.run();
     expect(() => ins.run()).toThrow(/UNIQUE|PRIMARY/);
   });
