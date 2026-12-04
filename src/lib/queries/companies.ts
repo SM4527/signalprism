@@ -57,14 +57,19 @@ const byCik = (db: Database.Database, cik: string, activeOnly: boolean): Company
   return r ? toRow(r) : null;
 };
 
+const HAS_SIGNAL = "EXISTS (SELECT 1 FROM signal s WHERE s.issuer_cik = c.cik)";
+
 /**
  * The company a symbol stands for: the one resolver behind the Ticker page and `/api/mcp/ticker/[symbol]`. It reads only
  * the tables the poll fills (never `ticker_exchange`, which only chooses a price ticker), in this order:
  *  1. a watched company whose own ticker it is;
- *  2. the issuer of a signal filed under it (the Form 4's trading symbol), even if the company has since left the
- *     watch list: a ticker that appears on a signal always resolves;
- *  3. a watched company that has it in `ticker_map` (another ticker of the same issuer: an ADR and its OTC line).
- * Case-insensitive; `BRK.B` and `BRK-B` are the same. Null for anything else.
+ *  2. the issuer of a signal filed under it (the Form 4's trading symbol);
+ *  3. any company with at least one stored signal whose own ticker it is, watched or not (a fund's filings often
+ *     carry no trading symbol, so step 2 finds nothing);
+ *  4. a watched company, or one with a stored signal, that has it in `ticker_map` (another ticker of the same issuer,
+ *     such as an ADR and its OTC line).
+ * Case-insensitive; `BRK.B` and `BRK-B` are the same. Null for anything else: unknown symbols, and unwatched
+ * companies with no signals.
  */
 export function resolveCompany(db: Database.Database, symbol: string): CompanyRow | null {
   const raw = symbol.trim().toUpperCase();
@@ -86,6 +91,14 @@ export function resolveCompany(db: Database.Database, symbol: string): CompanyRo
   const viaSignal = signalCik ? byCik(db, signalCik, false) : null;
   if (viaSignal) return viaSignal;
 
-  const mapCik = db.prepare(`SELECT cik FROM ticker_map WHERE ticker IN (${marks}) LIMIT 1`).pluck().get(...forms) as string | undefined;
-  return mapCik ? byCik(db, mapCik, true) : null;
+  const withSignals = db.prepare(`${SELECT} WHERE upper(c.ticker) IN (${marks}) AND ${HAS_SIGNAL} LIMIT 1`).get(...forms) as Raw | undefined;
+  if (withSignals) return toRow(withSignals);
+
+  const mapped = db
+    .prepare(
+      `${SELECT} WHERE c.cik IN (SELECT cik FROM ticker_map WHERE ticker IN (${marks})) AND (c.active = 1 OR ${HAS_SIGNAL})
+       ORDER BY c.active DESC LIMIT 1`,
+    )
+    .get(...forms) as Raw | undefined;
+  return mapped ? toRow(mapped) : null;
 }

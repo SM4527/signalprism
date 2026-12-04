@@ -74,6 +74,29 @@ describe("one ticker resolver, independent of ticker_exchange (empty here)", () 
     expect(buildTicker(db, "NOPE", NOW)).toBeNull();
   });
 
+  it("an unwatched fund-like company whose filings carry no ticker resolves by the company's own ticker, or a ticker_map entry", () => {
+    for (const noTicker of [null, "NONE"]) {
+      const db = upgraded();
+      watch(db, CIK, "FMN", 0);
+      map(db, CIK, "FMN", "FMN-X");
+      ingestFiling(db, input("synthetic_ceo_multi_p.xml", "A-9", "2026-11-06"));
+      db.prepare("UPDATE filing SET ticker = ?").run(noTicker);
+      db.prepare("UPDATE company SET active = 0, in_direct = 0, in_funds = 0, in_manual = 0").run();
+      expect(resolveCompany(db, "FMN")?.cik, String(noTicker)).toBe(CIK);
+      expect(resolveCompany(db, "fmn")?.cik).toBe(CIK);
+      expect(resolveCompany(db, "FMN-X")?.cik).toBe(CIK); // via ticker_map
+      expect(buildTicker(db, "FMN", NOW)?.signals.length).toBeGreaterThan(0);
+      expect(resolveCompany(db, "NOPE")).toBeNull();
+    }
+  });
+
+  it("an unwatched company with no signal does not resolve by its own ticker or a ticker_map entry", () => {
+    const db = upgraded();
+    watch(db, CIK, "OLDX", 0);
+    map(db, CIK, "OLDX", "OLDX-B");
+    expect(resolveCompany(db, "OLDX-B")).toBeNull();
+  });
+
   it("an unwatched company with no signal does not resolve by its own ticker", () => {
     const db = upgraded();
     watch(db, CIK, "OLDX", 0);
