@@ -1,6 +1,6 @@
 {
   "name": "signalprism",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -14,6 +14,7 @@
     "watch:add": "node scripts/watch-add.ts",
     "watch:remove": "node scripts/watch-remove.ts",
     "poll:now": "node scripts/poll-now.ts",
+    "enrich:missing": "node scripts/enrich-missing.ts",
     "trim:facts": "node scripts/trim-companyfacts.ts"
   },
   "dependencies": {
