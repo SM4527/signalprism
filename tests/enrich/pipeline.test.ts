@@ -312,27 +312,36 @@ describe("timeout", () => {
 
 describe("poll budget", () => {
   it("once spent, later filings skip the wait, ingest with whatever is cached, and finish in the background", async () => {
-    const prices = new TestPrices();
-    prices.delayMs = 150;
-    const c = setup({ prices, timeoutMs: 2000, budgetMs: 40 });
-    const budget = { leftMs: 40 };
-    const xml1 = fixtureXml("synthetic_ceo_multi_p.xml");
-    const xml2 = fixtureXml("synthetic_amendment_original.xml");
+    // Fake timers and a gate by hand: no wall-clock measurement, so load cannot change the outcome.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const prices = new TestPrices();
+      const gate = deferred();
+      prices.gate = gate.promise; // every fetch hangs until released
+      const c = setup({ prices, timeoutMs: 2000, budgetMs: 40 });
+      const budget = { leftMs: 40 };
+      const xml1 = fixtureXml("synthetic_ceo_multi_p.xml");
+      const xml2 = fixtureXml("synthetic_amendment_original.xml");
 
-    const first = await c.enricher.prepare({ filedAt: FRESH, xml: xml1, now: NOW, budget });
-    expect(budget.leftMs).toBeLessThanOrEqual(0);
-    const t0 = Date.now();
-    const second = await c.enricher.prepare({ filedAt: FRESH, xml: xml2, now: NOW, budget });
-    expect(Date.now() - t0).toBeLessThan(40);
+      const firstP = c.enricher.prepare({ filedAt: FRESH, xml: xml1, now: NOW, budget });
+      await vi.advanceTimersByTimeAsync(40);
+      const first = await firstP;
+      expect(budget.leftMs).toBeLessThanOrEqual(0);
+      // The budget is spent: this resolves without any timer firing, while the fetch is still hung.
+      const second = await c.enricher.prepare({ filedAt: FRESH, xml: xml2, now: NOW, budget });
 
-    const a = ingestFiling(c.db, { accession: "B-1", issuerCik: ACME, filedAt: FRESH, xml: xml1 }, { now: NOW, enrich: first });
-    const b = ingestFiling(c.db, { accession: "B-2", issuerCik: FALCON, filedAt: FRESH, xml: xml2 }, { now: NOW, enrich: second });
-    expect(row(c, a.signalIds[0]).status).toBe("timeout");
-    expect(row(c, b.signalIds[0]).status).toBe("timeout");
+      const a = ingestFiling(c.db, { accession: "B-1", issuerCik: ACME, filedAt: FRESH, xml: xml1 }, { now: NOW, enrich: first });
+      const b = ingestFiling(c.db, { accession: "B-2", issuerCik: FALCON, filedAt: FRESH, xml: xml2 }, { now: NOW, enrich: second });
+      expect(row(c, a.signalIds[0]).status).toBe("timeout");
+      expect(row(c, b.signalIds[0]).status).toBe("timeout");
 
-    await c.enricher.idle();
-    expect(row(c, a.signalIds[0]).status).toBe("ok");
-    expect(row(c, b.signalIds[0]).status).toBe("ok");
+      gate.open();
+      await c.enricher.idle();
+      expect(row(c, a.signalIds[0]).status).toBe("ok");
+      expect(row(c, b.signalIds[0]).status).toBe("ok");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pollAll gives each poll a fresh budget", async () => {
