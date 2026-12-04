@@ -22,3 +22,7 @@ tests/fixtures/companyfacts/raw/
 
 .idea/
 .vscode/
+
+# local secrets
+.env.personal
+.env*.local
