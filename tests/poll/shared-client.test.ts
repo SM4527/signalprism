@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubConfigEnv } from "../env";
 import { POST as add } from "@/app/api/watchlist/add/route";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
@@ -13,16 +14,16 @@ const g = globalThis as { __signalprismSecClient?: SecClient };
 
 beforeAll(async () => {
   await fake.start();
-  Object.assign(process.env, {
-    DATA_MODE: "live", SEC_USER_AGENT: UA, DB_PATH: ":memory:", SEC_DATA_URL: fake.url, SEC_ARCHIVES_URL: fake.url,
-  });
+});
+beforeEach(() => {
+  stubConfigEnv({ DATA_MODE: "live", SEC_USER_AGENT: UA, DB_PATH: ":memory:", SEC_DATA_URL: fake.url, SEC_ARCHIVES_URL: fake.url });
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   g.__signalprismSecClient = undefined;
 });
 afterAll(async () => {
-  for (const k of ["DATA_MODE", "SEC_USER_AGENT", "DB_PATH", "SEC_DATA_URL", "SEC_ARCHIVES_URL"]) delete process.env[k];
   await fake.stop();
 });
 

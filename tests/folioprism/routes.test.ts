@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubConfigEnv } from "../env";
 import { getDb } from "@/lib/db";
 import { rejectUnlessLoopback } from "@/lib/loopback";
 import { POST as add } from "@/app/api/watchlist/add/route";
@@ -36,12 +37,13 @@ describe("watchlist routes", () => {
 
   beforeAll(async () => {
     fake = await startFakeFolio();
-    process.env.DB_PATH = ":memory:";
-    process.env.FOLIOPRISM_URL = fake.url;
+    stubConfigEnv({ DB_PATH: ":memory:", FOLIOPRISM_URL: fake.url });
     db().prepare("INSERT INTO ticker_map VALUES ('0009000001', 'ACMR', 'Acme Robotics', ?)").run(new Date().toISOString());
   });
+  // Each test sets its own environment, whatever the shell holds.
+  beforeEach(() => stubConfigEnv({ DB_PATH: ":memory:", FOLIOPRISM_URL: fake.url }));
+  afterEach(() => vi.unstubAllEnvs());
   afterAll(async () => {
-    delete process.env.FOLIOPRISM_URL;
     await fake.close();
   });
 
@@ -66,5 +68,13 @@ describe("watchlist routes", () => {
     expect(msg(r)).toBe("Refreshed from FolioPrism: 2 direct, 25 through funds.");
     expect(db().prepare("SELECT count(*) FROM company WHERE in_direct = 1 OR in_funds = 1").pluck().get()).toBe(0);
     expect(fake.requests.every((q) => q.startsWith("GET "))).toBe(true);
+  });
+
+  it("an ambient DATA_MODE=garbage (or one with a CR) in the shell does not reach these routes", async () => {
+    vi.stubEnv("DATA_MODE", "live\r");
+    stubConfigEnv({ DB_PATH: ":memory:", FOLIOPRISM_URL: fake.url }); // a test's own setup replaces the ambient value
+    const r = await add(post("/api/watchlist/add", { tickers: "ACMR" }));
+    expect(r.status).toBe(303);
+    expect(msg(r)).toMatch(/^Added ACMR/);
   });
 });

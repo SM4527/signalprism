@@ -13,8 +13,7 @@ export function folioPrismHostAllowed(url: string, prismNetHosts = ""): boolean 
   return host !== null && [...LOCAL_HOSTS, ...extra].includes(host);
 }
 
-const schema = z
-  .object({
+const base = z.object({
     DATA_MODE: z.enum(["mock", "live"]).default("mock"),
     DB_PATH: z.string().default(DEFAULT_DB_PATH),
     SEC_USER_AGENT: z.string().optional(),
@@ -45,7 +44,12 @@ const schema = z
     RETENTION_NOTIFICATION_DAYS: z.coerce.number().int().min(1).default(365),
     RETENTION_AUDIT_DAYS: z.coerce.number().int().min(1).default(1095),
     RETENTION_INACTIVE_DAYS: z.coerce.number().int().min(1).default(90),
-  })
+  });
+
+/** Every environment variable the app reads through `loadConfig` (tests stub all of them). */
+export const CONFIG_KEYS = Object.keys(base.shape);
+
+const schema = base
   .refine((e) => e.DATA_MODE !== "live" || !!e.SEC_USER_AGENT, {
     message: "SEC_USER_AGENT is required when DATA_MODE=live",
     path: ["SEC_USER_AGENT"],

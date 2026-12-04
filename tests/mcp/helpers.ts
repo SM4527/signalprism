@@ -1,11 +1,12 @@
+
+import { stubConfigEnv } from "../env";
 import { getDb } from "@/lib/db";
 import { seedSample, seedSamplePollRuns } from "@/lib/seed-sample";
 import { seedDefaults } from "@/lib/signals/rules";
 
 /** Seeds the in-memory database the route handlers open (DB_PATH=:memory:) with the sample data. */
 export function seedRouteDb() {
-  process.env.DB_PATH = ":memory:";
-  delete process.env.DATA_MODE;
+  stubConfigEnv({ DB_PATH: ":memory:" });
   const db = getDb(":memory:");
   seedDefaults(db);
   seedSample(db, new Date().toISOString().slice(0, 10));

@@ -7,13 +7,13 @@ import { buildEnricher } from "@/lib/enrich/providers";
 import { EnrichmentItem, SignalsResponse, TickerResponse } from "@/lib/mcp/schemas";
 import { seedSampleEnriched } from "@/lib/seed-sample";
 import { seedDefaults } from "@/lib/signals/rules";
+import { stubConfigEnv } from "../env";
 import { req } from "./helpers";
 
 const today = new Date().toISOString().slice(0, 10);
 
 beforeAll(async () => {
-  process.env.DB_PATH = ":memory:";
-  delete process.env.DATA_MODE;
+  stubConfigEnv({ DB_PATH: ":memory:" });
   const db = getDb(":memory:");
   seedDefaults(db);
   // The sample stack's setup: mock facts and prices, every filing inside the price window.
