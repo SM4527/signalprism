@@ -44,6 +44,7 @@ interface Full {
   late: number;
   non_common: number;
   plan_kind: PlanKind | null;
+  round_trip: number;
   plan_suspected: number;
   indirect: number;
   score: number;
@@ -151,7 +152,7 @@ function signalAlerts(db: Database.Database, input: EvaluateInput, rules: AlertR
       const matches = evaluateRule(
         {
           role: head.role, value: head.value, pctIncrease: head.pct_increase, newPosition: !!head.new_position,
-          late: !!head.late, nonCommon: !!head.non_common, planKind: head.plan_kind,
+          late: !!head.late, nonCommon: !!head.non_common, planKind: head.plan_kind, roundTrip: !!head.round_trip,
         },
         rule,
       ).matches;

@@ -11,6 +11,7 @@ describe("captured fixtures match the exported schemas", () => {
     ["status.json", StatusResponse],
     ["signals.json", SignalsResponse],
     ["signals-with-plan.json", SignalsResponse],
+    ["signals-with-round-trips.json", SignalsResponse],
     ["clusters.json", ClustersResponse],
     ["ticker-GSBD.json", TickerResponse],
   ] as const)("%s", (file, schema) => {

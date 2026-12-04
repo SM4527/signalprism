@@ -1,5 +1,8 @@
 import type { Role } from "../sec/roles.ts";
 
+/** A same-day sale of at least this share of the shares bought makes a signal a round trip (market-making or a hedge, not conviction). */
+export const ROUND_TRIP_MIN_RATIO = "0.9";
+
 /** All score weights (PLAN section 8). Thresholds for value are in dollars, for increase in percent. */
 export const SCORE = {
   role: {
@@ -21,4 +24,5 @@ export const SCORE = {
   heldViaFunds: 0,
   late: -1,
   planSuspected: -2,
+  roundTrip: -3,
 } as const;

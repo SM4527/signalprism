@@ -12,6 +12,7 @@ export interface ScoreInput {
   heldVia: "direct" | "funds" | null;
   inCluster: boolean;
   firstBuy: boolean;
+  roundTrip?: boolean;
 }
 
 export interface ScorePart {
@@ -57,6 +58,7 @@ export function scoreSignal(s: ScoreInput): Score {
   if (s.heldVia === "funds") add("held via funds", SCORE.heldViaFunds);
   if (s.late) add("filed late", SCORE.late);
   if (s.planSuspected) add("10b5-1 suspected", SCORE.planSuspected);
+  if (s.roundTrip) add("round trip", SCORE.roundTrip);
 
   return { score: parts.reduce((n, p) => n + p.points, 0), parts };
 }

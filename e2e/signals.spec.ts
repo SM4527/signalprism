@@ -60,3 +60,12 @@ test("ticker audit lines are grouped per filing and expand without scripts", asy
   await group.locator("summary").click();
   await expect(group.getByTestId("audit-line").first()).toBeVisible();
 });
+
+test("round trips are hidden by default and shown, with a muted badge, by the toggle", async ({ page }) => {
+  await page.goto("/?days=400");
+  await expect(page.getByTestId("signal-row").first()).toBeVisible();
+  await expect(page.getByText("Round trip", { exact: true })).toHaveCount(0);
+  await page.goto("/?days=400&rt=1");
+  await expect(page.getByText("Round trip", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Show round trips")).toBeChecked();
+});

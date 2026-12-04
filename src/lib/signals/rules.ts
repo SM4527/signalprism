@@ -25,6 +25,8 @@ export interface RuleInput {
   nonCommon: boolean;
   /** A plan buy (10b5-1 box, ESPP, DRIP, 401(k)) never matches. */
   planKind: PlanKind | null;
+  /** Same-day sales offset the buy: never matches any rule. */
+  roundTrip?: boolean;
 }
 
 export interface RuleResult {
@@ -40,6 +42,7 @@ export function evaluateRule(s: RuleInput, rule: AlertRule): RuleResult {
   const no = (reason: string): RuleResult => ({ matches: false, reasons: [reason] });
   if (!rule.enabled) return no("rule disabled");
   if (s.planKind) return no(`plan buy (${PLAN_LABEL[s.planKind]})`);
+  if (s.roundTrip) return no("round trip");
   if (s.nonCommon) return no("non-common security");
   if (s.late) return no("filed late");
 

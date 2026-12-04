@@ -3,6 +3,7 @@ import type { Line, Owner, ParsedForm4 } from "../sec/form4-types.ts";
 import { isLate, lagDays } from "../sec/lag.ts";
 import { ownedBefore } from "./holdings.ts";
 import { planKindOfFootnotes, type PlanKind } from "./plan.ts";
+import { ROUND_TRIP_MIN_RATIO } from "./score-config.ts";
 
 /** Anything not matching is common: Common Stock, Class A Shares, Ordinary Shares, Beneficial Interest. */
 const NON_COMMON = /preferred|warrant|note|debenture|\bunits?\b|\brights?\b|option/i;
@@ -34,6 +35,10 @@ export interface Signal {
    */
   planKind: PlanKind | null;
   planSuspected: boolean;
+  /** Same-day Table I sales (code S) are at least ROUND_TRIP_MIN_RATIO of the shares bought: not conviction. */
+  roundTrip: boolean;
+  /** Shares sold on the buys' transaction dates, in the buys' securities; "0" when none. */
+  soldSameDayShares: string;
   nonCommon: boolean;
   indirect: boolean;
   footnotes: string[];
@@ -64,6 +69,21 @@ export function selectBuys(lines: Line[], box: boolean): { buys: Line[]; planKin
   return { buys: qualifying, planKind: PLAN_PRIORITY.find((k) => kinds.has(k))! };
 }
 
+const normTitle = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Shares sold (Table I, code S, price not needed) on a date and in a security the buys cover, and whether that
+ * reaches ROUND_TRIP_MIN_RATIO of the shares bought. Role does not matter.
+ */
+export function roundTripOf(lines: Line[], buys: Line[]): { roundTrip: boolean; sold: string } {
+  const keys = new Set(buys.map((b) => `${b.txnDate}|${normTitle(b.securityTitle)}`));
+  const sold = lines
+    .filter((l) => l.table === 1 && l.code === "S" && l.shares !== null && keys.has(`${l.txnDate}|${normTitle(l.securityTitle)}`))
+    .reduce((s, l) => s.plus(l.shares!), new Decimal(0));
+  const bought = buys.reduce((s, l) => s.plus(l.shares!), new Decimal(0));
+  return { roundTrip: sold.gt(0) && sold.gte(bought.times(ROUND_TRIP_MIN_RATIO)), sold: sold.toFixed() };
+}
+
 /** The numbers of one signal, computed from the chosen buys and all lines of the filing. */
 export function summarizeBuys(lines: Line[], buys: Line[], filedAt: string) {
   const shares = buys.reduce((s, l) => s.plus(l.shares!), new Decimal(0));
@@ -72,7 +92,10 @@ export function summarizeBuys(lines: Line[], buys: Line[], filedAt: string) {
   const newPosition = before !== null && before.lte(0);
   const dates = buys.map((l) => l.txnDate).sort();
   const lag = lagDays(dates[dates.length - 1], filedAt);
+  const trip = roundTripOf(lines, buys);
   return {
+    roundTrip: trip.roundTrip,
+    soldSameDayShares: trip.sold,
     shares: shares.toFixed(),
     value: value.toFixed(),
     avgPrice: value.div(shares).toDecimalPlaces(6).toFixed(),

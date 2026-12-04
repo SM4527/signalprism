@@ -31,6 +31,12 @@ describe("GET /api/mcp/clusters", () => {
     expect(def.clusters.length).toBeLessThanOrEqual(all.clusters.length);
   });
 
+  it("never lists a round trip as a cluster member, and takes no round-trip parameter", async () => {
+    const parsed = ClustersResponse.parse((await get("?days=400")).body);
+    expect(parsed.clusters.some((c) => c.ticker === "HLCM")).toBe(false);
+    expect((await get("?days=400&includeRoundTrips=true")).status).toBe(400);
+  });
+
   it("rejects a bad days value with 400", async () => {
     expect((await get("?days=-1")).status).toBe(400);
   });

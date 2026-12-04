@@ -15,7 +15,7 @@ seedDefaults(db);
 seedSample(db, TODAY);
 
 describe("listSignals", () => {
-  const all = { ...DEFAULT_FILTERS, days: 400, hidePlan: false, watchedOnly: false };
+  const all = { ...DEFAULT_FILTERS, days: 400, hidePlan: false, hideRoundTrips: false, watchedOnly: false };
 
   it("hides superseded signals", () => {
     const live = db
@@ -95,7 +95,7 @@ describe("parseFilters", () => {
   });
   it("reads valid values", () => {
     expect(parseFilters({ days: "90", min: "4", role: "CFO", held: "1", rule: "1", sort: "score", hideplan: ["0", "1"] })).toEqual({
-      days: 90, minScore: 4, role: "CFO", heldOnly: true, watchedOnly: true, matchesRule: true, hidePlan: true, sort: "score",
+      days: 90, minScore: 4, role: "CFO", heldOnly: true, watchedOnly: true, matchesRule: true, hidePlan: true, hideRoundTrips: true, sort: "score",
     });
   });
 
@@ -104,6 +104,12 @@ describe("parseFilters", () => {
     expect(parseFilters({ days: "30" }).hidePlan).toBe(true);
     expect(parseFilters({ hideplan: "0" }).hidePlan).toBe(false);
     expect(parseFilters({ hideplan: ["0", "1"] }).hidePlan).toBe(true);
+  });
+
+  it("hides round trips by default and shows them only when rt=1", () => {
+    expect(parseFilters({}).hideRoundTrips).toBe(true);
+    expect(parseFilters({ rt: "0" }).hideRoundTrips).toBe(true);
+    expect(parseFilters({ rt: "1" }).hideRoundTrips).toBe(false);
   });
 
   it("watched only is on by default and off only when the box is unchecked", () => {

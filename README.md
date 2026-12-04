@@ -41,7 +41,7 @@ Next.js 16 (App Router) with React 19 and TypeScript, Tailwind CSS v4 and shadcn
 
 ## Features
 
-- **Signals:** one signal per insider per filing, from non-derivative open-market purchases only. Option exercises, grants, conversions and tax withholdings are stored for audit, never alerted. Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown with a badge but never alerted or clustered.
+- **Signals:** one signal per insider per filing, from non-derivative open-market purchases only. Option exercises, grants, conversions and tax withholdings are stored for audit, never alerted. Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown with a badge but never alerted or clustered. Round trips (a purchase offset by a same-day sale of at least 90% of the shares, the market-making or hedging kind) are flagged the same way: hidden by default, never alerted or clustered.
 - **Score:** deterministic, with its breakdown shown.
 - **Clusters:** 2+ insiders within 30 days, at least one an officer.
 - **Alerts:** Pushover, with quiet hours, a daily cap and an optional digest; see Alerts.
@@ -282,7 +282,7 @@ Without `--refresh-fundamentals` the helper enriches signals that have no row; w
 
 ## API endpoints
 
-`GET /api/mcp/signals`, `/clusters`, `/ticker/[symbol]` and `/status` serve read-only JSON, bound to `127.0.0.1` and answering loopback requests only. The only portfolio information returned is the `held_via` flag, never dollar holdings. `/signals` takes `days`, `minScore`, `role`, `heldOnly`, `watchedOnly` and `includePlan`; plan buys are left out unless `includePlan` is set, and carry no enrichment. `/clusters` takes `days`. The matching `signalprism_*` tools live in [prism-mcp](https://github.com/SM4527/prism-mcp); a local model (for example in LM Studio) can answer questions about signals with no data leaving the machine, and [PrismBrief](https://github.com/SM4527/prismbrief) uses it to generate scheduled weekly Markdown briefs.
+`GET /api/mcp/signals`, `/clusters`, `/ticker/[symbol]` and `/status` serve read-only JSON, bound to `127.0.0.1` and answering loopback requests only. The only portfolio information returned is the `held_via` flag, never dollar holdings. `/signals` takes `days`, `minScore`, `role`, `heldOnly`, `watchedOnly`, `includePlan` and `includeRoundTrips`; plan buys are left out unless `includePlan` is set, and carry no enrichment; round trips are left out unless `includeRoundTrips` is set, and every signal carries `round_trip` and `sold_same_day_shares` (`/ticker/[symbol]` keeps round trips, flagged and counted in `round_trip_count`; clusters never contain them). `/clusters` takes `days`. The matching `signalprism_*` tools live in [prism-mcp](https://github.com/SM4527/prism-mcp); a local model (for example in LM Studio) can answer questions about signals with no data leaving the machine, and [PrismBrief](https://github.com/SM4527/prismbrief) uses it to generate scheduled weekly Markdown briefs.
 
 `GET /api/health` reports that the app is up.
 

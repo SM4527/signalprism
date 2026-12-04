@@ -37,6 +37,7 @@ fetch() {
 fetch "status" status.json
 fetch "signals?days=400" signals.json
 fetch "signals?days=400&includePlan=true" signals-with-plan.json
+fetch "signals?days=400&includeRoundTrips=true" signals-with-round-trips.json
 fetch "clusters?days=400" clusters.json
 ticker=$(sed -n 's/.*"ticker":"\([A-Z.-]*\)".*/\1/p' "$tmp/signals.json" | head -1)
 if [ -z "$ticker" ]; then echo "capture failed: no ticker found in signals.json; fixtures untouched" >&2; exit 1; fi

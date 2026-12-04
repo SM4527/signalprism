@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-04
+
+Round trips: a same-day buy and sale in one filing (market-making or a hedge, such as a 10% owner buying and selling about the same shares) is no longer treated as a conviction buy. Plan buys and enrichment are unchanged.
+
+- A signal is a round trip when the shares the insider sold on the buys' dates (Table I, code S, same security; an S line without a price still counts) are at least `ROUND_TRIP_MIN_RATIO` (0.9, in `src/lib/signals/score-config.ts`) of the shares bought. Any role. `sold_same_day_shares` is stored on every signal ("0" when none), so a partial sale shows how much was sold.
+- Effects: score −3 as its own line ("round trip"); never matches an alert rule, so no push, held row or digest entry; never counts toward a cluster; does not count as an earlier buy, so a later real buy by the same person keeps its first-buy points.
+- Signals page: a muted "Round trip" badge, rows hidden by default behind a "Show round trips" toggle (`rt=1`); the Ticker page lists them with the shares sold.
+- `/api/mcp/signals`: every signal has `round_trip` and `sold_same_day_shares`; round trips are left out unless `includeRoundTrips=true` (echoed as `include_round_trips` in `filters`; new `round-trip` badge). `/api/mcp/ticker/[symbol]` keeps them, flagged, with `round_trip_count`. `/api/mcp/clusters` is unchanged (clusters never contain round trips). prism-mcp tool descriptions and PrismBrief are separate repositories and still need the new fields mentioned.
+- A 4/A recomputes the flag from its own lines and supersedes as before: adding the sale flags the signal without a new push; removing it makes the signal alertable as new.
+- Migration 0017 adds `signal.round_trip` and `signal.sold_same_day_shares`. At first start after upgrading, existing signals are flagged from the stored lines, then clusters and scores of the affected companies are recomputed (no SEC request; no alert is evaluated, queued or sent, and `notification_log` is untouched).
+- Sample stack: two made-up fixtures (`synthetic_round_trip_10pct`, `synthetic_partial_sale`); `scripts/capture-mcp-fixtures.sh` also captures `signals-with-round-trips.json`.
+
 - Startup log: an unrecognised `PRICE_PROVIDER` value is never printed (a pasted API key would have shown up in the "not implemented" note). The note now reads "PRICE_PROVIDER is not a supported provider (supported: tiingo)"; only `none`, `mock` and `tiingo` are ever named. Fixes CodeQL alert js/clear-text-logging (#4).
 
 ## [0.3.1] - 2026-12-04

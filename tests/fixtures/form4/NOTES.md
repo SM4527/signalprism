@@ -45,3 +45,9 @@ Real public filings, one line per file, then synthetic files (`synthetic_*.xml`:
 - `synthetic_espp_mixed.xml` - CEO, one discretionary P of 5,000 and one ESPP P of 80 in one filing; only the discretionary line makes the signal.
 - `synthetic_drip.xml` - director, one P of 15 shares with a dividend reinvestment plan (DRIP) footnote; a plan buy.
 - `synthetic_foreign_issuer.xml` - CEO, three P lines at a made-up foreign issuer (CIK 0009100101) whose Form 4 ticker is the OTC line `MOPTF`; its companyfacts is IFRS in a non-US currency (`companyfacts/synthetic_raw/foreign_ifrs.json`) and `MOPT` is its exchange-listed line.
+- `synthetic_round_trip_10pct.xml` - a 10% owner (made-up fund, HLCM) buys 50,000 and sells 50,000 on the same day in one filing: a round trip.
+- `synthetic_partial_sale.xml` - a 10% owner buys 10,000 and sells 3,000 the same day: not a round trip, `sold_same_day_shares` 3000.
+- `synthetic_sale_next_day.xml` - a 10% owner buys 20,000 on 2026-11-18 and sells 20,000 on 2026-11-19 in the same filing: not a round trip.
+- `synthetic_round_trip_ceo.xml` - a CEO buys 30,000 and sells 30,000 the same day: flagged too (the rule ignores role).
+- `synthetic_round_trip_threshold.xml` - a CEO buys 10,000 and sells exactly 9,000 the same day: sold equals 0.9 x bought, so a round trip (the ratio is inclusive).
+- `synthetic_round_trip_no_price.xml` - a 10% owner buys 40,000 and sells 40,000 the same day, the S line without a price: still a round trip (shares decide).

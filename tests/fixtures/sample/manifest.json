@@ -31,5 +31,7 @@
   { "file": "synthetic_conversion_no_p.xml", "accession": "9999999999-26-000015" },
   { "file": "synthetic_late_ceo.xml", "accession": "9999999999-26-000016", "filedAfterDays": 10 },
   { "file": "synthetic_malformed.xml", "accession": "9999999999-26-000017", "issuerCik": "0009000011" },
-  { "file": "synthetic_missing_issuer.xml", "accession": "9999999999-26-000018", "issuerCik": "0009000013" }
+  { "file": "synthetic_missing_issuer.xml", "accession": "9999999999-26-000018", "issuerCik": "0009000013" },
+  { "file": "synthetic_round_trip_10pct.xml", "accession": "9999999999-26-000019" },
+  { "file": "synthetic_partial_sale.xml", "accession": "9999999999-26-000020" }
 ]

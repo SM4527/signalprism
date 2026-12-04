@@ -81,6 +81,11 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
                 <SecLink issuerCik={s.issuerCik} accession={s.accession} />
               </div>
               <ScoreBreakdown score={s.score} parts={s.parts} />
+              {s.soldSameDayShares !== "0" && (
+                <p className="text-xs text-muted-foreground" data-testid="sold-same-day">
+                  Sold {formatShares(s.soldSameDayShares)} sh the same day{s.roundTrip ? ": round trip, not counted as conviction" : ""}.
+                </p>
+              )}
               {s.footnotes.map((n) => (
                 <p key={n} className="text-xs text-muted-foreground">Footnote: {n}</p>
               ))}

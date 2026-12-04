@@ -6,7 +6,7 @@ import { selectBuys, summarizeBuys } from "./signal-builder.ts";
 /** Bump the suffix when the footnote patterns change, so the step runs again on stored data. */
 const TASK = "plan-kind-from-footnotes-v2";
 
-interface LineRow {
+export interface LineRow {
   seq: number;
   table_no: number | string;
   security_title: string | null;
@@ -22,7 +22,7 @@ interface LineRow {
   footnotes_json: string | null;
 }
 
-const toLine = (r: LineRow): Line => ({
+export const toLine = (r: LineRow): Line => ({
   table: r.table_no === HOLDING_TABLE ? HOLDING_TABLE : (r.table_no === 2 ? 2 : 1),
   seq: r.seq,
   securityTitle: r.security_title ?? "",
