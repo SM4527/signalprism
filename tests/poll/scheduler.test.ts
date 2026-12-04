@@ -68,7 +68,8 @@ describe("tick", () => {
 
     expect(db.prepare("SELECT count(*) FROM ticker_map").pluck().get()).toBe(3);
     expect(await s.tick()).toBe("ran");
-    expect(fake.paths("company_tickers")).toHaveLength(1);
+    expect(fake.paths("company_tickers.json")).toHaveLength(1);
+    expect(fake.paths("company_tickers_exchange.json")).toHaveLength(1);
     expect(db.prepare("SELECT count(*) FROM poll_run").pluck().get()).toBe(2);
   });
 

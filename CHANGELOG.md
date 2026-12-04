@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-04
+
+Fixes found on real filings: closed-end funds, a foreign issuer and plan buys. Shown, never scored; alerts and rules are unchanged.
+
+- SEC's companyfacts answering 404 (closed-end funds such as FMN, LEO, DSM, NAD) is now a final answer, not a failure: the fundamentals half is "not applicable" (reason `no_sec_facts`), so an otherwise-ok row is `ok`. The 404 is cached per CIK for 30 days (no retries, no sweep, no 30-minute cool-down loop). Card text: "SEC has no financial data for this issuer (common for funds)". Migration 0014 remembers the CIKs of rows that failed on a 404 and deletes those rows; `npm run enrich:missing` re-enriches them without a SEC request.
+- Foreign issuers: companyfacts with no us-gaap EPS or equity but with `ifrs-full` facts or non-USD units get reason `foreign_filer_unsupported` and the card text "Reports under IFRS in a non-US currency; P/E and P/B not computed". No currency conversion. Cached facts from 0.3.0 that hold no tags are fetched once more so they can be recognised.
+- Prices for an issuer with several tickers (an ADR and its OTC line, such as TSM and TSMWF) are looked up under the exchange-listed one. The exchange comes from SEC's `company_tickers_exchange.json`, fetched with the same User-Agent and limiter on the weekly ticker-map refresh (one more request a week); tickers that file does not list fall back to "five letters ending in F or Y are OTC". The card shows the priced ticker.
+- Plan buys (10b5-1, ESPP, DRIP, 401(k)) are no longer enriched: no row, no SEC or price request, no MCP enrichment. The card shows "Plan purchase: valuation not computed". `enrich:missing` no longer counts or estimates them; migration 0014 removes their existing rows.
+- Signals: optional "P/E (buy)" column (price the insider paid over trailing EPS), hidden by default, same remembered-columns cookie.
+- Status: the Pushover line shows the next monthly reset, never a date in the past.
+- P/E, P/B, "% vs 200-day average" and "position in 52-week range" are stored with exactly 4 decimals ("12.0000", not "12"). Prices, averages and book value per share are unchanged; `signal.pct_increase` is unchanged.
+- `.env.example` lists every setting with safe placeholders.
+
 ## [0.3.0] - 2026-12-03
 
 Enrichment: price and valuation context for every signal. Shown, never scored; alerts and rules are unchanged.

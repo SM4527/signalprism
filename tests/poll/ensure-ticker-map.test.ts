@@ -27,12 +27,16 @@ describe("ensureTickerMap", () => {
     const db = openDb(":memory:");
     expect(await ensureTickerMap(db, config, NOW)).toBe(true);
     expect(count(db)).toBe(3);
-    expect(fake.requests).toEqual([{ path: "/files/company_tickers.json", userAgent: "T t@example.invalid" }]);
+    expect(fake.requests).toEqual([
+      { path: "/files/company_tickers.json", userAgent: "T t@example.invalid" },
+      { path: "/files/company_tickers_exchange.json", userAgent: "T t@example.invalid" },
+    ]);
+    expect(db.prepare("SELECT exchange FROM ticker_exchange WHERE ticker = 'ACMR'").pluck().get()).toBe("Nasdaq");
 
     expect(await ensureTickerMap(db, config, new Date("2026-11-30T15:00:00Z"))).toBe(false);
-    expect(fake.requests).toHaveLength(1);
+    expect(fake.requests).toHaveLength(2);
 
     expect(await ensureTickerMap(db, config, new Date("2026-12-04T15:00:01Z"))).toBe(true);
-    expect(fake.requests).toHaveLength(2);
+    expect(fake.requests).toHaveLength(4);
   });
 });

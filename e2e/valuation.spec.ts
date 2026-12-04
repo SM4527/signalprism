@@ -40,19 +40,36 @@ test("the P/E and vs-200-DMA columns are hidden by default and the choice surviv
   await expect(page.getByTestId("col-pe")).toHaveCount(0);
   await expect(page.getByTestId("col-dma")).toHaveCount(0);
 
-  await page.getByTestId("column-toggle").getByLabel("P/E").check();
+  await page.getByTestId("column-toggle").getByLabel("P/E", { exact: true }).check();
   await expect(page.getByTestId("col-pe").first()).toBeVisible();
   await expect(page.getByTestId("col-dma")).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByTestId("col-pe").first()).toBeVisible();
-  await expect(page.getByLabel("P/E")).toBeChecked();
+  await expect(page.getByLabel("P/E", { exact: true })).toBeChecked();
 
   await page.getByTestId("column-toggle").getByLabel("vs 200-DMA").check();
   await expect(page.getByTestId("col-dma").first()).toBeVisible();
-  await page.getByTestId("column-toggle").getByLabel("P/E").uncheck();
+  await page.getByTestId("column-toggle").getByLabel("P/E", { exact: true }).uncheck();
   await page.getByTestId("column-toggle").getByLabel("vs 200-DMA").uncheck();
   await expect(page.getByTestId("col-pe")).toHaveCount(0);
+});
+
+test("the P/E (buy) column is hidden by default, has its tooltip, and survives a reload", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/?days=365");
+  await expect(page.getByTestId("signal-row").first()).toBeVisible();
+  await expect(page.getByTestId("col-pebuy")).toHaveCount(0);
+
+  await page.getByTestId("column-toggle").getByLabel("P/E (buy)").check();
+  await expect(page.getByTestId("col-pebuy").first()).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "P/E (buy)" })).toHaveAttribute("title", "Price the insider paid ÷ trailing EPS");
+  await expect(page.getByTestId("col-pe")).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByTestId("col-pebuy").first()).toBeVisible();
+  await page.getByTestId("column-toggle").getByLabel("P/E (buy)").uncheck();
+  await expect(page.getByTestId("col-pebuy")).toHaveCount(0);
 });
 
 test("status shows the price provider, key state and calls today, never a key", async ({ page }) => {

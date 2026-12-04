@@ -5,6 +5,7 @@ import { buildPriceProvider } from "@/lib/enrich/providers";
 import { priceCallsInHour, priceCallsOnEtDay, uniqueTickersInMonth } from "@/lib/enrich/price-calls";
 import { formatEt } from "@/lib/format";
 import { getPollStatus } from "@/lib/poll/poll-all";
+import { nextMonthlyReset } from "@/lib/notify/reset";
 import { senderFor } from "@/lib/notify/runtime";
 import { loadNotificationConfig } from "@/lib/queries/rules";
 import {
@@ -67,7 +68,7 @@ export default function StatusPage() {
       : senderFor(config) === null
         ? "not configured (PUSHOVER_APP_TOKEN and PUSHOVER_USER_KEY are not set)"
         : usage
-          ? `${usage.remaining} of ${usage.limit} messages left this month, resets ${formatEt(usage.resetAt)}`
+          ? `${usage.remaining} of ${usage.limit} messages left this month, resets ${formatEt(nextMonthlyReset(usage.resetAt, now))}`
           : "configured, no message sent yet";
 
   return (

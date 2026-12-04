@@ -17,6 +17,7 @@ Trimmed to the tags in `src/lib/sec/companyfacts-schema.ts` by `npm run trim:fac
 - `synthetic_fiscal_year_june.json` - June year end, Q4 derived, latest quarter is Q1 of the next year; has equity and shares.
 - `synthetic_fiscal_52_53.json` - quarters separated by gaps of 1, 2 and 2 days (J&J's real quarters have none).
 - `synthetic_stale_shares.json` - cover-page share count more than 120 days from the equity date (`shares_outstanding_stale`).
+- `synthetic_raw/foreign_ifrs.json` - a RAW (untrimmed) companyfacts document of a made-up foreign issuer (CIK 0009100101): `ifrs-full` EPS and equity in TWD, no us-gaap tags. Served by the fake SEC server so the real trim runs; the trim must flag it `foreign`.
 
 ## `sample/` (made-up companies of the sample stack)
 

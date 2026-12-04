@@ -25,10 +25,13 @@ const byPeriod = (a: TrimmedFact, b: TrimmedFact) =>
 export function trimCompanyFacts(raw: unknown): TrimmedFacts {
   const doc = rawEnvelopeSchema.parse(raw);
   const picked = new Map<string, TrimmedFact[]>();
+  let foreign = Object.keys(doc.facts["ifrs-full"] ?? {}).length > 0;
   for (const [key, unit] of Object.entries(NEEDED_TAGS)) {
     const [ns, tag] = key.split(":");
     const parsed = rawTagSchema.safeParse(doc.facts[ns]?.[tag]);
     if (!parsed.success) continue;
+    // A us-gaap tag filed only in another currency (never in the expected unit) marks a foreign filer.
+    if (ns === "us-gaap" && !parsed.data.units[unit] && Object.keys(parsed.data.units).length > 0) foreign = true;
     const latest = new Map<string, TrimmedFact>();
     for (const item of parsed.data.units[unit] ?? []) {
       const f = rawFactSchema.safeParse(item);
@@ -59,5 +62,6 @@ export function trimCompanyFacts(raw: unknown): TrimmedFacts {
     cik: String(doc.cik).padStart(10, "0"),
     entityName: doc.entityName,
     tags,
+    ...(foreign ? { foreign: true } : {}),
   });
 }

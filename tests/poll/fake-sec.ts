@@ -25,6 +25,16 @@ export const TICKERS = {
   "2": { cik_str: 9000011, ticker: "MLFM", title: "Malformed Co" },
 };
 
+/** The same companies in the shape of `company_tickers_exchange.json`. */
+export const TICKERS_EXCHANGE = {
+  fields: ["cik", "name", "ticker", "exchange"],
+  data: [
+    [9000001, "Acme Robotics", "ACMR", "Nasdaq"],
+    [9000006, "Falcon Foods", "FLCN", "NYSE"],
+    [9000011, "Malformed Co", "MLFM", "OTC"],
+  ],
+};
+
 /** A local stand-in for data.sec.gov and www.sec.gov, backed by the submissions and Form 4 fixtures. */
 export class FakeSec {
   requests: { path: string; userAgent: string | undefined }[] = [];
@@ -76,6 +86,7 @@ export class FakeSec {
         ? candidate
         : null;
     if (path === "/files/company_tickers.json") return JSON.stringify(TICKERS);
+    if (path === "/files/company_tickers_exchange.json") return JSON.stringify(TICKERS_EXCHANGE);
     try {
       return file ? readFileSync(file, "utf8") : undefined;
     } catch {

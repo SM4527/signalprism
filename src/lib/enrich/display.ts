@@ -20,6 +20,8 @@ export const REASON_TEXT: Record<string, string> = {
   no_ticker: "no ticker",
   no_facts: "no fundamentals data",
   facts_unavailable: "fundamentals data unavailable",
+  no_sec_facts: "SEC has no financial data for this issuer (common for funds)",
+  foreign_filer_unsupported: "reports under IFRS in a non-US currency; P/E and P/B not computed",
   timeout: "still being fetched",
 };
 
@@ -53,6 +55,9 @@ export function reasonOf(e: EnrichmentRow, field: string): string | null {
   return e.reasons.fields[field] ?? null;
 }
 
+/** Shown in place of the card for a plan purchase (10b5-1, ESPP, DRIP, 401(k)): such signals are never enriched. */
+export const PLAN_PURCHASE_TEXT = "Plan purchase: valuation not computed";
+
 export type CardNotice = { text: string };
 
 /**
@@ -71,6 +76,8 @@ export function halfNotices(e: EnrichmentRow, o: { sample: boolean; windowDays: 
   const factsText =
     fundamentals === "ok" ? null
     : fundamentals === "timeout" ? "Fundamentals are still being fetched."
+    : fundamentals === "no_sec_facts" ? "SEC has no financial data for this issuer (common for funds)"
+    : fundamentals === "foreign_filer_unsupported" ? "Reports under IFRS in a non-US currency; P/E and P/B not computed"
     : fundamentals === "no_facts" ? (o.sample ? "No sample fundamentals data" : "No fundamentals found for this company.")
     : "Fundamentals unavailable.";
   return { price: priceText, fundamentals: factsText };

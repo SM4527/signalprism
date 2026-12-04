@@ -66,6 +66,36 @@ describe("trimCompanyFacts", () => {
   });
 });
 
+describe("foreign filers", () => {
+  const usd = eps(fact("2026-01-01", "2026-03-31", 0.5, "10-Q", "2026-05-01"));
+
+  it("IFRS facts mark the document foreign", () => {
+    const t = trimCompanyFacts(raw({ "ifrs-full": { BasicEarningsLossPerShare: { units: { "TWD/shares": [fact("2026-01-01", "2026-03-31", 4, "6-K", "2026-05-01")] } } } }));
+    expect(t.tags).toEqual({});
+    expect(t.foreign).toBe(true);
+  });
+
+  it("a needed us-gaap tag filed only in another currency marks it foreign", () => {
+    const t = trimCompanyFacts(raw({ "us-gaap": { EarningsPerShareDiluted: { units: { "EUR/shares": [fact("2026-01-01", "2026-03-31", 4, "10-Q", "2026-05-01")] } } } }));
+    expect(t.tags).toEqual({});
+    expect(t.foreign).toBe(true);
+  });
+
+  it("a normal US filer, even with an extra non-USD unit on a tag, is not marked", () => {
+    const t = trimCompanyFacts(raw({ "us-gaap": { EarningsPerShareDiluted: { units: { "USD/shares": usd.units["USD/shares"], "EUR/shares": usd.units["USD/shares"] } } } }));
+    expect(t.foreign).toBeUndefined();
+    expect(Object.keys(t.tags)).toEqual(["us-gaap:EarningsPerShareDiluted"]);
+    expect(trimCompanyFacts(raw({ "us-gaap": {} })).foreign).toBeUndefined();
+  });
+
+  it("the synthetic raw fixture trims to a foreign document with no us-gaap tags", () => {
+    const doc = JSON.parse(readFileSync(join(DIR, "synthetic_raw", "foreign_ifrs.json"), "utf8"));
+    const t = trimCompanyFacts(doc);
+    expect(t).toMatchObject({ cik: "0009100101", foreign: true });
+    expect(t.tags).toEqual({}); // 6-K and 20-F facts are not periodic 10-K/10-Q facts
+  });
+});
+
 describe("committed fixtures", () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".json"));
 

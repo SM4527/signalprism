@@ -6,6 +6,8 @@ import type { PriceProviderError } from "@/lib/enrich/price-provider";
 export class TestPrices implements PriceProvider {
   name = "fake";
   calls = 0;
+  /** Tickers asked for, in order. */
+  tickers: string[] = [];
   gate: Promise<void> | null = null;
   delayMs = 0;
   fail: PriceProviderError | null = null;
@@ -13,6 +15,7 @@ export class TestPrices implements PriceProvider {
 
   async dailyCloses(ticker: string, from: string, to: string): Promise<RawBar[]> {
     this.calls++;
+    this.tickers.push(ticker);
     if (this.gate) await this.gate;
     if (this.delayMs) await new Promise((ok) => setTimeout(ok, this.delayMs));
     if (this.fail) throw this.fail;

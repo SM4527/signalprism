@@ -84,7 +84,9 @@ describe("the sample stack", () => {
 
   it("gives every seeded signal an enrichment row, with no network and nothing left waiting", async () => {
     const { db, fetchSpy } = await seeded();
-    const signals = db.prepare("SELECT count(*) FROM signal").pluck().get() as number;
+    // Plan buys are never enriched.
+    const signals = db.prepare("SELECT count(*) FROM signal WHERE plan_kind IS NULL").pluck().get() as number;
+    expect(db.prepare("SELECT count(*) FROM signal WHERE plan_kind IS NOT NULL").pluck().get()).toBeGreaterThan(0);
     const statuses = db.prepare("SELECT DISTINCT status FROM enrichment ORDER BY status").pluck().all();
     expect(db.prepare("SELECT count(*) FROM enrichment").pluck().get()).toBe(signals);
     expect(statuses).not.toContain("timeout");
@@ -106,12 +108,14 @@ describe("the sample stack", () => {
     expect(acme.every((r) => r.status === "ok" && r.close !== null && r.eps_ttm !== null)).toBe(true);
 
     // A real company: fundamentals from its real fixture, but no sample prices (partial, with the mock's not_found).
-    const spg = rows.find((r) => r.ticker === "SPG")!;
-    expect(spg).toMatchObject({ status: "partial", close: null, error: "price:PriceProviderError:not_found" });
-    expect(spg.eps_ttm).not.toBeNull();
+    // (Simon's seeded buy is a DRIP plan buy, which is not enriched at all.)
+    const cat = rows.find((r) => r.ticker === "CAT")!;
+    expect(cat).toMatchObject({ status: "partial", close: null, error: "price:PriceProviderError:not_found" });
+    expect(cat.eps_ttm).not.toBeNull();
+    expect(rows.find((r) => r.ticker === "SPG")).toBeUndefined();
 
-    // CAT and GSBD have real fixtures now; the signal with no ticker has neither prices nor facts.
-    for (const t of ["CAT", "GSBD"]) expect(rows.find((r) => r.ticker === t)!.eps_ttm).not.toBeNull();
+    // GSBD has a real fixture too; the signal with no ticker has neither prices nor facts.
+    expect(rows.find((r) => r.ticker === "GSBD")!.eps_ttm).not.toBeNull();
     const noTicker = rows.find((r) => r.ticker === null)!;
     expect(halves(noTicker).price).toBe("no_ticker");
     expect(halves(noTicker).fundamentals).toBe("no_facts");
@@ -140,7 +144,7 @@ describe("a sample database from before enrichment heals itself", () => {
     const enricher = buildEnricher(db, loadConfig({ ENRICH_PRICE_WINDOW_DAYS: "400" }), null, "http://127.0.0.1:1", NOW)!;
     seedSample(db, "2026-12-03"); // the old seed: signals, no enrichment
     expect(db.prepare("SELECT count(*) FROM enrichment").pluck().get()).toBe(0);
-    const signals = db.prepare("SELECT count(*) FROM signal WHERE superseded_by_filing_id IS NULL").pluck().get();
+    const signals = db.prepare("SELECT count(*) FROM signal WHERE superseded_by_filing_id IS NULL AND plan_kind IS NULL").pluck().get();
     expect(await enricher.fillMissing(new Date("2026-12-03T12:00:00Z"))).toBe(signals);
     expect(db.prepare("SELECT count(*) FROM enrichment").pluck().get()).toBe(signals);
     expect(await enricher.fillMissing(new Date("2026-12-03T12:00:00Z"))).toBe(0);
