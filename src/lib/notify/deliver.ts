@@ -1,8 +1,10 @@
 import type Database from "better-sqlite3";
-import { loadNotificationConfig, type NotificationConfig } from "@/lib/queries/rules";
-import { dueAfter, etTime, inQuietHours } from "./clock";
-import { formatDigest, type Alert } from "./format";
-import type { PushoverUsage, Sender } from "./pushover";
+import { loadEnrichment } from "../enrich/store.ts";
+import { loadNotificationConfig, type NotificationConfig } from "../queries/rules.ts";
+import { dueAfter, etTime, inQuietHours } from "./clock.ts";
+import { formatDigest, type Alert } from "./format.ts";
+import type { PushoverUsage, Sender } from "./pushover.ts";
+import { hasValuationLine, valuationLine, withValuationLine } from "./valuation-line.ts";
 
 export const MAX_ATTEMPTS = 3;
 const DEFAULT_DIGEST_TIME = "08:00";
@@ -29,6 +31,7 @@ export interface DeliverResult {
 interface Row {
   id: number;
   kind: "signal" | "cluster" | "digest" | "test";
+  signal_id: number | null;
   priority: 0 | 1;
   attempts: number;
   payload_json: string;
@@ -36,6 +39,27 @@ interface Row {
 }
 
 const alertOf = (r: Row): Alert => JSON.parse(r.payload_json) as Alert;
+
+/**
+ * A signal alert queued before its enrichment finished goes out with the valuation line once the enrichment is
+ * ok or partial. Only that line is added (same limits, score breakdown shortened first); title, url and priority stay
+ * as stored, and a body that already has the line is left alone.
+ */
+function addLateValuation(db: Database.Database, row: Row): void {
+  if (row.kind !== "signal" || row.signal_id === null) return;
+  const alert = alertOf(row);
+  if (hasValuationLine(alert.body)) return;
+  let line: string | null = null;
+  try {
+    const e = loadEnrichment(db, row.signal_id);
+    line = e && (e.status === "ok" || e.status === "partial") ? valuationLine(e) : null;
+  } catch {
+    return; // the line is optional; the alert goes out as stored
+  }
+  if (!line) return;
+  row.payload_json = JSON.stringify({ ...alert, body: withValuationLine(alert.body, line) });
+  db.prepare("UPDATE notification_log SET payload_json = ? WHERE id = ?").run(row.payload_json, row.id);
+}
 
 /** Rows stuck in `sending` (a crash, or a lost lock) go back to `held` and are retried: at-least-once delivery. */
 export function releaseSending(db: Database.Database): number {
@@ -121,7 +145,7 @@ export async function deliverPending(deps: DeliverDeps): Promise<DeliverResult> 
   let room = config.dailyCap - sentTodayCount(db, clock.date, now);
   const rows = db
     .prepare(
-      `SELECT id, kind, priority, attempts, payload_json, created_at FROM notification_log
+      `SELECT id, kind, signal_id, priority, attempts, payload_json, created_at FROM notification_log
        WHERE status = 'held' AND digest = 0 AND digested_in IS NULL ORDER BY priority DESC, id`,
     )
     .all() as Row[];
@@ -137,6 +161,7 @@ export async function deliverPending(deps: DeliverDeps): Promise<DeliverResult> 
     const claimed = db.prepare("UPDATE notification_log SET status = 'sending', attempts = attempts + 1 WHERE id = ? AND status = 'held'").run(row.id);
     if (claimed.changes !== 1) continue;
 
+    addLateValuation(db, row);
     const at = now.toISOString();
     if (logOnly) {
       deps.logContent?.(`would send: ${alertOf(row).title} | ${alertOf(row).body.replaceAll("\n", " / ")}`);

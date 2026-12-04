@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubConfigEnv } from "../env";
 import { POST as saveNotifications } from "@/app/api/notifications/save/route";
 import { POST as testPush } from "@/app/api/push/test/route";
 import { POST as saveRule } from "@/app/api/rules/save/route";
@@ -10,14 +11,17 @@ import { FakePushover } from "./fake-pushover";
 const fake = new FakePushover();
 beforeAll(async () => {
   await fake.start();
-  process.env.DB_PATH = ":memory:";
   seedDefaults(getDb(":memory:"));
 });
 afterAll(async () => {
-  for (const k of ["DB_PATH", "DATA_MODE", "SEC_USER_AGENT", "PUSHOVER_APP_TOKEN", "PUSHOVER_USER_KEY", "PUSHOVER_URL"]) delete process.env[k];
   await fake.stop();
 });
-beforeEach(() => fake.reset());
+// Each test sets its own environment: every config variable is stubbed, whatever the shell holds.
+beforeEach(() => {
+  fake.reset();
+  stubConfigEnv({ DB_PATH: ":memory:" });
+});
+afterEach(() => vi.unstubAllEnvs());
 
 const db = () => getDb(":memory:");
 const post = (path: string, fields: [string, string][] = [], headers: Record<string, string> = {}) =>
@@ -35,6 +39,13 @@ const ruleForm = (over: Record<string, string> = {}, roles = ["CEO", "CFO"]): [s
   };
   return [...Object.entries(base).filter(([, v]) => v !== "off"), ...roles.map((r): [string, string] => ["roles", r])];
 };
+
+it("an ambient DATA_MODE=garbage in the shell does not change the sample-mode answer", async () => {
+  vi.stubEnv("DATA_MODE", "garbage");
+  stubConfigEnv({ DB_PATH: ":memory:" }); // the test's own setup replaces the ambient value
+  const r = await testPush(post("/api/push/test"));
+  expect(msg(r)).toMatch(/^Test push logged only/);
+});
 
 describe("loopback guard", () => {
   it.each(["/api/rules/save", "/api/notifications/save", "/api/push/test"])("%s refuses a non-loopback POST", async (path) => {
@@ -116,8 +127,8 @@ describe("send test push", () => {
   });
 
   it("in live mode with credentials sends one real message and stores the usage, never the credentials", async () => {
-    Object.assign(process.env, {
-      DATA_MODE: "live", SEC_USER_AGENT: "SignalPrismTest test@example.invalid", PUSHOVER_APP_TOKEN: "tok-SECRET-1", PUSHOVER_USER_KEY: "usr-SECRET-2", PUSHOVER_URL: fake.url,
+    stubConfigEnv({
+      DB_PATH: ":memory:", DATA_MODE: "live", SEC_USER_AGENT: "SignalPrismTest test@example.invalid", PUSHOVER_APP_TOKEN: "tok-SECRET-1", PUSHOVER_USER_KEY: "usr-SECRET-2", PUSHOVER_URL: fake.url,
     });
     const r = await testPush(post("/api/push/test"));
     expect(msg(r)).toBe("Test push sent.");
@@ -129,6 +140,9 @@ describe("send test push", () => {
   });
 
   it("reports a rejected test push", async () => {
+    stubConfigEnv({
+      DB_PATH: ":memory:", DATA_MODE: "live", SEC_USER_AGENT: "SignalPrismTest test@example.invalid", PUSHOVER_APP_TOKEN: "tok-SECRET-1", PUSHOVER_USER_KEY: "usr-SECRET-2", PUSHOVER_URL: fake.url,
+    });
     fake.plan = [{ status: 400 }];
     const r = await testPush(post("/api/push/test"));
     expect(msg(r)).toBe("Test push failed (HTTP 400).");

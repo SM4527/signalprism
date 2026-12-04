@@ -1,0 +1,1505 @@
+{
+ "ticker": "HLFD",
+ "bars": [
+  {
+   "date": "2025-09-18",
+   "close": "107.39",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-09-19",
+   "close": "108.61",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-09-22",
+   "close": "106.76",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-09-23",
+   "close": "106.08",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-09-24",
+   "close": "106.80",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-09-25",
+   "close": "106.72",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-09-26",
+   "close": "105.13",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-09-29",
+   "close": "105.75",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-09-30",
+   "close": "106.66",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-01",
+   "close": "107.87",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-02",
+   "close": "109.52",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-03",
+   "close": "108.02",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-06",
+   "close": "107.73",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-07",
+   "close": "106.95",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-08",
+   "close": "107.13",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-09",
+   "close": "107.49",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-10",
+   "close": "109.30",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-14",
+   "close": "107.50",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-15",
+   "close": "108.89",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-16",
+   "close": "110.59",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-17",
+   "close": "110.66",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-20",
+   "close": "110.25",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-21",
+   "close": "108.66",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-22",
+   "close": "109.17",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-23",
+   "close": "110.12",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-24",
+   "close": "109.10",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-27",
+   "close": "109.58",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-28",
+   "close": "108.64",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-29",
+   "close": "108.70",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-30",
+   "close": "107.66",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-10-31",
+   "close": "106.30",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-03",
+   "close": "106.77",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-04",
+   "close": "105.81",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-05",
+   "close": "107.59",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-06",
+   "close": "108.45",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-07",
+   "close": "109.68",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-10",
+   "close": "110.72",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-12",
+   "close": "111.90",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-13",
+   "close": "110.06",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-14",
+   "close": "110.45",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-17",
+   "close": "109.80",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-18",
+   "close": "108.68",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-19",
+   "close": "110.41",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-20",
+   "close": "108.75",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-21",
+   "close": "108.83",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-24",
+   "close": "109.36",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-25",
+   "close": "108.14",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-26",
+   "close": "108.26",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-11-28",
+   "close": "108.51",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-01",
+   "close": "110.29",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-02",
+   "close": "111.14",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-03",
+   "close": "112.41",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-04",
+   "close": "111.54",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-05",
+   "close": "112.49",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-08",
+   "close": "111.05",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-09",
+   "close": "111.70",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-10",
+   "close": "111.45",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-11",
+   "close": "110.37",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-12",
+   "close": "109.39",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-15",
+   "close": "110.19",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-16",
+   "close": "110.26",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-17",
+   "close": "111.04",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-18",
+   "close": "110.61",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-19",
+   "close": "110.34",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-22",
+   "close": "108.43",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-23",
+   "close": "109.08",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-24",
+   "close": "109.33",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-26",
+   "close": "107.52",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-29",
+   "close": "108.29",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-30",
+   "close": "109.36",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2025-12-31",
+   "close": "107.65",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-02",
+   "close": "109.05",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-05",
+   "close": "110.20",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-06",
+   "close": "110.88",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-07",
+   "close": "110.19",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-08",
+   "close": "109.37",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-09",
+   "close": "109.72",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-12",
+   "close": "108.36",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-13",
+   "close": "107.63",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-14",
+   "close": "108.30",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-15",
+   "close": "106.66",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-16",
+   "close": "105.62",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-20",
+   "close": "105.22",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-21",
+   "close": "104.22",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-22",
+   "close": "105.61",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-23",
+   "close": "104.06",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-26",
+   "close": "104.69",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-27",
+   "close": "105.66",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-28",
+   "close": "104.87",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-29",
+   "close": "106.53",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-01-30",
+   "close": "105.83",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-02",
+   "close": "105.63",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-03",
+   "close": "104.32",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-04",
+   "close": "103.70",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-05",
+   "close": "102.29",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-06",
+   "close": "101.97",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-09",
+   "close": "100.33",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-10",
+   "close": "99.51",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-11",
+   "close": "99.64",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-12",
+   "close": "99.80",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-13",
+   "close": "98.44",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-17",
+   "close": "98.31",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-18",
+   "close": "99.74",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-19",
+   "close": "101.37",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-20",
+   "close": "100.23",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-23",
+   "close": "100.15",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-24",
+   "close": "100.06",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-25",
+   "close": "101.49",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-26",
+   "close": "100.47",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-02-27",
+   "close": "99.78",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-02",
+   "close": "99.55",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-03",
+   "close": "98.23",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-04",
+   "close": "97.50",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-05",
+   "close": "95.90",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-06",
+   "close": "95.48",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-09",
+   "close": "97.02",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-10",
+   "close": "96.98",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-11",
+   "close": "96.84",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-12",
+   "close": "97.09",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-13",
+   "close": "97.88",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-16",
+   "close": "97.86",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-17",
+   "close": "98.88",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-18",
+   "close": "97.14",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-19",
+   "close": "95.62",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-20",
+   "close": "96.52",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-23",
+   "close": "97.74",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-24",
+   "close": "96.59",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-25",
+   "close": "95.64",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-26",
+   "close": "95.85",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-27",
+   "close": "95.50",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-30",
+   "close": "94.21",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-03-31",
+   "close": "95.46",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-01",
+   "close": "94.45",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-02",
+   "close": "94.12",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-06",
+   "close": "92.79",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-07",
+   "close": "92.83",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-08",
+   "close": "92.22",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-09",
+   "close": "92.63",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-10",
+   "close": "93.64",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-13",
+   "close": "93.53",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-14",
+   "close": "92.04",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-15",
+   "close": "92.41",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-16",
+   "close": "91.68",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-17",
+   "close": "91.96",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-20",
+   "close": "91.45",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-21",
+   "close": "92.81",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-22",
+   "close": "93.18",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-23",
+   "close": "93.88",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-24",
+   "close": "95.01",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-27",
+   "close": "94.83",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-28",
+   "close": "94.55",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-29",
+   "close": "94.62",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-04-30",
+   "close": "93.20",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-01",
+   "close": "94.55",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-04",
+   "close": "94.26",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-05",
+   "close": "94.30",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-06",
+   "close": "95.41",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-07",
+   "close": "93.92",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-08",
+   "close": "94.30",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-11",
+   "close": "93.16",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-12",
+   "close": "91.87",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-13",
+   "close": "93.38",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-14",
+   "close": "92.43",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-15",
+   "close": "92.17",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-18",
+   "close": "92.95",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-19",
+   "close": "93.52",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-20",
+   "close": "94.40",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-21",
+   "close": "93.68",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-22",
+   "close": "94.95",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-26",
+   "close": "96.30",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-27",
+   "close": "96.87",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-28",
+   "close": "98.20",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-05-29",
+   "close": "99.31",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-01",
+   "close": "99.64",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-02",
+   "close": "100.52",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-03",
+   "close": "100.32",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-04",
+   "close": "100.94",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-05",
+   "close": "101.61",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-08",
+   "close": "101.63",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-09",
+   "close": "100.13",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-10",
+   "close": "99.29",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-11",
+   "close": "98.00",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-12",
+   "close": "97.94",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-15",
+   "close": "96.97",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-16",
+   "close": "98.20",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-17",
+   "close": "97.21",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-18",
+   "close": "97.67",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-22",
+   "close": "96.64",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-23",
+   "close": "97.90",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-24",
+   "close": "98.51",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-25",
+   "close": "99.34",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-26",
+   "close": "98.12",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-29",
+   "close": "98.22",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-06-30",
+   "close": "97.02",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-01",
+   "close": "96.00",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-02",
+   "close": "95.82",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-06",
+   "close": "94.50",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-07",
+   "close": "95.76",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-08",
+   "close": "96.82",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-09",
+   "close": "95.75",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-10",
+   "close": "95.43",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-13",
+   "close": "96.65",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-14",
+   "close": "96.16",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-15",
+   "close": "96.14",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-16",
+   "close": "95.68",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-17",
+   "close": "96.63",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-20",
+   "close": "98.26",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-21",
+   "close": "98.93",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-22",
+   "close": "97.47",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-23",
+   "close": "97.02",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-24",
+   "close": "98.37",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-27",
+   "close": "98.48",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-28",
+   "close": "98.97",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-29",
+   "close": "97.59",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-30",
+   "close": "98.46",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-07-31",
+   "close": "96.93",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-03",
+   "close": "97.06",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-04",
+   "close": "96.63",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-05",
+   "close": "97.27",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-06",
+   "close": "98.53",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-07",
+   "close": "98.48",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-10",
+   "close": "98.58",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-11",
+   "close": "96.87",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-12",
+   "close": "97.84",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-13",
+   "close": "96.22",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-14",
+   "close": "95.80",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-17",
+   "close": "97.18",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-18",
+   "close": "95.95",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-19",
+   "close": "95.01",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-20",
+   "close": "93.74",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-21",
+   "close": "94.82",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-24",
+   "close": "94.05",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-25",
+   "close": "93.09",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-26",
+   "close": "94.11",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-27",
+   "close": "92.83",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-28",
+   "close": "91.19",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-08-31",
+   "close": "91.38",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-01",
+   "close": "92.09",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-02",
+   "close": "91.41",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-03",
+   "close": "89.78",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-04",
+   "close": "90.24",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-08",
+   "close": "89.56",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-09",
+   "close": "88.28",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-10",
+   "close": "88.10",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-11",
+   "close": "87.99",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-14",
+   "close": "87.93",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-15",
+   "close": "89.23",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-16",
+   "close": "88.92",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-17",
+   "close": "89.24",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-18",
+   "close": "90.32",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-21",
+   "close": "90.47",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-22",
+   "close": "91.06",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-23",
+   "close": "90.59",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-24",
+   "close": "90.32",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-25",
+   "close": "89.00",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-28",
+   "close": "88.33",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-29",
+   "close": "87.15",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-09-30",
+   "close": "86.67",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-01",
+   "close": "87.04",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-02",
+   "close": "87.20",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-05",
+   "close": "87.51",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-06",
+   "close": "86.04",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-07",
+   "close": "84.81",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-08",
+   "close": "85.47",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-09",
+   "close": "85.35",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-13",
+   "close": "86.32",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-14",
+   "close": "85.28",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-15",
+   "close": "85.22",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-16",
+   "close": "84.87",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-19",
+   "close": "86.29",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-20",
+   "close": "85.39",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-21",
+   "close": "85.75",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-22",
+   "close": "86.71",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-23",
+   "close": "85.24",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-26",
+   "close": "86.26",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-27",
+   "close": "84.95",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-28",
+   "close": "85.77",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-29",
+   "close": "86.98",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-10-30",
+   "close": "86.60",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-02",
+   "close": "87.40",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-03",
+   "close": "87.04",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-04",
+   "close": "88.07",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-05",
+   "close": "86.99",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-06",
+   "close": "86.03",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-09",
+   "close": "85.23",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-10",
+   "close": "84.21",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-12",
+   "close": "85.26",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-13",
+   "close": "85.25",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-16",
+   "close": "85.71",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-17",
+   "close": "84.27",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-18",
+   "close": "82.97",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-19",
+   "close": "83.40",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-20",
+   "close": "82.94",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-23",
+   "close": "83.57",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-24",
+   "close": "83.86",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-25",
+   "close": "84.98",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-27",
+   "close": "83.94",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-11-30",
+   "close": "84.69",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-12-01",
+   "close": "85.08",
+   "splitFactor": "1"
+  },
+  {
+   "date": "2026-12-02",
+   "close": "84.92",
+   "splitFactor": "1"
+  }
+ ]
+}

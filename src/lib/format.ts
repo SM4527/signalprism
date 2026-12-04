@@ -41,3 +41,12 @@ export function formatIncrease(pct: string | null, newPosition: boolean): string
 
 /** `Signals (14)`, or `Signals (261, 247 plan)` when some of them are plan buys. */
 export const formatSignalCount = (total: number, plan: number): string => `Signals (${total}${plan > 0 ? `, ${plan} plan` : ""})`;
+
+/** The role as shown in tables: the stored code, except `HOLDER_10PCT`, which reads "10% owner". */
+export const roleLabel = (role: string): string => (role === "HOLDER_10PCT" ? "10% owner" : role);
+
+/** The increase column in tables: always one decimal (`+35.0%`), so the column lines up. The push title keeps `formatIncrease`. */
+export function formatIncreaseTable(pct: string | null, newPosition: boolean): string {
+  if (newPosition) return "New position";
+  return pct === null ? "—" : `+${new Decimal(pct).toFixed(1, Decimal.ROUND_HALF_UP)}%`;
+}

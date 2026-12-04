@@ -1,4 +1,4 @@
-import type { Role } from "@/lib/sec/roles";
+import type { Role } from "../sec/roles.ts";
 
 /** All score weights (PLAN section 8). Thresholds for value are in dollars, for increase in percent. */
 export const SCORE = {

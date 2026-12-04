@@ -1,7 +1,7 @@
-import { toId } from "./rowid";
+import { toId } from "./rowid.ts";
 import type Database from "better-sqlite3";
-import type { ParsedForm4 } from "@/lib/sec/form4-types";
-import { normalizeTicker } from "@/lib/sec/ticker";
+import type { ParsedForm4 } from "../sec/form4-types.ts";
+import { normalizeTicker } from "../sec/ticker.ts";
 
 export interface SavedFiling {
   filingId: number;

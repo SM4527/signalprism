@@ -1,7 +1,7 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { HOLDING_TABLE, type Line, type Owner, type ParseResult } from "./form4-types";
-import { derivativeTx, form4Schema, type RawHolding, type RawTx } from "./form4-schema";
-import { normalizeRole } from "./roles";
+import { HOLDING_TABLE, type Line, type Owner, type ParseResult } from "./form4-types.ts";
+import { derivativeTx, form4Schema, type RawHolding, type RawTx } from "./form4-schema.ts";
+import { normalizeRole } from "./roles.ts";
 
 const ARRAY_TAGS = new Set([
   "reportingOwner", "nonDerivativeTransaction", "nonDerivativeHolding", "derivativeTransaction",

@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { Role } from "@/lib/sec/roles";
+import type { Role } from "../sec/roles.ts";
 
 export interface ClusterDetail {
   ticker: string | null;

@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
-import { HOLDING_TABLE, type Line } from "@/lib/sec/form4-types";
-import { recomputeIssuer } from "./recompute";
-import { selectBuys, summarizeBuys } from "./signal-builder";
+import { HOLDING_TABLE, type Line } from "../sec/form4-types.ts";
+import { recomputeIssuer } from "./recompute.ts";
+import { selectBuys, summarizeBuys } from "./signal-builder.ts";
 
 /** Bump the suffix when the footnote patterns change, so the step runs again on stored data. */
 const TASK = "plan-kind-from-footnotes-v2";

@@ -34,3 +34,17 @@ export function form4Entries(body: string, since: string): Form4Entry[] {
     return [{ accession, filedAt, doc: doc.endsWith(".xml") ? doc : null }];
   });
 }
+
+const PERIODIC = /^10-[KQ](\/A)?$/;
+
+/** The newest 10-Q, 10-K or amendment accession in a submissions body (latest filing date, then accession), or null. */
+export function latestPeriodic(body: string): string | null {
+  const r = schema.parse(JSON.parse(body)).filings.recent;
+  let best: { accession: string; filedAt: string } | null = null;
+  r.accessionNumber.forEach((accession, i) => {
+    const filedAt = r.filingDate[i];
+    if (!PERIODIC.test(r.form[i])) return;
+    if (!best || filedAt > best.filedAt || (filedAt === best.filedAt && accession > best.accession)) best = { accession, filedAt };
+  });
+  return (best as { accession: string } | null)?.accession ?? null;
+}

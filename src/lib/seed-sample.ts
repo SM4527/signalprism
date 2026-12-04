@@ -1,13 +1,15 @@
 import type Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ingestBatch, type IngestInput } from "@/lib/ingest";
-import { parseForm4 } from "@/lib/sec/form4-parser";
-import { normalizeTicker } from "@/lib/sec/ticker";
-import { addDays } from "@/lib/signals/dates";
-import { upsertCompany } from "@/lib/store/companies";
+import type { Enricher } from "./enrich/service.ts";
+import { ingestBatch, ingestFiling, type IngestInput } from "./ingest.ts";
+import { parseForm4 } from "./sec/form4-parser.ts";
+import { buildSignals } from "./signals/signal-builder.ts";
+import { normalizeTicker } from "./sec/ticker.ts";
+import { addDays } from "./signals/dates.ts";
+import { upsertCompany } from "./store/companies.ts";
 
-const FIXTURES = join(process.cwd(), "tests", "fixtures");
+export const DEFAULT_FIXTURES = join(process.cwd(), "tests", "fixtures");
 const DAY_MS = 86_400_000;
 const DATE = /\d{4}-\d{2}-\d{2}/g;
 const PERIOD = /<periodOfReport>(\d{4}-\d{2}-\d{2})/;
@@ -35,17 +37,59 @@ function weekShiftDays(items: { period: string | null; after: number }[], today:
  * Lag is recomputed from the shifted dates; holiday effects move with the shift and are not asserted.
  * Does nothing when filings already exist.
  */
-export function seedSample(db: Database.Database, today: string): void {
-  if (db.prepare("SELECT count(*) FROM filing").pluck().get() !== 0) return;
-  const manifest: Entry[] = JSON.parse(readFileSync(join(FIXTURES, "sample", "manifest.json"), "utf8"));
-  const raw = manifest.map((e) => ({ e, xml: readFileSync(join(FIXTURES, "form4", e.file), "utf8") }));
+export function seedSample(db: Database.Database, today: string, fixtures = DEFAULT_FIXTURES): void {
+  const inputs = sampleInputs(db, today, fixtures);
+  if (inputs) ingestBatch(db, inputs);
+}
+
+/**
+ * `seedSample` with enrichment: each filing's issuer is prefetched (mock facts and prices, no network) before the
+ * filing is ingested, so the seeded signals have enrichment, and their would-be messages the valuation line.
+ */
+export async function seedSampleEnriched(db: Database.Database, today: string, enricher: Enricher, fixtures = DEFAULT_FIXTURES): Promise<void> {
+  const inputs = sampleInputs(db, today, fixtures);
+  if (!inputs) return;
+  const now = new Date(`${today}T12:00:00Z`);
+  const ordered = [...inputs].sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession));
+  for (const input of ordered) {
+    const enrich = await enricher.prepare({ filedAt: input.filedAt, xml: input.xml, now });
+    ingestFiling(db, input, { enrich });
+  }
+}
+
+/** The manifest's filings with every date shifted by whole weeks, so the data looks recent. */
+function shiftedFixtures(today: string, fixtures = DEFAULT_FIXTURES) {
+  const manifest: Entry[] = JSON.parse(readFileSync(join(fixtures, "sample", "manifest.json"), "utf8"));
+  const raw = manifest.map((e) => ({ e, xml: readFileSync(join(fixtures, "form4", e.file), "utf8") }));
   const shift = weekShiftDays(
     raw.map(({ e, xml }) => ({ period: periodOf(xml), after: e.filedAfterDays ?? 1 })),
     today,
   );
+  return raw.map(({ e, xml }) => ({ e, xml: xml.replace(DATE, (d) => addDays(d, shift)) }));
+}
 
-  const inputs: IngestInput[] = raw.map(({ e, xml }) => {
-    const shifted = xml.replace(DATE, (d) => addDays(d, shift));
+/**
+ * Where the sample's seeded purchases happened: per ticker, the date and average price of each signal. The mock price
+ * series are scaled to these, so a buy price sits inside its stock's 52-week range, near the close of its day.
+ */
+export function sampleBuyAnchors(today: string, fixtures = DEFAULT_FIXTURES): Map<string, { date: string; price: string }[]> {
+  const out = new Map<string, { date: string; price: string }[]>();
+  for (const { e, xml } of shiftedFixtures(today, fixtures)) {
+    const parsed = parseForm4(xml);
+    if (!parsed.ok) continue;
+    const ticker = normalizeTicker(parsed.form4.tickerRaw, parsed.form4.issuerCik);
+    if (!ticker) continue;
+    const period = periodOf(xml);
+    const [sig] = buildSignals(parsed.form4, period ? addDays(period, e.filedAfterDays ?? 1) : today);
+    if (sig) out.set(ticker, [...(out.get(ticker) ?? []), { date: sig.txnDate, price: sig.avgPrice }]);
+  }
+  return out;
+}
+
+/** Upsert the sample companies and return the shifted filings to ingest; null when filings already exist. */
+function sampleInputs(db: Database.Database, today: string, fixtures: string): IngestInput[] | null {
+  if (db.prepare("SELECT count(*) FROM filing").pluck().get() !== 0) return null;
+  const inputs: IngestInput[] = shiftedFixtures(today, fixtures).map(({ e, xml: shifted }) => {
     const parsed = parseForm4(shifted);
     const cik = parsed.ok ? parsed.form4.issuerCik : e.issuerCik!;
     const period = periodOf(shifted);
@@ -62,7 +106,7 @@ export function seedSample(db: Database.Database, today: string): void {
       xml: shifted,
     };
   });
-  ingestBatch(db, inputs);
+  return inputs;
 }
 
 /**

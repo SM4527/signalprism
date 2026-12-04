@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import Decimal from "decimal.js";
 import { z } from "zod";
-import { FormError } from "@/lib/form-action";
+import { FormError } from "../form-action.ts";
 
 /** Officer roles a rule can list. Directors and 10% owners have their own switches. */
 export const RULE_ROLES = ["CEO", "CFO", "COO", "PRESIDENT", "OTHER_OFFICER"] as const;

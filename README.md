@@ -18,6 +18,7 @@ SignalPrism is a personal research tool, not investment advice.
 - Only non-derivative open-market purchases count. Option exercises, grants, conversions and tax withholdings are stored for audit, never alerted.
 - One signal per insider per filing, with a deterministic score and its breakdown shown. Clusters are 2+ insiders within 30 days, at least one an officer.
 - Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown with a badge but never alerted or clustered.
+- Optional enrichment adds P/E, 200-day average and 52-week context to each signal and alert (shown, never scored); see Enrichment.
 - Optional [FolioPrism](https://github.com/SM4527/folioprism) bridge builds the watch list from your holdings and marks held stocks.
 
 **Tech stack:** Next.js 16 (App Router) with React 19 and TypeScript, Tailwind CSS v4 and shadcn/ui, SQLite via better-sqlite3 (plain SQL migrations), fast-xml-parser and zod for Form 4 parsing, Vitest for unit tests and Playwright for e2e. Runs on Node 24 in a Docker container (`node:24-slim`, `docker/Dockerfile`), with an in-process scheduler.
@@ -103,6 +104,43 @@ Pushover note: alerts reveal which stocks you follow to an outside service. Enab
 
 Housekeeping runs weekly in the scheduler and deletes old poll runs, failed fetches, notifications, audit lines and the stored data of long-inactive companies, never signals (`RETENTION_*` variables change the periods).
 
+## Enrichment
+
+Each signal carries a small valuation snapshot, taken when the filing is ingested. It is context for reading a signal, not a recommendation.
+
+![Valuation card on the Ticker page](docs/screenshots/valuation-card.png)
+
+- **The card** (Ticker page, newest signal): last close and its date, the 200-day average and the distance from it, the 52-week range and where the close sits in it, TTM EPS with its basis (diluted or basic, "approx" when Q4 is derived from the annual figure), P/E now and P/E at the insider's price, book value per share and P/B, the date of the latest quarter, and the sources. Anything that cannot be computed shows a dash or n/m with the reason (for example negative EPS).
+- **The push line:** one extra line in the alert, such as `P/E 14.2 (12.8 at buy) · 8% below 200-DMA · 52w 31%`. Only the parts that exist are shown, and no names, amounts or holdings are added to it.
+- **Signals columns:** optional P/E and "vs 200-DMA" columns, hidden by default (the choice is remembered).
+
+![Optional valuation columns](docs/screenshots/signals-columns.png)
+
+- **Shown, never scored:** enrichment has no effect on the score, the alert rules, clusters or whether a push is sent. A failed or slow fetch never blocks an alert: a push waits at most `ENRICH_TIMEOUT_MS` for it, and the row is filled in afterwards.
+- **7-day price window:** only signals filed within `ENRICH_PRICE_WINDOW_DAYS` (default 7) days of enrichment get the price half, so a first-run backfill does not spend your price quota on old history. Older signals still get the fundamentals.
+- **Sources:** fundamentals (EPS, equity, shares) come from SEC XBRL company facts through the same rate-limited, declared-User-Agent SEC client; prices come from your own [Tiingo](https://www.tiingo.com/) key (`PRICE_PROVIDER=tiingo`). Without a key the price half is skipped and nothing else changes. The sample stack uses made-up mock facts and prices and never calls SEC or Tiingo.
+- **Tiingo terms:** the free tier is for internal, personal use. Fetched prices stay in your own database and are never committed or redistributed. Check Tiingo's current terms and limits (about 50 requests an hour, 1,000 a day, 500 unique tickers a month) before relying on them; SignalPrism stops short of the hourly and daily limits on its own and shows its call counts on Status. The key goes only in `.env.personal`, travels only in the `Authorization` header and is never logged, stored or shown; Status says only whether one is set.
+- **Privacy:** every price request tells Tiingo which ticker you are looking at, the same kind of exposure as Pushover. Requests are per ticker only, with no account or portfolio data.
+- **Splits:** closes are stored raw with their split factors and adjusted locally; dividends are ignored.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ENRICH_ENABLED` | `true` | Turn enrichment off entirely with `false`. |
+| `PRICE_PROVIDER` | `mock` in the sample stack, `none` in live mode | `tiingo`, `none` or (sample only) `mock`. |
+| `PRICE_API_KEY` | unset | Your provider key. Without it the price half is skipped. |
+| `ENRICH_TIMEOUT_MS` | `10000` | How long one signal waits for its fetches before being stored as waiting. |
+| `ENRICH_POLL_BUDGET_MS` | `30000` | Cap on the total time one poll spends waiting for enrichment. |
+| `ENRICH_PRICE_WINDOW_DAYS` | `7` | Signals filed longer ago than this get no price half. |
+
+A signal that timed out is finished by a background fetch or by the next poll (for signals filed within 7 days). To fill in live signals that have no enrichment at all (for example ones ingested before you turned enrichment on), run the helper inside the container. Start with a dry run, which reads only the database and lists what it would do with the estimated SEC and price requests:
+
+```bash
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --dry-run
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --limit 25
+```
+
+`--limit N` (default 25) takes the newest N. The helper applies the same price window, price-provider guards, 30-minute retry cool-down and SEC pause as the poller; a signal whose fetch just failed is left for the next run. It runs in its own process with its own SEC limiter at 2 requests per second, so it stays inside SEC's limit next to the scheduler. On a dev machine the same thing is `npm run enrich:missing -- --dry-run`.
+
 ## Prism MCP
 
 `GET /api/mcp/signals`, `/clusters`, `/ticker/[symbol]` and `/status` serve read-only JSON, bound to `127.0.0.1` and answering loopback requests only. The only portfolio information returned is the `held_via` flag, never dollar holdings. The matching `signalprism_*` tools live in [prism-mcp](https://github.com/SM4527/prism-mcp); a local model (for example in LM Studio) can answer questions about signals with no data leaving the machine, and [PrismBrief](https://github.com/SM4527/prismbrief) uses it to generate scheduled weekly Markdown briefs.
@@ -138,7 +176,7 @@ PUSHOVER_USER_KEY=...
 - Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown but never alerted.
 - "Held now" reflects current holdings, so older signals show today's holdings.
 - Foreign private issuers rarely file Form 4, so they rarely show up.
-- No price-performance tracking yet.
+- Valuation context only: no price-performance tracking yet, and EPS is as filed (no adjustments).
 
 ## Troubleshooting
 

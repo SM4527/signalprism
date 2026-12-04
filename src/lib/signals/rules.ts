@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import Decimal from "decimal.js";
-import type { Role } from "@/lib/sec/roles";
-import { PLAN_LABEL, type PlanKind } from "./plan";
+import type { Role } from "../sec/roles.ts";
+import { PLAN_LABEL, type PlanKind } from "./plan.ts";
 
 export interface AlertRule {
   id: number;

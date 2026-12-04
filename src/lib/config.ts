@@ -13,8 +13,7 @@ export function folioPrismHostAllowed(url: string, prismNetHosts = ""): boolean 
   return host !== null && [...LOCAL_HOSTS, ...extra].includes(host);
 }
 
-const schema = z
-  .object({
+const base = z.object({
     DATA_MODE: z.enum(["mock", "live"]).default("mock"),
     DB_PATH: z.string().default(DEFAULT_DB_PATH),
     SEC_USER_AGENT: z.string().optional(),
@@ -30,11 +29,27 @@ const schema = z
     PUSH_PORTFOLIO_HINT: z.enum(["off", "flag", "detail"]).default("off"),
     /** A signal whose filing is older than this many days at ingest is historical and never alerted. */
     ALERT_MAX_AGE_DAYS: z.coerce.number().int().min(0).default(3),
+    /** Price and valuation snapshot per signal (PLAN 20). Never a reason to refuse to start. */
+    ENRICH_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+    ENRICH_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
+    /** Cap on the total time one poll spends waiting for enrichment fetches. */
+    ENRICH_POLL_BUDGET_MS: z.coerce.number().int().min(0).default(30_000),
+    /** Signals filed more than this many days before enrichment get no price half (first-run history). */
+    ENRICH_PRICE_WINDOW_DAYS: z.coerce.number().int().min(0).default(7),
+    /** `mock` (sample stack only), `none`, or a live provider's name. Default: mock in mock mode, none in live mode. */
+    PRICE_PROVIDER: z.string().optional(),
+    /** Read only by a live price provider and never logged or stored. */
+    PRICE_API_KEY: z.string().optional(),
     RETENTION_POLL_RUN_DAYS: z.coerce.number().int().min(1).default(90),
     RETENTION_NOTIFICATION_DAYS: z.coerce.number().int().min(1).default(365),
     RETENTION_AUDIT_DAYS: z.coerce.number().int().min(1).default(1095),
     RETENTION_INACTIVE_DAYS: z.coerce.number().int().min(1).default(90),
-  })
+  });
+
+/** Every environment variable the app reads through `loadConfig` (tests stub all of them). */
+export const CONFIG_KEYS = Object.keys(base.shape);
+
+const schema = base
   .refine((e) => e.DATA_MODE !== "live" || !!e.SEC_USER_AGENT, {
     message: "SEC_USER_AGENT is required when DATA_MODE=live",
     path: ["SEC_USER_AGENT"],

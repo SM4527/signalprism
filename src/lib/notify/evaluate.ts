@@ -1,15 +1,17 @@
 import type Database from "better-sqlite3";
-import { loadNotificationConfig } from "@/lib/queries/rules";
-import { peopleFirst } from "@/lib/queries/signals";
-import { filingIndexUrl } from "@/lib/sec/links";
-import { ROLES, type Role } from "@/lib/sec/roles";
-import { detectClusters, insiderKeys } from "@/lib/signals/clusters";
-import { addDays } from "@/lib/signals/dates";
-import { loadIssuerRows, type SignalRow } from "@/lib/signals/issuer-rows";
-import type { PlanKind } from "@/lib/signals/plan";
-import { evaluateRule, loadRules, type AlertRule } from "@/lib/signals/rules";
-import type { ScorePart } from "@/lib/signals/score";
-import { formatClusterAlert, formatSignalAlert, type Alert, type PortfolioHint } from "./format";
+import { loadEnrichment } from "../enrich/store.ts";
+import { loadNotificationConfig } from "../queries/rules.ts";
+import { peopleFirst } from "../queries/signals.ts";
+import { filingIndexUrl } from "../sec/links.ts";
+import { ROLES, type Role } from "../sec/roles.ts";
+import { detectClusters, insiderKeys } from "../signals/clusters.ts";
+import { addDays } from "../signals/dates.ts";
+import { loadIssuerRows, type SignalRow } from "../signals/issuer-rows.ts";
+import type { PlanKind } from "../signals/plan.ts";
+import { evaluateRule, loadRules, type AlertRule } from "../signals/rules.ts";
+import type { ScorePart } from "../signals/score.ts";
+import { formatClusterAlert, formatSignalAlert, type Alert, type PortfolioHint } from "./format.ts";
+import { valuationLine, withValuationLine } from "./valuation-line.ts";
 
 /** A cluster pushes only when it holds an insider not seen in a cluster notification for the issuer in this many days. */
 export const CLUSTER_MEMORY_DAYS = 60;
@@ -101,6 +103,16 @@ export function evaluateAlerts(db: Database.Database, input: EvaluateInput): num
   return signalAlerts(db, input, rules, hint) + clusterAlerts(db, input, rules, hint);
 }
 
+/** The valuation line of a signal's snapshot, or null: never a reason to fail the alert. */
+function valuationLineFor(db: Database.Database, signalId: number): string | null {
+  try {
+    const snapshot = loadEnrichment(db, signalId);
+    return snapshot && (snapshot.status === "ok" || snapshot.status === "partial") ? valuationLine(snapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
 function signalAlerts(db: Database.Database, input: EvaluateInput, rules: AlertRule[], hint: PortfolioHint): number {
   const put = insert(db);
   const live = input.newSignalIds.map((id) => loadFull(db, id)).filter((r) => !r.historical && r.superseded_by_filing_id === null);
@@ -120,7 +132,7 @@ function signalAlerts(db: Database.Database, input: EvaluateInput, rules: AlertR
       head.form_type === "4/A" ? "Amended" : null,
       db.prepare("SELECT 1 FROM cluster_member WHERE signal_id = ?").get(head.id) ? "Cluster" : null,
     ].filter((b): b is string => b !== null);
-    const alert = formatSignalAlert(
+    const formatted = formatSignalAlert(
       {
         ticker: head.ticker, issuerName: head.issuer_name, owners, role: head.role, titleRaw: head.title_raw,
         shares: head.shares, avgPrice: head.avg_price, value: head.value, pctIncrease: head.pct_increase,
@@ -130,6 +142,10 @@ function signalAlerts(db: Database.Database, input: EvaluateInput, rules: AlertR
       },
       hint,
     );
+    // One extra line from the snapshot taken just before this (ok or partial only). A timeout leaves it out: the held
+    // alert gets the line at flush time when the snapshot completes later.
+    const line = valuationLineFor(db, head.id);
+    const alert = line ? { ...formatted, body: withValuationLine(formatted.body, line) } : formatted;
 
     for (const rule of rules) {
       const matches = evaluateRule(

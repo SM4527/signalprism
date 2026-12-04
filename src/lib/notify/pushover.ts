@@ -1,4 +1,4 @@
-import { LIMITS, type Alert } from "./format";
+import { LIMITS, type Alert } from "./format.ts";
 
 const TIMEOUT_MS = 10_000;
 

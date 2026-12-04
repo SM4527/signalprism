@@ -1,9 +1,9 @@
 import type Database from "better-sqlite3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { loadConfig, type Config } from "@/lib/config";
-import { getDb } from "@/lib/db";
-import { rejectUnlessLoopback } from "@/lib/loopback";
+import { loadConfig, type Config } from "../config.ts";
+import { getDb } from "../db.ts";
+import { rejectUnlessLoopback } from "../loopback.ts";
 
 /** Shared GET handler body: loopback guard, query validation (400 on a bad parameter), JSON out. */
 export function mcpGet<Q extends z.ZodType>(

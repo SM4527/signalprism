@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ROLES } from "@/lib/sec/roles";
+import { ROLES } from "../sec/roles.ts";
 
 /**
  * Response contract of `/api/mcp/*`. The prism-mcp repo mirrors these schemas.
@@ -16,6 +16,32 @@ const heldVia = z.enum(["direct", "funds"]).nullable().describe("How the stock i
 const mode = z.enum(["sample", "personal"]);
 
 export const ScorePart = z.strictObject({ label: z.string(), points: z.number().int() });
+
+const num = (what: string) => z.string().nullable().describe(`${what}, decimal string; null when unavailable (see null_reasons)`);
+
+/** Public market data only: nothing about holdings. Added with M9; null on a signal that has none. */
+export const EnrichmentItem = z.strictObject({
+  status: z.enum(["ok", "partial", "failed", "timeout"]).describe("ok: every applicable half worked; partial: one did; timeout: still being fetched"),
+  as_of: etTime("When the snapshot was taken"),
+  close: num("Latest split-adjusted close, US dollars"),
+  close_date: z.string().nullable().describe("Trading day of the close, YYYY-MM-DD"),
+  dma200: num("200-day average of closes"),
+  pct_vs_dma: num("Close against the 200-day average, percent (-7.8 means 7.8% below)"),
+  high_52w: num("Highest close of the last 252 trading days"),
+  low_52w: num("Lowest close of the last 252 trading days"),
+  pos_52w: num("Where the close sits between the 52-week low (0) and high (100), percent"),
+  eps_ttm: num("Trailing-12-month EPS, the sum of four quarters (approximate when share counts change)"),
+  eps_basis: z.enum(["diluted", "basic"]).nullable().describe("Which EPS tag the quarters came from"),
+  eps_q4_derived: z.boolean().describe("True when a fourth quarter was derived as the full year less nine months"),
+  pe_ttm: num("Close over eps_ttm; null (n/m) when EPS is zero or negative"),
+  pe_at_insider_price: num("The insider's average price over eps_ttm"),
+  bvps: num("Book value per share: latest equity over shares outstanding"),
+  pb: num("Close over bvps; null (n/m) when equity is zero or negative"),
+  equity_includes_nci: z.boolean().nullable().describe("True when the equity used still includes non-controlling interests"),
+  fundamentals_period_end: z.string().nullable().describe("End of the latest quarter used, YYYY-MM-DD"),
+  price_source: z.string().nullable().describe("Price provider name (mock on the sample stack)"),
+  null_reasons: z.record(z.string(), z.string()).describe("For each null field, why (for example eps_not_meaningful, backfill_no_price)"),
+});
 
 export const SignalItem = z.strictObject({
   ticker: z.string().nullable(),
@@ -40,6 +66,7 @@ export const SignalItem = z.strictObject({
   rule_match: z.boolean().describe("Matches the default alert rule"),
   held_via: heldVia,
   sec_url: z.string().describe("Link to the filing index on SEC EDGAR"),
+  enrichment: EnrichmentItem.nullable().describe("Price and valuation snapshot taken when the signal was stored; null when absent"),
 });
 
 export const SignalsResponse = z.strictObject({
@@ -110,6 +137,7 @@ export const StatusResponse = z.strictObject({
   parse_errors: z.number().int().describe("Filings stored with a parse error"),
 });
 
+export type EnrichmentItem = z.infer<typeof EnrichmentItem>;
 export type SignalItem = z.infer<typeof SignalItem>;
 export type SignalsResponse = z.infer<typeof SignalsResponse>;
 export type ClusterItem = z.infer<typeof ClusterItem>;

@@ -5,14 +5,26 @@ export async function register() {
   const { getDb } = await import("@/lib/db");
   const { seedDefaults } = await import("@/lib/signals/rules");
   const config = loadConfig();
+  // The sample stack starts from an empty database every time, so it always reflects the current fixtures.
+  const { resetSampleDb, markSampleDb } = await import("@/lib/sample-reset");
+  if (resetSampleDb(config.DB_PATH, config.DATA_MODE)) console.log("[startup] sample database rebuilt from the fixtures");
   const db = getDb(config.DB_PATH);
+  // Only an empty mock database is marked as a sample build; a mock-mode file with filings in it is left unmarked.
+  if (config.DATA_MODE === "mock" && db.prepare("SELECT count(*) FROM filing").pluck().get() === 0) markSampleDb(db);
   seedDefaults(db, config.PUSH_PORTFOLIO_HINT);
   const { reclassifyPlanBuys } = await import("@/lib/signals/reclassify");
   const reclassified = reclassifyPlanBuys(db, new Date().toISOString().slice(0, 10));
   if (reclassified > 0) console.log(`[startup] reclassified plan buys in ${reclassified} filings`);
   if (config.DATA_MODE === "mock") {
-    const { seedSample, seedSamplePollRuns } = await import("@/lib/seed-sample");
-    seedSample(db, new Date().toISOString().slice(0, 10));
+    const { seedSampleEnriched, seedSample, seedSamplePollRuns } = await import("@/lib/seed-sample");
+    const { buildEnricher } = await import("@/lib/enrich/providers");
+    const today = new Date().toISOString().slice(0, 10);
+    const enricher = buildEnricher(db, config, null, config.SEC_DATA_URL);
+    if (enricher) await seedSampleEnriched(db, today, enricher);
+    else seedSample(db, today);
+    // A sample database from before enrichment existed heals itself: enrich the signals that have no row.
+    const filled = enricher ? await enricher.fillMissing(new Date()) : 0;
+    if (filled > 0) console.log(`[startup] enriched ${filled} seeded signals`);
     seedSamplePollRuns(db, new Date());
     // The sample stack has no scheduler: log the would-be messages once, here.
     const { deliverOnce } = await import("@/lib/notify/runtime");

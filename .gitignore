@@ -16,5 +16,13 @@ data/
 
 .notes/
 
+# Untrimmed companyfacts downloads (about 4 MB each); the trimmed copies are committed
+tests/fixtures/companyfacts/raw/
+*:Zone.Identifier
+
 .idea/
 .vscode/
+
+# local secrets
+.env.personal
+.env*.local

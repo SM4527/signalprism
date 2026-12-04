@@ -15,7 +15,17 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/migrations ./migrations
 COPY --from=build /app/node_modules/zod ./node_modules/zod
+# enrich-missing.ts reads Form 4 XML and does decimal math: its runtime packages, in case the standalone trace bundled them away.
+COPY --from=build /app/node_modules/decimal.js ./node_modules/decimal.js
+COPY --from=build /app/node_modules/fast-xml-parser ./node_modules/fast-xml-parser
+COPY --from=build /app/node_modules/@nodable/entities ./node_modules/@nodable/entities
+COPY --from=build /app/node_modules/fast-xml-builder ./node_modules/fast-xml-builder
+COPY --from=build /app/node_modules/path-expression-matcher ./node_modules/path-expression-matcher
+COPY --from=build /app/node_modules/xml-naming ./node_modules/xml-naming
+COPY --from=build /app/node_modules/is-unsafe ./node_modules/is-unsafe
+COPY --from=build /app/node_modules/strnum ./node_modules/strnum
+COPY --from=build /app/node_modules/anynum ./node_modules/anynum
 COPY --from=build /app/src ./src
-COPY --from=build /app/scripts/watch-add.ts /app/scripts/watch-remove.ts /app/scripts/poll-now.ts ./scripts/
+COPY --from=build /app/scripts/watch-add.ts /app/scripts/watch-remove.ts /app/scripts/poll-now.ts /app/scripts/enrich-missing.ts ./scripts/
 EXPOSE 3000
 CMD ["node", "server.js"]

@@ -1,5 +1,5 @@
-import { formatEt } from "@/lib/format";
-import { addDays } from "@/lib/signals/dates";
+import { formatEt } from "../format.ts";
+import { addDays } from "../signals/dates.ts";
 
 /** Eastern wall-clock time: `date` is `YYYY-MM-DD`, `minutes` since midnight. */
 export interface EtTime {

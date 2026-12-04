@@ -1,9 +1,10 @@
 import type Database from "better-sqlite3";
-import { ingestFiling } from "@/lib/ingest";
-import { SecPaused, type SecClient } from "@/lib/sec/client";
-import { form4Entries, form4Url, submissionsUrl } from "@/lib/sec/submissions";
-import { monthsBefore } from "@/lib/signals/dates";
-import { saveParseError } from "@/lib/store/filings";
+import type { Enricher, PollBudget } from "../enrich/service.ts";
+import { ingestFiling } from "../ingest.ts";
+import { SecPaused, type SecClient } from "../sec/client.ts";
+import { form4Entries, form4Url, latestPeriodic, submissionsUrl } from "../sec/submissions.ts";
+import { monthsBefore } from "../signals/dates.ts";
+import { saveParseError } from "../store/filings.ts";
 
 /** Window long enough that "first buy in 12 months" is complete for every signal in range. */
 export const HISTORY_MONTHS = 13;
@@ -23,6 +24,10 @@ export interface PollCounts {
 export interface PollOptions {
   /** Passed to ingest: a filing older than this many days is historical (default 3). */
   maxAgeDays?: number;
+  /** Price and valuation enrichment of new signals; absent when disabled. */
+  enrich?: Enricher;
+  /** Time left for awaiting enrichment fetches in this poll (set by `pollAll`). */
+  enrichBudget?: PollBudget;
 }
 
 /** A fetch that fails in a first poll stays historical when a later poll retries it. */
@@ -80,6 +85,14 @@ export async function pollCompany(
   let entries;
   try {
     const body = await client.get(submissionsUrl(urls.dataUrl, cik));
+    // The same body tells the companyfacts cache whether a new 10-Q or 10-K appeared: no extra request.
+    const periodic = options.enrich ? latestPeriodic(body) : null;
+    if (periodic) {
+      db.prepare(
+        `INSERT INTO company_cursor (cik, latest_periodic_accession) VALUES (?, ?)
+         ON CONFLICT (cik) DO UPDATE SET latest_periodic_accession = excluded.latest_periodic_accession`,
+      ).run(cik, periodic);
+    }
     const seen = db.prepare("SELECT 1 FROM filing WHERE accession_no = ?");
     entries = form4Entries(body, monthsBefore(stamp.slice(0, 10), HISTORY_MONTHS))
       .filter((e) => !seen.get(e.accession))
@@ -105,10 +118,17 @@ export async function pollCompany(
       continue;
     }
     const historical = firstPoll || wasHistorical(db, entry.accession);
+    let enrich;
+    try {
+      enrich = await options.enrich?.prepare({ filedAt: entry.filedAt, xml, now, budget: options.enrichBudget });
+    } catch (e) {
+      if (e instanceof SecPaused) throw e;
+      // Enrichment is never a reason to skip a filing.
+    }
     const result = ingestFiling(
       db,
       { accession: entry.accession, issuerCik: cik, filedAt: entry.filedAt, xml, historical },
-      { now, maxAgeDays: options.maxAgeDays },
+      { now, maxAgeDays: options.maxAgeDays, enrich },
     );
     counts.filingsNew++;
     counts.signalsNew += result.signalIds.length;

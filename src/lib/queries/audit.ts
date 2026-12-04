@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import type { AuditLine } from "./signals";
+import type { AuditLine } from "./signals.ts";
 
 export interface AuditGroup {
   filedAt: string;

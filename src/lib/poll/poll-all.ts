@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
-import { SecPaused, type SecClient } from "@/lib/sec/client";
-import { pollCompany, type PollCounts, type PollOptions, type SecUrls } from "./poll-company";
+import { SecPaused, type SecClient } from "../sec/client.ts";
+import { pollCompany, type PollCounts, type PollOptions, type SecUrls } from "./poll-company.ts";
 
 export interface PollStatus {
   lastRun: { started_at: string; finished_at: string | null; requests: number; filings_new: number; signals_new: number; errors: number } | null;
@@ -39,13 +39,16 @@ export async function pollAll(
   if (getPollStatus(db, now).pausedUntil) return "paused";
   const run = db.prepare("INSERT INTO poll_run (started_at) VALUES (?)").run(now.toISOString()).lastInsertRowid;
   const total: PollCounts = { filingsNew: 0, signalsNew: 0, errors: 0 };
+  // Rows left waiting by an earlier poll or a restart are recomputed from the caches first.
+  options.enrich?.sweep(now);
+  const budgeted = { ...options, enrichBudget: { leftMs: options.enrich?.pollBudgetMs ?? 0 } };
   const startRequests = client.requests;
   let backoffUntil: string | null = null;
 
   const companies = db.prepare("SELECT cik FROM company WHERE active = 1 ORDER BY cik").pluck().all() as string[];
   for (const cik of companies) {
     try {
-      const c = await pollCompany(db, client, urls, cik, now, options);
+      const c = await pollCompany(db, client, urls, cik, now, budgeted);
       total.filingsNew += c.filingsNew;
       total.signalsNew += c.signalsNew;
       total.errors += c.errors;

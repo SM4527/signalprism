@@ -1,11 +1,11 @@
 import type Database from "better-sqlite3";
-import { detectClusters, saveClusters } from "./clusters";
-import { monthsBefore } from "./dates";
-import { syncHeldVia } from "./held";
-import { countsAsEarlierBuy } from "./plan";
-import { isLive, loadIssuerRows, personKey, type SignalRow } from "./issuer-rows";
-import { scoreSignal } from "./score";
-import { recomputeSupersession } from "./supersede";
+import { detectClusters, saveClusters } from "./clusters.ts";
+import { monthsBefore } from "./dates.ts";
+import { syncHeldVia } from "./held.ts";
+import { countsAsEarlierBuy } from "./plan.ts";
+import { isLive, loadIssuerRows, personKey, type SignalRow } from "./issuer-rows.ts";
+import { scoreSignal } from "./score.ts";
+import { recomputeSupersession } from "./supersede.ts";
 
 export const RESCORE_MONTHS = 13;
 const FIRST_BUY_MONTHS = 12;

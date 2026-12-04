@@ -1,13 +1,14 @@
 import type Database from "better-sqlite3";
-import { parseForm4 } from "@/lib/sec/form4-parser";
-import { recomputeIssuer } from "@/lib/signals/recompute";
-import { persistSignals } from "@/lib/signals/persist";
-import { buildSignals } from "@/lib/signals/signal-builder";
-import { repushOnAmendment } from "@/lib/signals/supersede";
-import { saveFiling, saveParseError } from "@/lib/store/filings";
-import { formatEt } from "@/lib/format";
-import { evaluateAlerts } from "@/lib/notify/evaluate";
-import { addDays } from "@/lib/signals/dates";
+import { parseForm4 } from "./sec/form4-parser.ts";
+import { recomputeIssuer } from "./signals/recompute.ts";
+import { persistSignals } from "./signals/persist.ts";
+import { buildSignals } from "./signals/signal-builder.ts";
+import { repushOnAmendment } from "./signals/supersede.ts";
+import { saveFiling, saveParseError } from "./store/filings.ts";
+import { formatEt } from "./format.ts";
+import { evaluateAlerts } from "./notify/evaluate.ts";
+import { addDays } from "./signals/dates.ts";
+import type { SignalRow } from "./signals/issuer-rows.ts";
 
 export interface IngestInput {
   accession: string;
@@ -25,6 +26,11 @@ export interface IngestContext {
   now?: Date;
   /** A filing older than this many ET days at ingest is historical (default 3). */
   maxAgeDays?: number;
+  /**
+   * Runs inside the transaction, after the issuer is recomputed and just before alerts are evaluated, with the new
+   * signal ids and the signals they replaced. It must be synchronous and must not throw (enrichment from caches).
+   */
+  enrich?: (signalIds: number[], replaced: Map<number, SignalRow>) => void;
 }
 
 export const DEFAULT_MAX_AGE_DAYS = 3;
@@ -67,6 +73,7 @@ export function ingestFiling(db: Database.Database, input: IngestInput, ctx: Ing
       const after = rows.find((r) => r.id === id)!;
       return replaced.has(id) && repushOnAmendment(before, after);
     });
+    ctx.enrich?.(signalIds, replaced);
     evaluateAlerts(db, { issuerCik: form.issuerCik, newSignalIds: signalIds, replaced, repushIds, now: ctx.now ?? new Date() });
     return { status: "ok", signalIds, repushIds };
   })();

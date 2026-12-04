@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
-import type { Alert } from "./format";
-import type { Sender } from "./pushover";
+import type { Alert } from "./format.ts";
+import type { Sender } from "./pushover.ts";
 
 const TEST_ALERT: Alert = {
   title: "SignalPrism test push",

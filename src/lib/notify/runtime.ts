@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
-import type { Config } from "@/lib/config";
-import { deliverPending, type DeliverResult } from "./deliver";
-import { pushoverFromEnv, type Sender } from "./pushover";
+import type { Config } from "../config.ts";
+import { deliverPending, type DeliverResult } from "./deliver.ts";
+import { pushoverFromEnv, type Sender } from "./pushover.ts";
 
 const g = globalThis as { __signalprismDelivery?: Promise<DeliverResult> };
 

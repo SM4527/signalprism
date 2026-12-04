@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import Decimal from "decimal.js";
-import { addDays } from "./dates";
-import { isLive, isOfficerRole, personKey, type SignalRow } from "./issuer-rows";
+import { addDays } from "./dates.ts";
+import { isLive, isOfficerRole, personKey, type SignalRow } from "./issuer-rows.ts";
 
 export const CLUSTER_DAYS = 30;
 

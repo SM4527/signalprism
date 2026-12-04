@@ -4,9 +4,10 @@ import { SignalBadges } from "@/components/badge";
 import { ScoreBreakdown } from "@/components/score-breakdown";
 import { SecLink } from "@/components/sec-link";
 import { SourceChips } from "@/components/source-chips";
+import { ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
-import { formatEt, formatIncrease, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { formatEt, formatIncreaseTable, roleLabel, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
 import { companyByTicker } from "@/lib/queries/companies";
 import { groupAudit } from "@/lib/queries/audit";
 import { clustersForIssuer } from "@/lib/queries/rules";
@@ -18,11 +19,14 @@ export const dynamic = "force-dynamic";
 export default async function TickerPage({ params, searchParams }: PageProps<"/ticker/[ticker]">) {
   const { ticker } = await params;
   const showAll = (await searchParams).all === "1";
-  const db = getDb(loadConfig().DB_PATH);
+  const config = loadConfig();
+  const db = getDb(config.DB_PATH);
   const company = companyByTicker(db, ticker);
   if (!company) notFound();
   const signals = signalsForIssuer(db, company.cik);
   const clusters = clustersForIssuer(db, company.cik);
+  // The newest signal that has a snapshot: its valuation is the one shown.
+  const valued = signals.find((s) => s.enrichment !== null);
   const allGroups = groupAudit(auditLines(db, company.cik));
   const cutoff = monthsBefore(formatEt(new Date().toISOString()).slice(0, 10), 12);
   const audit = showAll ? allGroups : allGroups.filter((g) => g.filedAt >= cutoff);
@@ -35,6 +39,15 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         <span className="text-muted-foreground">{company.name}</span>
         <SourceChips c={company} />
       </header>
+
+      {valued?.enrichment && (
+        <div className="space-y-1">
+          <ValuationCard e={valued.enrichment} sample={config.DATA_MODE === "mock"} windowDays={config.ENRICH_PRICE_WINDOW_DAYS} />
+          <p className="text-xs text-muted-foreground">
+            Snapshot taken for the signal filed {valued.filedAt} ({valued.ownerNames.join(", ")}).
+          </p>
+        </div>
+      )}
 
       {clusters.length > 0 && (
         <section>
@@ -57,10 +70,10 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
             <li key={s.id} data-testid="ticker-signal" className="rounded border border-border p-2 text-sm">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="font-mono font-semibold">{s.score}</span>
-                <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({s.titleRaw ?? s.role})</span></span>
+                <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({s.titleRaw ?? roleLabel(s.role)})</span></span>
                 <span className="font-mono">{formatUsd(s.value)}</span>
                 <span className="font-mono">{formatShares(s.shares)} sh at ${s.avgPrice}</span>
-                <span className="font-mono">{formatIncrease(s.pctIncrease, s.newPosition)}</span>
+                <span className="font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition)}</span>
                 <span className="font-mono">bought {s.txnDate}, filed {formatEt(s.filedAt)}</span>
                 <SignalBadges s={s} />
                 <SecLink issuerCik={s.issuerCik} accession={s.accession} />

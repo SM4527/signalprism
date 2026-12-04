@@ -1,11 +1,14 @@
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
+import { TIINGO_DAILY_LIMIT, TIINGO_HOURLY_LIMIT, TIINGO_MONTHLY_TICKER_LIMIT } from "@/lib/enrich/tiingo-price-provider";
+import { buildPriceProvider } from "@/lib/enrich/providers";
+import { priceCallsInHour, priceCallsOnEtDay, uniqueTickersInMonth } from "@/lib/enrich/price-calls";
 import { formatEt } from "@/lib/format";
 import { getPollStatus } from "@/lib/poll/poll-all";
 import { senderFor } from "@/lib/notify/runtime";
 import { loadNotificationConfig } from "@/lib/queries/rules";
 import {
-  notificationCounts, parseErrors, parseWarnings, pendingFetchFailures, recentNotifications, recentPollRuns, tickerMapInfo,
+  enrichmentStatus, notificationCounts, parseErrors, parseWarnings, pendingFetchFailures, recentNotifications, recentPollRuns, tickerMapInfo,
 } from "@/lib/queries/status";
 import { lastRefresh } from "@/lib/watchlist/refresh";
 
@@ -48,6 +51,16 @@ export default function StatusPage() {
   const notifications = recentNotifications(db);
   const counts = notificationCounts(db);
   const usage = loadNotificationConfig(db)?.usage ?? null;
+  const now = new Date();
+  const enrich = enrichmentStatus(db);
+  const price = buildPriceProvider(config, now, db);
+  const callsToday = priceCallsOnEtDay(db, formatEt(now.toISOString()).slice(0, 10));
+  const providerName = price.provider?.name ?? null;
+  const callsThisHour = providerName ? priceCallsInHour(db, providerName, now) : 0;
+  const tiingo = providerName === "tiingo";
+  const cooldown = providerName
+    ? (db.prepare("SELECT until_utc FROM price_cooldown WHERE provider = ? AND until_utc > ?").pluck().get(providerName, now.toISOString()) as string | undefined)
+    : undefined;
   const pushoverText =
     config.DATA_MODE === "mock"
       ? "not used on the sample stack (would-be messages are only logged)"
@@ -141,6 +154,36 @@ export default function StatusPage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section data-testid="enrichment-status">
+        <h2 className="mb-1 font-semibold">Price and valuation</h2>
+        {!config.ENRICH_ENABLED ? (
+          <p className="text-sm text-muted-foreground">Turned off (ENRICH_ENABLED=false).</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Stat k="Price provider" v={<span data-testid="price-provider">{price.provider?.name ?? "none"}</span>} />
+            <Stat k="API key set" v={<span data-testid="price-key">{config.PRICE_API_KEY ? "yes" : "no"}</span>} />
+            <Stat k="Price API calls today" v={<span data-testid="price-calls">{callsToday}{tiingo ? ` / ${TIINGO_DAILY_LIMIT}` : ""}</span>} />
+            <Stat k="Calls this hour" v={<span data-testid="price-calls-hour">{callsThisHour}{tiingo ? ` / ${TIINGO_HOURLY_LIMIT}` : ""}</span>} />
+            {tiingo && (
+              <Stat
+                k="Unique tickers this month"
+                v={<span data-testid="price-tickers-month">{uniqueTickersInMonth(db, "tiingo", now)} (free limit {TIINGO_MONTHLY_TICKER_LIMIT})</span>}
+              />
+            )}
+            <Stat
+              k="Snapshots"
+              v={<span className="text-sm" data-testid="enrichment-counts">{Object.entries(enrich.counts).map(([k, v]) => `${k} ${v}`).join(", ") || "none yet"}</span>}
+            />
+          </div>
+        )}
+        {cooldown && <p className="mt-1 text-xs text-amber-300" data-testid="price-cooldown">Price requests paused until {formatEt(cooldown)} (Tiingo answered 429).</p>}
+        {price.note && <p className="mt-1 text-xs text-muted-foreground" data-testid="price-note">{price.note}</p>}
+        <p className="mt-1 text-xs text-muted-foreground" data-testid="enrichment-last-error">
+          Last enrichment error:{" "}
+          {enrich.lastError ? `${formatEt(enrich.lastError.at)} ${enrich.lastError.ticker ?? "no ticker"} ${enrich.lastError.error}` : "none"}
+        </p>
       </section>
 
       <section>

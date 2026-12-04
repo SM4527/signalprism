@@ -11,6 +11,8 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       DATA_MODE: mock
+      # The sample's seeded filings span months: give all of them prices (the live default is 7 days).
+      ENRICH_PRICE_WINDOW_DAYS: "400"
       DB_PATH: /data/signalprism.db
       PRISM_NET_HOSTS: folioprism-app
       FOLIOPRISM_URL: http://folioprism-app:3000

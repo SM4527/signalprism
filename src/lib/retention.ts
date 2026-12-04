@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
-import type { Config } from "@/lib/config";
-import { addDays } from "@/lib/signals/dates";
+import type { Config } from "./config.ts";
+import { addDays } from "./signals/dates.ts";
 
 const WEEK_MS = 7 * 86_400_000;
 const TASK = "retention-last-run";
