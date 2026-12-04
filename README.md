@@ -276,7 +276,7 @@ On a dev machine, or inside the container, the plain forms are `node scripts/enr
 |---|---|
 | `--dry-run` | Read only the database and list what a run would do, with the estimated SEC and price requests; no network, nothing written. |
 | `--limit N` | Enrich the newest N live signals that have no enrichment row. N is a positive whole number; default `25`. |
-| `--refresh-fundamentals <TICKER\|all>` | Recompute only the fundamentals half of existing non-plan rows under the current rules, from the cached facts. companyfacts is fetched again only for an issuer whose cache is due. Stored price fields, the price half and `as_of` are untouched, so no price request is made. `TICKER` matches the signal's ticker or the ticker it was priced under (case-insensitive). Not combinable with `--limit`. |
+| `--refresh-fundamentals <TICKER\|all>` | Recompute only the fundamentals half of existing non-plan rows under the current rules, from the cached facts. `companyfacts` is fetched again only for an issuer whose cache is due. Stored price fields, the price half and `as_of` are untouched, so no price request is made. `TICKER` matches the signal's ticker or the ticker it was priced under (case-insensitive). Not combinable with `--limit`. |
 
 Without `--refresh-fundamentals` the helper enriches signals that have no row; with it, it only rewrites existing rows. Plan purchases (10b5-1, ESPP, DRIP, 401(k)) are never enriched, never refreshed, and are reported on their own line ("N plan purchases skipped") instead of in the "missing in all" count. Both modes respect the SEC pause, use their own SEC limiter at 2 requests per second, and exit with 1 when SEC paused them or a run failed, 2 on a usage error. They stop with a message when `ENRICH_ENABLED` is `false`.
 
