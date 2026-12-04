@@ -12,7 +12,16 @@ export type NullReason =
   | "shares_outstanding_stale"
   | "no_price"
   | "insufficient_history"
-  | "flat_range";
+  | "flat_range"
+  /** Signals filed more than 7 days before enrichment get no price half (first-run history). */
+  | "backfill_no_price"
+  | "price_unconfigured"
+  | "price_unavailable"
+  | "no_ticker"
+  | "no_facts"
+  | "facts_unavailable"
+  /** The data was still being fetched when the signal was enriched. */
+  | "timeout";
 
 /** A decimal string, or null with the reason; `reason` is set exactly when `value` is null. */
 export interface Metric {

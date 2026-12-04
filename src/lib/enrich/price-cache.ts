@@ -61,12 +61,14 @@ function validate(bars: PriceBar[], today: string): PriceBar[] {
  *   is refetched and replaced. A dividend-adjusted series changes on every ex-dividend date and so triggers a full
  *   refetch then; that is acceptable (rare, and one more call).
  * - Rows older than WINDOW_DAYS are pruned on every call. A provider error leaves the cache as it was.
+ * - `onCall` runs just before each provider request (so a failed request is still counted).
  */
 export async function ensureBars(
   db: Database.Database,
   provider: PriceProvider,
   tickerIn: string,
   today: string,
+  opts: { onCall?: () => void } = {},
 ): Promise<EnsureResult> {
   const ticker = canonical(tickerIn);
   const cutoff = addDays(today, -WINDOW_DAYS);
@@ -85,6 +87,7 @@ export async function ensureBars(
   const markFetched = db.prepare("INSERT OR REPLACE INTO price_fetch (ticker, last_fetched_on) VALUES (?, ?)");
   let calls = 1;
   let refetched = false;
+  opts.onCall?.();
   let bars = validate(await provider.dailyCloses(ticker, cached ?? cutoff, today), today);
 
   if (cached) {
@@ -93,6 +96,7 @@ export async function ensureBars(
     if (overlap && !new D(overlap.closeAdj).toDecimalPlaces(4).eq(new D(stored).toDecimalPlaces(4))) {
       calls = 2;
       refetched = true;
+      opts.onCall?.();
       bars = validate(await provider.dailyCloses(ticker, cutoff, today), today);
     }
   }

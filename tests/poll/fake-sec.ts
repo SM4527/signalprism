@@ -4,6 +4,8 @@ import { join, resolve, relative } from "node:path";
 import type { AddressInfo } from "node:net";
 import { SecClient } from "@/lib/sec/client";
 import { RateLimiter } from "@/lib/sec/limiter";
+import { FixtureFactsSource } from "@/lib/enrich/facts-source";
+import { toRawCompanyFacts } from "../enrich/raw";
 
 const FIXTURES = join(process.cwd(), "tests", "fixtures");
 
@@ -47,7 +49,18 @@ export class FakeSec {
     });
   }
 
+  private facts = new FixtureFactsSource();
+
+  /** companyfacts for a fixture company, served in SEC's raw shape; undefined for an unknown CIK. */
+  private companyFacts(path: string): string | undefined {
+    const m = /^\/api\/xbrl\/companyfacts\/CIK(\d{10})\.json$/.exec(path);
+    if (!m) return undefined;
+    const f = this.facts.lookup(m[1]);
+    return f ? toRawCompanyFacts(f) : undefined;
+  }
+
   private fixture(path: string): string | undefined {
+    if (path.startsWith("/api/xbrl/")) return this.companyFacts(path);
     const name = path.split("/").pop();
     const safeName =
       name && name !== "." && name !== ".." && /^[A-Za-z0-9._-]+$/.test(name) ? name : null;

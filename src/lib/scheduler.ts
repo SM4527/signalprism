@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { Config } from "@/lib/config";
 import { formatEt } from "@/lib/format";
+import { buildEnricher } from "@/lib/enrich/providers";
 import { pollAll } from "@/lib/poll/poll-all";
 import type { PollOptions, SecUrls } from "@/lib/poll/poll-company";
 import { releaseSending } from "@/lib/notify/deliver";
@@ -257,7 +258,10 @@ export function startScheduler(db: Database.Database, config: Config): Scheduler
     db,
     client: getSecClient(config),
     urls,
-    pollOptions: { maxAgeDays: config.ALERT_MAX_AGE_DAYS },
+    pollOptions: {
+      maxAgeDays: config.ALERT_MAX_AGE_DAYS,
+      enrich: buildEnricher(db, config, getSecClient(config), urls.dataUrl) ?? undefined,
+    },
     deliver: () => deliverOnce(db, config, () => scheduler.holdsLock),
     onClaim: () => releaseSending(db),
     maintain: (now) => {

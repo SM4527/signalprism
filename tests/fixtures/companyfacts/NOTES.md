@@ -15,3 +15,7 @@ Trimmed to the tags in `src/lib/sec/companyfacts-schema.ts` by `npm run trim:fac
 - `synthetic_fiscal_year_june.json` - June year end, Q4 derived, latest quarter is Q1 of the next year; has equity and shares.
 - `synthetic_fiscal_52_53.json` - quarters separated by gaps of 1, 2 and 2 days (J&J's real quarters have none).
 - `synthetic_stale_shares.json` - cover-page share count more than 120 days from the equity date (`shares_outstanding_stale`).
+
+## `sample/` (made-up companies of the sample stack)
+
+`sample/<TICKER>.json` for the ten made-up sample companies (CIKs as in `tests/fixtures/sample/company_tickers.json`): four quarters of diluted EPS, equity and a cover-page share count, captured as of 2026-12-03. Even-numbered ones have no Q4 2025 quarter, only FY and 9-month YTD, so the TTM EPS derives Q4. Mock mode reads these (and the real files above) instead of calling SEC.

@@ -1,7 +1,8 @@
 import type Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ingestBatch, type IngestInput } from "@/lib/ingest";
+import type { Enricher } from "@/lib/enrich/service";
+import { ingestBatch, ingestFiling, type IngestInput } from "@/lib/ingest";
 import { parseForm4 } from "@/lib/sec/form4-parser";
 import { normalizeTicker } from "@/lib/sec/ticker";
 import { addDays } from "@/lib/signals/dates";
@@ -36,7 +37,28 @@ function weekShiftDays(items: { period: string | null; after: number }[], today:
  * Does nothing when filings already exist.
  */
 export function seedSample(db: Database.Database, today: string): void {
-  if (db.prepare("SELECT count(*) FROM filing").pluck().get() !== 0) return;
+  const inputs = sampleInputs(db, today);
+  if (inputs) ingestBatch(db, inputs);
+}
+
+/**
+ * `seedSample` with enrichment: each filing's issuer is prefetched (mock facts and prices, no network) before the
+ * filing is ingested, so the seeded signals have enrichment, and their would-be messages the valuation line.
+ */
+export async function seedSampleEnriched(db: Database.Database, today: string, enricher: Enricher): Promise<void> {
+  const inputs = sampleInputs(db, today);
+  if (!inputs) return;
+  const now = new Date(`${today}T12:00:00Z`);
+  const ordered = [...inputs].sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession));
+  for (const input of ordered) {
+    const enrich = await enricher.prepare({ filedAt: input.filedAt, xml: input.xml, now });
+    ingestFiling(db, input, { enrich });
+  }
+}
+
+/** Upsert the sample companies and return the shifted filings to ingest; null when filings already exist. */
+function sampleInputs(db: Database.Database, today: string): IngestInput[] | null {
+  if (db.prepare("SELECT count(*) FROM filing").pluck().get() !== 0) return null;
   const manifest: Entry[] = JSON.parse(readFileSync(join(FIXTURES, "sample", "manifest.json"), "utf8"));
   const raw = manifest.map((e) => ({ e, xml: readFileSync(join(FIXTURES, "form4", e.file), "utf8") }));
   const shift = weekShiftDays(
@@ -62,7 +84,7 @@ export function seedSample(db: Database.Database, today: string): void {
       xml: shifted,
     };
   });
-  ingestBatch(db, inputs);
+  return inputs;
 }
 
 /**

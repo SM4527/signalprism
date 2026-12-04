@@ -30,6 +30,15 @@ const schema = z
     PUSH_PORTFOLIO_HINT: z.enum(["off", "flag", "detail"]).default("off"),
     /** A signal whose filing is older than this many days at ingest is historical and never alerted. */
     ALERT_MAX_AGE_DAYS: z.coerce.number().int().min(0).default(3),
+    /** Price and valuation snapshot per signal (PLAN 20). Never a reason to refuse to start. */
+    ENRICH_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+    ENRICH_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
+    /** Cap on the total time one poll spends waiting for enrichment fetches. */
+    ENRICH_POLL_BUDGET_MS: z.coerce.number().int().min(0).default(30_000),
+    /** `mock` (sample stack only), `none`, or a live provider's name. Default: mock in mock mode, none in live mode. */
+    PRICE_PROVIDER: z.string().optional(),
+    /** Read only by a live price provider and never logged or stored. */
+    PRICE_API_KEY: z.string().optional(),
     RETENTION_POLL_RUN_DAYS: z.coerce.number().int().min(1).default(90),
     RETENTION_NOTIFICATION_DAYS: z.coerce.number().int().min(1).default(365),
     RETENTION_AUDIT_DAYS: z.coerce.number().int().min(1).default(1095),

@@ -71,6 +71,7 @@ describe("first run", () => {
       last_polled_at: NOW.toISOString(),
       last_error: null,
       first_polled_at: NOW.toISOString(),
+      latest_periodic_accession: null,
     });
   });
 });
