@@ -99,7 +99,7 @@ const clusterItem = (c: ClusterDetail): ClusterItem => ({
   insider_count: c.insiderCount,
   total_value_usd: c.totalValue,
   held_via: c.heldVia,
-  members: c.members.map((m) => ({ insider: m.insider, role: m.role, value_usd: m.value, txn_date: m.txnDate })),
+  members: c.members.map((m) => ({ insider: m.insider, role: m.role, value_usd: m.value, shares: m.shares, txn_date: m.txnDate })),
 });
 
 export function buildSignals(db: Database.Database, q: z.infer<typeof SignalsQuery>, now: Date): SignalsResponse {

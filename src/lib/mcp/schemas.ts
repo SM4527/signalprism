@@ -91,6 +91,7 @@ export const ClusterMember = z.strictObject({
   insider: z.string(),
   role,
   value_usd: usd("Value of this insider's purchase"),
+  shares: z.string().optional().describe("Shares bought, decimal string, summed the same way as signal.shares; added in 0.3.3"),
   txn_date: etDate("Purchase date"),
 });
 

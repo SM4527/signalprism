@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-04
+
+Shares on cluster members.
+
+- `/api/mcp/clusters` and the `clusters` inside `/api/mcp/ticker/[symbol]` now give each member a `shares` field: the insider's shares bought, a decimal string summed the same way as `signal.shares`. The schema marks it optional, but the server always sends it. The Ticker page cluster list is a one-line summary per cluster with no member rows, so it shows no shares.
+- **Requires prism-mcp 0.5.3+ for cluster tools; older prism-mcp fails with a format mismatch.** Its schemas for SignalPrism are strict, so the new key is rejected, the same way `include_round_trips` was in 0.3.2. prism-mcp is a separate repository.
+- `tests/fixtures/mcp/clusters.json` is recaptured with the field.
+
 ## [0.3.2] - 2026-12-04
 
 Round trips: a same-day buy and sale in one filing (market-making or a hedge, such as a 10% owner buying and selling about the same shares) is no longer treated as a conviction buy. Plan buys and enrichment are unchanged.

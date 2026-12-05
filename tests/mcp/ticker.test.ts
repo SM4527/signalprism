@@ -45,3 +45,11 @@ describe("GET /api/mcp/ticker/[symbol]", () => {
     expect(body.error).toBeTruthy();
   });
 });
+
+describe("ticker clusters carry member shares", () => {
+  it("ACMR cluster members have shares", async () => {
+    const t = TickerResponse.parse((await get("ACMR")).body);
+    expect(t.clusters.length).toBeGreaterThan(0);
+    for (const m of t.clusters.flatMap((c) => c.members)) expect(m.shares).toMatch(/^\d+(\.\d+)?$/);
+  });
+});
