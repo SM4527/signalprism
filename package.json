@@ -12,6 +12,7 @@
     "shots": "playwright test e2e/screenshots.spec.ts",
     "demo": "node scripts/record-demo.mts",
     "privacy": "bash scripts/privacy-scan.sh",
+    "privacy-scan": "bash scripts/privacy-scan.sh",
     "watch:add": "node scripts/watch-add.ts",
     "watch:remove": "node scripts/watch-remove.ts",
     "poll:now": "node scripts/poll-now.ts",
