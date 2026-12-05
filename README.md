@@ -4,7 +4,17 @@
 [![License](https://img.shields.io/github/license/SM4527/signalprism?color=yellow)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/SM4527/signalprism)](https://github.com/SM4527/signalprism/releases)
 
-Self-hosted SEC Form 4 tracker for a personal watch list. It polls SEC EDGAR for the companies you follow, keeps only open-market purchases (code P), scores them into signals, detects cluster buying and sends Pushover alerts. The default alert rule is a CEO or CFO buy of at least $100K or a 10% holdings increase.
+A self-hosted SEC Form 4 tracker for a personal watch list. It polls SEC EDGAR for the companies you follow, keeps only open-market purchases (code P), scores them into signals, detects cluster buying and sends Pushover alerts. The default alert rule is a CEO or CFO buy of at least $100K or a 10% holdings increase.
+
+- **Signals:** one signal per insider per filing, from open-market purchases only, with a deterministic score and its breakdown.
+- **Clusters:** 2+ insiders buying within 30 days, at least one an officer.
+- **Alerts:** Pushover, with quiet hours, a daily cap and an optional digest.
+- **Valuation snapshot and MCP API:** optional P/E and price context on each signal, and read-only JSON for [prism-mcp](https://github.com/SM4527/prism-mcp).
+
+<!-- Hero: swap this one line to docs/demo.gif once it exists (npm run demo). -->
+![Signals list on the sample stack](docs/screenshots/signals.png)
+
+*Made-up sample data on the sample stack, not real filings or holdings.*
 
 ## Disclaimer
 
@@ -32,37 +42,12 @@ SignalPrism works with three sibling apps.
 | App | What it does with SignalPrism |
 |---|---|
 | [FolioPrism](https://github.com/SM4527/folioprism) | Supplies your holdings: the watch list is built from them, and signals show "held" badges. SignalPrism only reads them (GET) and keeps just the badge flags. FolioPrism 1.4.1+ allows SignalPrism's container hostname by default. |
-| [prism-mcp](https://github.com/SM4527/prism-mcp) | Exposes SignalPrism's read-only API as `signalprism_*` tools to a local model. Needs prism-mcp 0.4.3+ for the enrichment fields of SignalPrism 0.3.0+. |
+| [prism-mcp](https://github.com/SM4527/prism-mcp) | Exposes SignalPrism's read-only API as `signalprism_*` tools to a local model. Needs prism-mcp 0.4.3+ for the enrichment fields of SignalPrism 0.3.0+. Requires prism-mcp 0.5.3+ for cluster tools with SignalPrism 0.3.3+; older prism-mcp fails with a format mismatch. |
 | [PrismBrief](https://github.com/SM4527/prismbrief) | Uses prism-mcp to generate scheduled weekly Markdown briefs that include SignalPrism's signals. |
 
 ### Tech stack
 
 Next.js 16 (App Router) with React 19 and TypeScript, Tailwind CSS v4 and shadcn/ui, SQLite via better-sqlite3 (plain SQL migrations), fast-xml-parser and zod for Form 4 parsing, Vitest for unit tests and Playwright for e2e. Runs on Node 24 in a Docker container (`node:24-slim`, `docker/Dockerfile`), with an in-process scheduler.
-
-## Features
-
-- **Signals:** one signal per insider per filing, from non-derivative open-market purchases only. Option exercises, grants, conversions and tax withholdings are stored for audit, never alerted. Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown with a badge but never alerted or clustered. Round trips (a purchase offset by a same-day sale of at least 90% of the shares, the market-making or hedging kind) are flagged the same way: hidden by default, never alerted or clustered.
-- **Score:** deterministic, with its breakdown shown.
-- **Clusters:** 2+ insiders within 30 days, at least one an officer.
-- **Alerts:** Pushover, with quiet hours, a daily cap and an optional digest; see Alerts.
-- **Valuation snapshot:** optional enrichment adds P/E, 200-day average and 52-week context to each signal and alert (shown, never scored); see Enrichment.
-- **FolioPrism holdings badges:** the optional [FolioPrism](https://github.com/SM4527/folioprism) bridge builds the watch list from your holdings and marks held stocks.
-- **MCP API:** read-only JSON for [prism-mcp](https://github.com/SM4527/prism-mcp); see API endpoints.
-
-![Signals](docs/screenshots/signals.png)
-
-![Ticker](docs/screenshots/ticker.png)
-
-<details>
-<summary>More screenshots</summary>
-
-![Watchlist](docs/screenshots/watchlist.png)
-
-![Rules](docs/screenshots/rules.png)
-
-![Status](docs/screenshots/status.png)
-
-</details>
 
 ## Prerequisites
 
@@ -74,7 +59,7 @@ Next.js 16 (App Router) with React 19 and TypeScript, Tailwind CSS v4 and shadcn
 
 Node 24 and npm are needed only for development.
 
-## Run (sample stack)
+## Run
 
 | | Sample stack (default) | Personal stack (optional) |
 |---|---|---|
@@ -157,52 +142,49 @@ PUSHOVER_USER_KEY=...
 - **Source is SEC EDGAR only.** No third-party sites are scraped.
 - **The API is local.** `/api/mcp/*` is GET only, bound to `127.0.0.1`, and answers loopback requests only.
 
-## Watch list
+## Signals and scoring
 
-Add or remove tickers by hand with the scripts inside the running container (tickers come only from the command line). The first `scripts/watch-add.ts` run loads the ticker map: from SEC in live mode, from a fixture in mock mode.
+- **Signals:** one signal per insider per filing, from non-derivative open-market purchases only. Option exercises, grants, conversions and tax withholdings are stored for audit, never alerted. Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown with a badge but never alerted or clustered. Round trips are flagged the same way (see below).
+- **Score:** deterministic, with its breakdown shown.
+- **Clusters:** 2+ insiders within 30 days, at least one an officer.
 
-```bash
-docker compose -f docker/compose.yaml exec app node scripts/watch-add.ts ACMR FLCN        # sample stack
-docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/watch-add.ts TICKER   # personal stack
-```
+Limitations:
 
-Use `scripts/watch-remove.ts` the same way. Unknown tickers are reported, not added.
+- Form 4 only; no 13F, no market-wide discovery.
+- A 13-month history window.
+- Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown but never alerted.
+- "Held now" reflects current holdings, so older signals show today's holdings.
+- Foreign private issuers rarely file Form 4, so they rarely show up; when they do, P/E and P/B are not computed.
+- Valuation context only: no price-performance tracking yet, and EPS is as filed (no adjustments).
 
-The scheduler polls every 30 minutes on weekdays 06:00-22:30 ET and every 3 hours otherwise, so new tickers wait for the next tick. To poll right away (live mode only; the running scheduler does the poll and the script prints its counts):
+<details>
+<summary>More screenshots</summary>
 
-```bash
-docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/poll-now.ts
-```
+![Ticker page](docs/screenshots/ticker.png)
 
-The container logs one line per scheduler event (started, lock claimed or waiting, tick ran or skipped, next tick in ET).
+![Watchlist](docs/screenshots/watchlist.png)
 
-## FolioPrism
+![Rules](docs/screenshots/rules.png)
 
-Set `FOLIOPRISM_URL` and the watch list is rebuilt from FolioPrism at start, daily, and with the "Refresh from FolioPrism" button on Watchlist: direct stocks plus the top 25 stocks held through funds. ETFs and mutual funds are filtered out using FolioPrism's data, never by SEC company numbers. Manual tickers stay. Badges and the "Held now" filter show current holdings, so older signals show today's holdings. Holdings stay in memory; only `in_direct`, `in_funds`, `in_portfolio` and `held_via` are stored.
+![Status](docs/screenshots/status.png)
 
-The host must be `127.0.0.1`, `localhost`, `[::1]`, `host.docker.internal` or listed in `PRISM_NET_HOSTS`, or the app refuses to start. FolioPrism stays bound to `127.0.0.1` on the host, so containers reach it over the shared `prism` network by container name on its internal port 3000. The sample stack uses `http://folioprism-app:3000` (set in `docker/compose.yaml`); the personal stack sets `FOLIOPRISM_URL` and `PRISM_NET_HOSTS` in `.env.personal`. This works the same on Docker Engine and Docker Desktop.
+</details>
 
-Watchlist add, remove and refresh are POST routes that answer loopback requests only (by `Host` and `Origin`).
+## Round trips
 
-## Alerts
+A purchase offset by a same-day sale in the same filing (market-making or a hedge, such as a 10% owner buying and selling about the same shares) is not a conviction buy. A signal is a round trip when the shares the insider sold on the buys' dates (Table I, code S, same security; a sale without a price still counts) are at least 90% of the shares bought (`ROUND_TRIP_MIN_RATIO` in `src/lib/signals/score-config.ts`), for any role. `sold_same_day_shares` is stored on every signal.
 
-A new CEO or CFO buy (default: at least $100K or a 10% holdings increase, not late, not a plan buy), or a cluster that gains an insider, is queued as a notification; the scheduler's lock holder sends it. Alerts never fire for history: a company's first poll and any filing more than 3 days old at ingest are recorded only. Quiet hours (ET) delay everything; the daily cap (default 10) sends the rest in one summary the next morning; an optional daily digest bundles the non-urgent ones. Everything is on the Rules page (edits are loopback-only POST forms), with "Send test push". Status shows Pushover usage from the API's limit headers, with the next monthly reset date.
+- Score -3 as its own line; never matches an alert rule (no push, held row or digest entry); never counts toward a cluster or as an earlier buy.
+- The Signals page shows a muted "Round trip" badge and hides these rows behind the "Show round trips" toggle (`rt=1`); the Ticker page lists them with the shares sold.
+- A 4/A recomputes the flag from its own lines.
 
-Set `PUSHOVER_APP_TOKEN` and `PUSHOVER_USER_KEY` in `.env.personal` (never committed; they are only read by the client and never logged or stored). Without them, or on the sample stack, nothing is sent: the sample stack logs the would-be messages. `PUSH_PORTFOLIO_HINT` (`off`, `flag`, `detail`) seeds the Rules page setting; default `off`. Delivery is at-least-once: a crash during a request can repeat a push, never lose one.
-
-Housekeeping runs weekly in the scheduler and deletes old poll runs, failed fetches, notifications, audit lines and the stored data of long-inactive companies, never signals. A company's row is kept (inactive) while any filing or signal still references it, so its tickers keep resolving on the Ticker page and in the API; it is deleted only when nothing references it. Earlier versions deleted such rows while keeping the signals; 0.3.1's migration 0016 restores them, inactive and from local data only (`RETENTION_*` variables change the periods).
-
-## Enrichment
+## Valuation enrichment
 
 Each signal carries a small valuation snapshot, taken when the filing is ingested. It is context for reading a signal, not a recommendation.
-
-![Valuation card on the Ticker page](docs/screenshots/valuation-card.png)
 
 - **The card** (Ticker page, newest signal): last close and its date, the 200-day average and the distance from it, the 52-week range and where the close sits in it, TTM EPS with its basis (diluted or basic, "approx" when Q4 is derived from the annual figure), P/E now and P/E at the insider's price, book value per share and P/B, the date of the latest quarter, and the sources. Anything that cannot be computed shows a dash or n/m with the reason (for example negative EPS). P/E, P/B and the percentage values are stored with exactly 4 decimals.
 - **The push line:** one extra line in the alert, such as `P/E 14.2 (12.8 at buy) · 8% below 200-DMA · 52w 31%`. Only the parts that exist are shown, and no names, amounts or holdings are added to it.
 - **Signals columns:** optional "P/E (now)", "P/E (buy)" (the price the insider paid over trailing EPS) and "vs 200-DMA" columns, hidden by default (the choice is remembered).
-
-![Optional valuation columns](docs/screenshots/signals-columns.png)
 
 - **Shown, never scored:** enrichment has no effect on the score, the alert rules, clusters or whether a push is sent. A failed or slow fetch never blocks an alert: a push waits at most `ENRICH_TIMEOUT_MS` for it, and the row is filled in afterwards.
 - **7-day price window:** only signals filed within `ENRICH_PRICE_WINDOW_DAYS` (default 7) days of enrichment get the price half, so a first-run backfill does not spend your price quota on old history. Older signals still get the fundamentals.
@@ -212,19 +194,20 @@ Each signal carries a small valuation snapshot, taken when the filing is ingeste
 - **Plan buys are skipped:** 10b5-1, ESPP, DRIP and 401(k) signals get no enrichment at all (no row, no SEC or price request, no enrichment in the API). Their card slot says "Plan purchase: valuation not computed".
 - **Which ticker is priced:** an issuer can have several tickers (an ADR and its OTC line). Prices are looked up under the exchange-listed one, using SEC's `company_tickers_exchange.json` (fetched with the ticker map once a week, with the same User-Agent and limiter); for a ticker that file does not list, a five-letter ticker ending in F or Y is treated as OTC. The card shows the ticker that was priced.
 - **Tiingo terms:** the free tier is for internal, personal use. Fetched prices stay in your own database and are never committed or redistributed. Check Tiingo's current terms and limits (about 50 requests an hour, 1,000 a day, 500 unique tickers a month) before relying on them; SignalPrism stops short of the hourly and daily limits on its own and shows its call counts on Status. The key goes only in `.env.personal`, travels only in the `Authorization` header and is never logged, stored or shown; Status says only whether one is set.
-- **Privacy:** every price request tells Tiingo which ticker you are looking at, the same kind of exposure as Pushover. Requests are per ticker only, with no account or portfolio data.
 - **Splits:** closes are stored raw with their split factors and adjusted locally; dividends are ignored.
 
-Settings: see [Configure](#configure).
+Settings are in [Configure](#configure). Every price request tells Tiingo which ticker you are looking at (see [Privacy](#privacy)); requests are per ticker only, with no account or portfolio data.
 
-A signal that timed out is finished by a background fetch or by the next poll (for signals filed within 7 days). To fill in live signals that have no enrichment at all (for example ones ingested before you turned enrichment on, or ones that failed on a 404 under 0.3.0), run the helper inside the container. Start with a dry run, which reads only the database and lists what it would do with the estimated SEC and price requests:
+<details>
+<summary>Screenshots</summary>
 
-```bash
-docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --dry-run
-docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --limit 25
-```
+![Valuation card on the Ticker page](docs/screenshots/valuation-card.png)
 
-`--limit N` (default 25) takes the newest N. Plan buys are not counted as missing and are left out of the estimate. The helper applies the same price window, price-provider guards, 30-minute retry cool-down and SEC pause as the poller; a signal whose fetch just failed is left for the next run. It runs in its own process with its own SEC limiter at 2 requests per second, so it stays inside SEC's limit next to the scheduler. On a dev machine the same thing is `npm run enrich:missing -- --dry-run`.
+![Optional valuation columns](docs/screenshots/signals-columns.png)
+
+</details>
+
+A signal that timed out is finished by a background fetch or by the next poll (for signals filed within 7 days). To fill in live signals that have no enrichment at all (for example ones ingested before you turned enrichment on, or ones that failed on a 404 under 0.3.0), run the helper described under [enrich-missing](#enrich-missing), starting with `--dry-run`.
 
 ### Upgrading to 0.3.1
 
@@ -243,21 +226,6 @@ docker compose --env-file .env.personal -p signalprism-personal -f docker/compos
 docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --refresh-fundamentals all --dry-run
 docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/enrich-missing.ts --refresh-fundamentals TICKER
 ```
-
-## Scripts
-
-Run inside the container with `docker compose ... exec app node scripts/<name>.ts` (see the sections above), or on a dev machine with `npm run`:
-
-| Script | What it does |
-|---|---|
-| `scripts/start.sh`, `restart.sh`, `logs.sh`, `stop.sh` | Control the sample stack. |
-| `scripts/personal-start.sh`, `personal-restart.sh`, `personal-logs.sh`, `personal-stop.sh` | Control the personal stack. |
-| `watch-add.ts`, `watch-remove.ts` | Add or remove manual watch list tickers (`npm run watch:add`, `watch:remove`). |
-| `poll-now.ts` | Ask the running scheduler to poll now (`npm run poll:now`). |
-| `enrich-missing.ts` | Enrich live signals that have no enrichment row, or recompute the fundamentals of existing rows with `--refresh-fundamentals` (`npm run enrich:missing`); see below. |
-| `scripts/capture-mcp-fixtures.sh` | Dev only: capture `/api/mcp/*` responses from the sample stack into `tests/fixtures/mcp/`. |
-| `trim-companyfacts.ts` | Dev only: trim raw SEC company facts downloads into fixtures (`npm run trim:facts`). |
-| `scripts/privacy-scan.sh` | Scan for personal ports and secret values (`npm run privacy`). |
 
 ### enrich-missing
 
@@ -278,30 +246,71 @@ On a dev machine, or inside the container, the plain forms are `node scripts/enr
 | `--limit N` | Enrich the newest N live signals that have no enrichment row. N is a positive whole number; default `25`. |
 | `--refresh-fundamentals <TICKER\|all>` | Recompute only the fundamentals half of existing non-plan rows under the current rules, from the cached facts. `companyfacts` is fetched again only for an issuer whose cache is due. Stored price fields, the price half and `as_of` are untouched, so no price request is made. `TICKER` matches the signal's ticker or the ticker it was priced under (case-insensitive). Not combinable with `--limit`. |
 
-Without `--refresh-fundamentals` the helper enriches signals that have no row; with it, it only rewrites existing rows. Plan purchases (10b5-1, ESPP, DRIP, 401(k)) are never enriched, never refreshed, and are reported on their own line ("N plan purchases skipped") instead of in the "missing in all" count. Both modes respect the SEC pause, use their own SEC limiter at 2 requests per second, and exit with 1 when SEC paused them or a run failed, 2 on a usage error. They stop with a message when `ENRICH_ENABLED` is `false`.
+The helper applies the same price window, price-provider guards, 30-minute retry cool-down and SEC pause as the poller; a signal whose fetch just failed is left for the next run. Without `--refresh-fundamentals` the helper enriches signals that have no row; with it, it only rewrites existing rows. Plan purchases (10b5-1, ESPP, DRIP, 401(k)) are never enriched, never refreshed, and are reported on their own line ("N plan purchases skipped") instead of in the "missing in all" count. Both modes respect the SEC pause, use their own SEC limiter at 2 requests per second, and exit with 1 when SEC paused them or a run failed, 2 on a usage error. They stop with a message when `ENRICH_ENABLED` is `false`.
 
-## API endpoints
+## Alert rules and Pushover
 
-`GET /api/mcp/signals`, `/clusters`, `/ticker/[symbol]` and `/status` serve read-only JSON, bound to `127.0.0.1` and answering loopback requests only. The only portfolio information returned is the `held_via` flag, never dollar holdings. `/signals` takes `days`, `minScore`, `role`, `heldOnly`, `watchedOnly`, `includePlan` and `includeRoundTrips`; plan buys are left out unless `includePlan` is set, and carry no enrichment; round trips are left out unless `includeRoundTrips` is set, and every signal carries `round_trip` and `sold_same_day_shares` (`/ticker/[symbol]` keeps round trips, flagged and counted in `round_trip_count`; clusters never contain them). `/clusters` takes `days`. The matching `signalprism_*` tools live in [prism-mcp](https://github.com/SM4527/prism-mcp); a local model (for example in LM Studio) can answer questions about signals with no data leaving the machine, and [PrismBrief](https://github.com/SM4527/prismbrief) uses it to generate scheduled weekly Markdown briefs.
+A new CEO or CFO buy (default: at least $100K or a 10% holdings increase, not late, not a plan buy), or a cluster that gains an insider, is queued as a notification; the scheduler's lock holder sends it. Alerts never fire for history: a company's first poll and any filing more than 3 days old at ingest are recorded only. Quiet hours (ET) delay everything; the daily cap (default 10) sends the rest in one summary the next morning; an optional daily digest bundles the non-urgent ones. Everything is on the Rules page (edits are loopback-only POST forms), with "Send test push". Status shows Pushover usage from the API's limit headers, with the next monthly reset date.
+
+Set `PUSHOVER_APP_TOKEN` and `PUSHOVER_USER_KEY` in `.env.personal` (never committed). Without them, or on the sample stack, nothing is sent: the sample stack logs the would-be messages. `PUSH_PORTFOLIO_HINT` (`off`, `flag`, `detail`) seeds the Rules page setting; default `off`. Delivery is at-least-once: a crash during a request can repeat a push, never lose one.
+
+## /api/mcp endpoints
+
+`GET /api/mcp/signals`, `/clusters`, `/ticker/[symbol]` and `/status` serve read-only JSON, bound to `127.0.0.1` and answering loopback requests only. The only portfolio information returned is the `held_via` flag, never dollar holdings. `/signals` takes `days`, `minScore`, `role`, `heldOnly`, `watchedOnly`, `includePlan` and `includeRoundTrips`; plan buys are left out unless `includePlan` is set, and carry no enrichment; round trips are left out unless `includeRoundTrips` is set, and every signal carries `round_trip` and `sold_same_day_shares` (`/ticker/[symbol]` keeps round trips, flagged and counted in `round_trip_count`; clusters never contain them). `/clusters` takes `days`; each cluster member carries `shares` (a decimal string, summed like `signal.shares`) since 0.3.3, which needs prism-mcp 0.5.3+. The matching `signalprism_*` tools live in [prism-mcp](https://github.com/SM4527/prism-mcp); a local model (for example in LM Studio) can answer questions about signals with no data leaving the machine, and [PrismBrief](https://github.com/SM4527/prismbrief) uses it to generate scheduled weekly Markdown briefs.
 
 `GET /api/health` reports that the app is up.
 
-## Data sources
+## SEC access and rate limits
 
 Source is SEC EDGAR only (submissions JSON, Form 4 XML, company facts and the ticker files); no third-party sites are scraped. Prices, when enabled, come from your own Tiingo key.
 
-### SEC fair access
-
 Every request carries a declared `SEC_USER_AGENT` (live mode refuses to start without it), all requests share one limiter at 8 requests per second, 429/403/503 answers back off exponentially, and repeated 403s pause polling for an hour and show a banner.
 
-## Limitations
+## Watch list and FolioPrism
 
-- Form 4 only; no 13F, no market-wide discovery.
-- A 13-month history window.
-- Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown but never alerted.
-- "Held now" reflects current holdings, so older signals show today's holdings.
-- Foreign private issuers rarely file Form 4, so they rarely show up; when they do, P/E and P/B are not computed.
-- Valuation context only: no price-performance tracking yet, and EPS is as filed (no adjustments).
+Add or remove tickers by hand with the scripts inside the running container (tickers come only from the command line). The first `scripts/watch-add.ts` run loads the ticker map: from SEC in live mode, from a fixture in mock mode.
+
+```bash
+docker compose -f docker/compose.yaml exec app node scripts/watch-add.ts ACMR FLCN        # sample stack
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/watch-add.ts TICKER   # personal stack
+```
+
+Use `scripts/watch-remove.ts` the same way. Unknown tickers are reported, not added.
+
+The scheduler polls every 30 minutes on weekdays 06:00-22:30 ET and every 3 hours otherwise, so new tickers wait for the next tick. To poll right away (live mode only; the running scheduler does the poll and the script prints its counts):
+
+```bash
+docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/poll-now.ts
+```
+
+The container logs one line per scheduler event (started, lock claimed or waiting, tick ran or skipped, next tick in ET).
+
+### FolioPrism
+
+Set `FOLIOPRISM_URL` and the watch list is rebuilt from FolioPrism at start, daily, and with the "Refresh from FolioPrism" button on Watchlist: direct stocks plus the top 25 stocks held through funds. ETFs and mutual funds are filtered out using FolioPrism's data, never by SEC company numbers. Manual tickers stay. Badges and the "Held now" filter show current holdings, so older signals show today's holdings.
+
+The host must be `127.0.0.1`, `localhost`, `[::1]`, `host.docker.internal` or listed in `PRISM_NET_HOSTS`, or the app refuses to start. FolioPrism stays bound to `127.0.0.1` on the host, so containers reach it over the shared `prism` network by container name on its internal port 3000. The sample stack uses `http://folioprism-app:3000` (set in `docker/compose.yaml`); the personal stack sets `FOLIOPRISM_URL` and `PRISM_NET_HOSTS` in `.env.personal`. This works the same on Docker Engine and Docker Desktop.
+
+Watchlist add, remove and refresh are POST routes that answer loopback requests only (by `Host` and `Origin`).
+
+## Scripts
+
+Run inside the container with `docker compose ... exec app node scripts/<name>.ts` (see the sections above), or on a dev machine with `npm run`:
+
+| Script | What it does |
+|---|---|
+| `scripts/start.sh`, `restart.sh`, `logs.sh`, `stop.sh` | Control the sample stack. |
+| `scripts/personal-start.sh`, `personal-restart.sh`, `personal-logs.sh`, `personal-stop.sh` | Control the personal stack. |
+| `watch-add.ts`, `watch-remove.ts` | Add or remove manual watch list tickers (`npm run watch:add`, `watch:remove`). |
+| `poll-now.ts` | Ask the running scheduler to poll now (`npm run poll:now`). |
+| `enrich-missing.ts` | Enrich live signals that have no enrichment row, or recompute the fundamentals of existing rows with `--refresh-fundamentals` (`npm run enrich:missing`); see [enrich-missing](#enrich-missing). |
+| `scripts/capture-mcp-fixtures.sh` | Dev only: capture `/api/mcp/*` responses from the sample stack into `tests/fixtures/mcp/`. |
+| `trim-companyfacts.ts` | Dev only: trim raw SEC company facts downloads into fixtures (`npm run trim:facts`). |
+| `scripts/privacy-scan.sh` | Scan for personal ports and secret values (`npm run privacy-scan`, alias `npm run privacy`). |
+
+## Housekeeping
+
+Housekeeping runs weekly in the scheduler and deletes old poll runs, failed fetches, notifications, audit lines and the stored data of long-inactive companies, never signals. A company's row is kept (inactive) while any filing or signal still references it, so its tickers keep resolving on the Ticker page and in the API; it is deleted only when nothing references it. Earlier versions deleted such rows while keeping the signals; 0.3.1's migration 0016 restores them, inactive and from local data only (`RETENTION_*` variables change the periods).
 
 ## Troubleshooting
 
@@ -309,7 +318,7 @@ Every request carries a declared `SEC_USER_AGENT` (live mode refuses to start wi
 - **Polling paused for an hour with a banner:** SEC answered repeated `403`s. Check that `SEC_USER_AGENT` is a real declared contact; polling resumes by itself.
 - **App refuses to start with a `FOLIOPRISM_URL` error:** the host is not allowed. Add the FolioPrism container name to `PRISM_NET_HOSTS`.
 - **FolioPrism not reachable from the container:** check that both apps are on the network (`docker network inspect prism`) and that FolioPrism's compose files attach `app` to `prism`.
-- **A signal has no valuation card, or a row is missing after an upgrade:** run `enrich-missing` (see Enrichment). Plan buys never have one.
+- **A signal has no valuation card, or a row is missing after an upgrade:** run `enrich-missing` (see [enrich-missing](#enrich-missing)). Plan buys never have one.
 - **Inspecting what happened:** `./scripts/logs.sh` (sample) or `./scripts/personal-logs.sh` (personal) shows one line per scheduler event.
 
 ## Development
@@ -319,16 +328,24 @@ npm install
 npm run lint
 npm test
 npm run e2e
-npm run privacy
+npm run privacy-scan   # same scan as the pre-push hook and CI (npm run privacy is the same script)
 ```
 
 Dockerfile and compose files live in `docker/`.
 
-`npm run privacy` scans for personal data and the personal ports. The pre-push hook in `scripts/hooks/pre-push` runs it on the commits being pushed and refuses a dirty tracked tree. Enable it once per clone:
+`npm run privacy-scan` scans for personal data and the personal ports. The pre-push hook in `scripts/hooks/pre-push` runs it on the commits being pushed and refuses a dirty tracked tree. Enable it once per clone:
 
 ```bash
 git config core.hooksPath scripts/hooks
 ```
+
+### Screenshots
+
+`SHOTS=1 npm run shots` regenerates `docs/screenshots/` from the sample stack on `127.0.0.1:8500`. It needs the sample stack running and Playwright Chromium (`npx playwright install chromium`).
+
+### Demo GIF
+
+`npm run demo` records `docs/demo.gif` from the sample stack only (signal list with round trips shown, the HLCM Round trip badge, the ACMR valuation card and cluster). It asserts the SAMPLE DATA banner first, prints the GIF size and four extracted frame paths, and exits 1 over 5 MB. It needs the sample stack running, Playwright Chromium and `ffmpeg` on the PATH. After recording, point the hero line at `docs/demo.gif`.
 
 ## Built with Claude Code
 

@@ -9,7 +9,7 @@ export interface ClusterDetail {
   insiderCount: number;
   totalValue: string;
   heldVia: "direct" | "funds" | null;
-  members: { insider: string; role: Role; value: string; txnDate: string }[];
+  members: { insider: string; role: Role; value: string; shares: string; txnDate: string }[];
 }
 
 /** Clusters whose window ended on or after `since`, newest first, with their member purchases. */
@@ -23,7 +23,7 @@ export function clustersSince(db: Database.Database, since: string, issuerCik?: 
     )
     .all(since, issuerCik ?? null, issuerCik ?? null) as Record<string, string | number | null>[];
   const members = db.prepare(
-    `SELECT o.owner_name, o.role, s.value, s.txn_date
+    `SELECT o.owner_name, o.role, s.value, s.shares, s.txn_date
      FROM cluster_member m JOIN signal s ON s.id = m.signal_id JOIN reporting_owner o ON o.id = s.owner_id
      WHERE m.cluster_id = ? ORDER BY s.txn_date, o.owner_name`,
   );
@@ -36,7 +36,7 @@ export function clustersSince(db: Database.Database, since: string, issuerCik?: 
     totalValue: k.total_value as string,
     heldVia: k.in_direct ? "direct" : k.in_funds ? "funds" : null,
     members: (members.all(k.id) as Record<string, string>[]).map((m) => ({
-      insider: m.owner_name, role: m.role as Role, value: m.value, txnDate: m.txn_date,
+      insider: m.owner_name, role: m.role as Role, value: m.value, shares: m.shares, txnDate: m.txn_date,
     })),
   }));
 }
