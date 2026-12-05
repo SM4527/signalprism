@@ -2,6 +2,7 @@
 # Fail if committable files leak personal ports, secret values, or personal data paths.
 # Usage: privacy-scan.sh [rev]   no rev: scan the working tree; rev: scan that commit's tree (what a push sends).
 set -uo pipefail
+cd "$(dirname "$0")/.."
 rev="${1:-}"
 fail=0
 

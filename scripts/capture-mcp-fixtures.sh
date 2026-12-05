@@ -5,6 +5,7 @@
 # capture succeeded, each file by an atomic rename; on any failure the existing fixtures are left untouched and the
 # script exits non-zero.
 set -euo pipefail
+cd "$(dirname "$0")/.."
 base=${MCP_BASE:-http://127.0.0.1:8500/api/mcp}   # override only to test the script against a fake server
 out=tests/fixtures/mcp
 retries=${CAPTURE_RETRIES:-30}   # 30 tries, 2 s apart

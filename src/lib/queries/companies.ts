@@ -8,6 +8,8 @@ export interface CompanyRow {
   inDirect: boolean;
   inFunds: boolean;
   inManual: boolean;
+  /** Held through funds found by FolioPrism's exposure lookup. A label only. */
+  inFundsExposure: boolean;
   lastFiled: string | null;
   lastPolledAt: string | null;
   lastError: string | null;
@@ -19,7 +21,7 @@ export interface CompanyRow {
 }
 
 const SELECT = `
-  SELECT c.cik, c.ticker, c.name, c.in_direct, c.in_funds, c.in_manual,
+  SELECT c.cik, c.ticker, c.name, c.in_direct, c.in_funds, c.in_manual, c.in_funds_exposure,
          (SELECT max(f.filed_at) FROM filing f WHERE f.issuer_cik = c.cik) AS last_filed,
          k.last_polled_at, k.last_error,
          (SELECT count(*) FROM signal s WHERE s.issuer_cik = c.cik AND s.superseded_by_filing_id IS NULL) AS signal_count,
@@ -41,6 +43,7 @@ const toRowWith = (r: Raw, otherTickers: string[], moreTickers: string[]): Compa
   inDirect: !!r.in_direct,
   inFunds: !!r.in_funds,
   inManual: !!r.in_manual,
+  inFundsExposure: !!r.in_funds_exposure,
   lastFiled: r.last_filed as string | null,
   lastPolledAt: r.last_polled_at as string | null,
   lastError: r.last_error as string | null,
@@ -69,7 +72,7 @@ function orphanRow(db: Database.Database, cik: string, symbol: string): CompanyR
   const lastFiled = db.prepare("SELECT max(filed_at) FROM filing WHERE issuer_cik = ?").pluck().get(cik) as string | null;
   const signalCount = db.prepare("SELECT count(*) FROM signal WHERE issuer_cik = ? AND superseded_by_filing_id IS NULL").pluck().get(cik) as number;
   return {
-    cik, ticker, name: own?.name ?? null, inDirect: false, inFunds: false, inManual: false, lastFiled,
+    cik, ticker, name: own?.name ?? null, inDirect: false, inFunds: false, inManual: false, inFundsExposure: false, lastFiled,
     lastPolledAt: null, lastError: null, signalCount, otherTickers: others.filter(isCommonTicker), moreTickers: others.filter((t) => !isCommonTicker(t)),
   };
 }

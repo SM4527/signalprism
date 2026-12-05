@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-05
+
+Script fixes and a "via funds" marker on the Watchlist.
+
+- `scripts/personal-restart.sh` now runs `down` and then `up -d --build` (never `-v`, never touches `data/local`). Every `scripts/*.sh` changes to the repo root first, so each works from any folder.
+- Watchlist and Ticker pages: a small dashed "via funds" marker next to the source chips for a company with `in_funds_exposure` set and `in_funds` not set (tooltip: "Held through your funds (found by FolioPrism's exposure lookup)"). Display only: sources, the watch list, `active`, polling and the API are unchanged.
+
 ## [0.4.0] - 2026-12-05
 
 "Held via funds" labels now cover stocks beyond FolioPrism's Top 50.
