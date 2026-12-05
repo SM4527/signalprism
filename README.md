@@ -345,7 +345,7 @@ git config core.hooksPath scripts/hooks
 
 ### Demo GIF
 
-`npm run demo` records `docs/demo.gif` from the sample stack only (signal list with round trips shown, the HLCM Round trip badge, the ACMR valuation card and cluster). It asserts the SAMPLE DATA banner first, prints the GIF size and four extracted frame paths, and exits 1 over 5 MB. It needs the sample stack running, Playwright Chromium and `ffmpeg` on the PATH. After recording, point the hero line at `docs/demo.gif`.
+`npm run demo` records `docs/demo.gif` from the sample stack only (the signal list with round trips shown, then the ACMR valuation card and cluster). It asserts the SAMPLE DATA banner first, prints the GIF size and four extracted frame paths, and exits 1 over 5 MB. It needs the sample stack running, Playwright Chromium and `ffmpeg` on the PATH. After recording, point the hero line at `docs/demo.gif`.
 
 ## Built with Claude Code
 

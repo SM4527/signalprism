@@ -42,20 +42,17 @@ const hlcmRow = page.locator('tbody tr', { hasText: 'HLCM' }).first();
 await hlcmRow.waitFor();
 await page.getByText('Round trip', { exact: true }).first().waitFor();
 await hlcmRow.scrollIntoViewIfNeeded();
-await page.waitForTimeout(2500);
+await page.waitForTimeout(2500); // hold on the list with the Round trip badge visible
 
-// HLCM ticker page with the Round trip badge
-await page.goto(`${BASE}/ticker/HLCM`);
-await page.getByText('Round trip', { exact: true }).first().waitFor();
-await page.waitForTimeout(2500);
-
-// ACMR: Valuation card, then the cluster, then back to the top for a seamless loop
+// ACMR: Valuation card, cluster and signals are all in view; hold about 3 s
 await page.goto(`${BASE}/ticker/ACMR`);
 await page.getByTestId('valuation-card').waitFor({ state: 'visible', timeout: 10_000 });
-await page.waitForTimeout(2500);
-await page.getByTestId('cluster').first().scrollIntoViewIfNeeded();
-await page.waitForTimeout(1500);
-await page.evaluate(() => window.scrollTo(0, 0));
+await page.getByTestId('cluster').first().waitFor();
+await page.waitForTimeout(3000);
+
+// Back to the signal list (the first frame's state) for about 1 s, so the loop is smooth
+await page.goto(`${BASE}/?days=365`);
+await page.getByTestId('signals-table').waitFor();
 await page.waitForTimeout(1000);
 
 await context.close();
