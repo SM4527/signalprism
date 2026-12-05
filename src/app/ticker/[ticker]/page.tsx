@@ -75,12 +75,12 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
                 <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({s.titleRaw ?? roleLabel(s.role)})</span></span>
                 <span className="font-mono">{formatUsd(s.value)}</span>
                 <span className="font-mono">{formatShares(s.shares)} sh at ${s.avgPrice}</span>
-                <span className="font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition)}</span>
+                <span className="font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition, s.roundTrip)}</span>
                 <span className="font-mono">bought {s.txnDate}, filed {formatEt(s.filedAt)}</span>
                 <SignalBadges s={s} />
                 <SecLink issuerCik={s.issuerCik} accession={s.accession} />
               </div>
-              <ScoreBreakdown score={s.score} parts={s.parts} />
+              <ScoreBreakdown score={s.score} parts={s.parts} roundTrip={s.roundTrip} />
               {s.soldSameDayShares !== "0" && (
                 <p className="text-xs text-muted-foreground" data-testid="sold-same-day">
                   Sold {formatShares(s.soldSameDayShares)} sh the same day{s.roundTrip ? ": round trip, not counted as conviction" : ""}.

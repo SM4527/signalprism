@@ -69,3 +69,13 @@ describe("table display", () => {
     expect(roleLabel("OTHER_OFFICER")).toBe("OTHER_OFFICER");
   });
 });
+
+describe("round trips in the increase column", () => {
+  it("shows a dash instead of the buy-side increase", () => {
+    
+    expect(formatIncreaseTable("25.0", false, true)).toBe("—");
+    expect(formatIncreaseTable(null, true, true)).toBe("—");
+    expect(formatIncreaseTable("25.0", false)).toBe("+25.0%");
+    expect(formatIncreaseTable(null, true)).toBe("New position");
+  });
+});

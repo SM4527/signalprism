@@ -46,7 +46,8 @@ export const formatSignalCount = (total: number, plan: number): string => `Signa
 export const roleLabel = (role: string): string => (role === "HOLDER_10PCT" ? "10% owner" : role);
 
 /** The increase column in tables: always one decimal (`+35.0%`), so the column lines up. The push title keeps `formatIncrease`. */
-export function formatIncreaseTable(pct: string | null, newPosition: boolean): string {
+export function formatIncreaseTable(pct: string | null, newPosition: boolean, roundTrip = false): string {
+  if (roundTrip) return "—"; // buy and sale net to about zero; the buy-side increase misleads
   if (newPosition) return "New position";
   return pct === null ? "—" : `+${new Decimal(pct).toFixed(1, Decimal.ROUND_HALF_UP)}%`;
 }

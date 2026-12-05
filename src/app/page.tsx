@@ -124,7 +124,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                   <td className="pr-3 text-right font-mono" title={`${formatShares(s.shares)} sh at $${s.avgPrice}`}>
                     {formatUsd(s.value)}
                   </td>
-                  <td className="pr-3 text-right font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition)}</td>
+                  <td className="pr-3 text-right font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition, s.roundTrip)}</td>
                   {showPe && (
                     <td className="pr-3 text-right font-mono" data-testid="col-pe" title={s.enrichment ? reasonOf(s.enrichment, "pe_ttm") ?? undefined : "not enriched"}>
                       {s.enrichment ? fmtRatio(s.enrichment.peTtm, reasonOf(s.enrichment, "pe_ttm")) : "—"}
@@ -147,7 +147,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                 </tr>
                 <tr>
                   <td />
-                  <td colSpan={span - 1} className="pb-1"><ScoreBreakdown score={s.score} parts={s.parts} /></td>
+                  <td colSpan={span - 1} className="pb-1"><ScoreBreakdown score={s.score} parts={s.parts} roundTrip={s.roundTrip} /></td>
                 </tr>
               </Fragment>
             ))}

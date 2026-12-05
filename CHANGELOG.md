@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Round trips show "—" instead of the buy-side holdings increase in the Signals Increase column and on the Ticker page signal line, and the score breakdown text hides the holdings-increase factor (the round-trip penalty stays) with a short note saying so. Stored score and the MCP API are unchanged.
+
 ## [0.3.3] - 2026-12-04
 
 Shares on cluster members.

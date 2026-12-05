@@ -37,6 +37,11 @@ export function scoreText(score: number, parts: ScorePart[]): string {
   return `Score ${score}: ${parts.map((p) => `${p.label} ${sign(p.points)}`).join(", ")}`;
 }
 
+/** Parts to show: a round trip hides the holdings-increase factors (its net change is about zero); the stored score is untouched. */
+export function displayParts(parts: ScorePart[], roundTrip: boolean): ScorePart[] {
+  return roundTrip ? parts.filter((p) => p.label !== "new position" && !p.label.endsWith("% holdings")) : parts;
+}
+
 /** Deterministic score with its breakdown. */
 export function scoreSignal(s: ScoreInput): Score {
   const parts: ScorePart[] = [];
