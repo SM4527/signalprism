@@ -3,6 +3,8 @@ import { GET } from "@/app/api/mcp/status/route";
 import { StatusResponse } from "@/lib/mcp/schemas";
 import { formatEt } from "@/lib/format";
 import { seedSamplePollRuns } from "@/lib/seed-sample";
+import { setExposureStatus } from "@/lib/watchlist/exposure";
+import { stubConfigEnv } from "../env";
 import { req, seedRouteDb } from "./helpers";
 
 let db: ReturnType<typeof seedRouteDb>;
@@ -18,6 +20,20 @@ describe("GET /api/mcp/status", () => {
     expect(s.last_poll).not.toBeNull();
     expect(s.paused_until).toBeNull();
     expect(s.as_of).toMatch(/ ET$/);
+  });
+
+  it("folioprismExposure is not_configured, unavailable or available", async () => {
+    const status = async () => StatusResponse.parse(await (await GET(req("/api/mcp/status"))).json());
+    expect((await status()).folioprismExposure).toBe("not_configured");
+    stubConfigEnv({ DB_PATH: ":memory:", FOLIOPRISM_URL: "http://127.0.0.1:9" });
+    setExposureStatus(undefined);
+    expect((await status()).folioprismExposure).toBe("unavailable");
+    setExposureStatus("unavailable");
+    expect((await status()).folioprismExposure).toBe("unavailable");
+    setExposureStatus("available");
+    expect((await status()).folioprismExposure).toBe("available");
+    setExposureStatus(undefined);
+    stubConfigEnv({ DB_PATH: ":memory:" });
   });
 
   it("rejects any query parameter with 400", async () => {

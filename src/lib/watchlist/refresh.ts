@@ -3,8 +3,9 @@ import type { Config } from "../config.ts";
 import { recomputeIssuer } from "../signals/recompute.ts";
 import { upsertCompany } from "../store/companies.ts";
 import { ensureTickerMap } from "./ensure-ticker-map.ts";
+import { fetchFundExposure, setExposureStatus } from "./exposure.ts";
 import { fetchFolioData } from "./folioprism.ts";
-import { buildPortfolioMap } from "./portfolio-map.ts";
+import { buildPortfolioMap, type PortfolioMap } from "./portfolio-map.ts";
 
 export const SOFT_CAP = 150;
 
@@ -19,6 +20,8 @@ export interface RefreshState {
   /** Holdings skipped for lack of a coverage item (also listed in `notTracked`). */
   noCoverage: number;
   overCap: boolean;
+  /** Exposure lookup of this refresh: `null` when it failed (404 before FolioPrism 1.5.0, unreachable) and flags were left alone. */
+  exposureHeld: number | null;
 }
 
 export type NotTrackedReason = "no SEC CIK" | "no coverage in FolioPrism";
@@ -69,16 +72,50 @@ export async function refreshFromFolioPrism(db: Database.Database, config: Confi
       }
     })();
 
+    const exposureHeld = await refreshExposure(db, config, map, at.slice(0, 10));
+
     const active = db.prepare("SELECT count(*) FROM company WHERE active = 1").pluck().get() as number;
     return (g.__signalprismRefresh = {
       ok: true, at, error: null, direct: map.direct.size, funds: map.viaFunds.size, notTracked,
-      noCoverage: map.noCoverage.length, overCap: active > SOFT_CAP,
+      noCoverage: map.noCoverage.length, overCap: active > SOFT_CAP, exposureHeld,
     });
   } catch (e) {
     const prev = g.__signalprismRefresh;
     return (g.__signalprismRefresh = {
-      ok: false, at, error: (e as Error).name, direct: prev?.direct ?? 0, funds: prev?.funds ?? 0, notTracked: prev?.notTracked ?? [], noCoverage: prev?.noCoverage ?? 0, overCap: prev?.overCap ?? false,
+      ok: false, at, error: (e as Error).name, direct: prev?.direct ?? 0, funds: prev?.funds ?? 0, notTracked: prev?.notTracked ?? [], noCoverage: prev?.noCoverage ?? 0, overCap: prev?.overCap ?? false, exposureHeld: prev?.exposureHeld ?? null,
     });
+  }
+}
+
+/**
+ * Label-only step: ask FolioPrism's `/api/exposure` about watch-list stocks that are neither direct nor in the
+ * top 25 via funds, then set `in_funds_exposure` (1 at or above `FUND_EXPOSURE_MIN_PCT`, else 0) and recompute
+ * the issuers whose flag changed. When the lookup fails the flags stay as they are. Never changes `active`,
+ * `in_direct`, `in_funds` or the watch list. Returns how many companies are flagged, or null on failure.
+ */
+async function refreshExposure(db: Database.Database, config: Config, map: PortfolioMap, today: string): Promise<number | null> {
+  try {
+    const rows = db.prepare("SELECT cik, ticker, in_direct, in_funds, in_funds_exposure FROM company WHERE active = 1").all() as
+      { cik: string; ticker: string; in_direct: number; in_funds: number; in_funds_exposure: number }[];
+    const ask = rows.filter((r) => !r.in_direct && !r.in_funds && !map.direct.has(r.ticker) && !map.viaFunds.has(r.ticker));
+    const tickers = [...new Set(ask.map((r) => r.ticker))].sort();
+    const probe = tickers.length === 0 ? [...map.direct].sort().slice(0, 1) : tickers;
+    const held = probe.length ? await fetchFundExposure(config.FOLIOPRISM_URL!, probe, config.FUND_EXPOSURE_MIN_PCT) : null;
+    setExposureStatus(held ? "available" : "unavailable");
+    if (!held) return null;
+
+    const flagged = new Set(ask.filter((r) => held.has(r.ticker)).map((r) => r.cik));
+    const changed = rows.filter((r) => !!r.in_funds_exposure !== flagged.has(r.cik));
+    db.transaction(() => {
+      const set = db.prepare("UPDATE company SET in_funds_exposure = ? WHERE cik = ?");
+      for (const r of changed) set.run(+flagged.has(r.cik), r.cik);
+      db.prepare("UPDATE company SET in_funds_exposure = 0 WHERE active = 0 OR in_direct = 1 OR in_funds = 1").run();
+      for (const r of changed) recomputeIssuer(db, r.cik, today);
+    })();
+    return flagged.size;
+  } catch {
+    setExposureStatus("unavailable");
+    return null;
   }
 }
 

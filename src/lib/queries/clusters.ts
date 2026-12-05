@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { Role } from "../sec/roles.ts";
+import { heldViaOf } from "../signals/held.ts";
 
 export interface ClusterDetail {
   ticker: string | null;
@@ -16,7 +17,7 @@ export interface ClusterDetail {
 export function clustersSince(db: Database.Database, since: string, issuerCik?: string): ClusterDetail[] {
   const clusters = db
     .prepare(
-      `SELECT k.id, c.ticker, c.name, c.in_direct, c.in_funds, k.window_start, k.window_end, k.insider_count, k.total_value
+      `SELECT k.id, c.ticker, c.name, c.in_direct, c.in_funds, c.in_funds_exposure, k.window_start, k.window_end, k.insider_count, k.total_value
        FROM cluster k LEFT JOIN company c ON c.cik = k.issuer_cik
        WHERE k.window_end >= ? AND (? IS NULL OR k.issuer_cik = ?)
        ORDER BY k.window_end DESC, k.id DESC`,
@@ -34,7 +35,7 @@ export function clustersSince(db: Database.Database, since: string, issuerCik?: 
     windowEnd: k.window_end as string,
     insiderCount: k.insider_count as number,
     totalValue: k.total_value as string,
-    heldVia: k.in_direct ? "direct" : k.in_funds ? "funds" : null,
+    heldVia: heldViaOf(k as { in_direct: number; in_funds: number; in_funds_exposure: number }),
     members: (members.all(k.id) as Record<string, string>[]).map((m) => ({
       insider: m.owner_name, role: m.role as Role, value: m.value, shares: m.shares, txnDate: m.txn_date,
     })),

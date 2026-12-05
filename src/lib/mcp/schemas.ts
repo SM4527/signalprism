@@ -140,6 +140,9 @@ export const StatusResponse = z.strictObject({
   last_success_at: etTime("Last poll run that finished and mostly worked").nullable(),
   paused_until: etTime("SEC polling is paused until").nullable(),
   parse_errors: z.number().int().describe("Filings stored with a parse error"),
+  folioprismExposure: z
+    .enum(["available", "unavailable", "not_configured"])
+    .describe("FolioPrism exposure lookup for held-via-funds labels: available (FolioPrism 1.5.0+), unavailable, or not_configured"),
 });
 
 export type EnrichmentItem = z.infer<typeof EnrichmentItem>;

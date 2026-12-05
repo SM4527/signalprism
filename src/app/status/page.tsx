@@ -11,6 +11,7 @@ import { loadNotificationConfig } from "@/lib/queries/rules";
 import {
   enrichmentStatus, notificationCounts, parseErrors, parseWarnings, pendingFetchFailures, recentNotifications, recentPollRuns, tickerMapInfo,
 } from "@/lib/queries/status";
+import { exposureStatus } from "@/lib/watchlist/exposure";
 import { lastRefresh } from "@/lib/watchlist/refresh";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,11 @@ function FolioStatus({ configured }: { configured: boolean }) {
   return (
     <p className="text-sm text-muted-foreground" data-testid="folioprism-status">
       FolioPrism: {text}
+      {configured && (
+        <span data-testid="exposure-status">
+          {" · "}Exposure lookup: {exposureStatus() === "available" ? "available (FolioPrism 1.5.0+)" : "unavailable (needs FolioPrism 1.5.0+; Top 50 labels only)"}
+        </span>
+      )}
     </p>
   );
 }

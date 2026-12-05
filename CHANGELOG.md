@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+"Held via funds" labels now cover stocks beyond FolioPrism's Top 50.
+
+- After the Top 50 map is built, each FolioPrism refresh (start, daily, the Watchlist button) calls FolioPrism's `GET /api/exposure` once, in chunks of 100, for watch-list stocks that are not held directly and not in the top 25 via funds. A stock at or above `FUND_EXPOSURE_MIN_PCT` (default `0.01`, percent of portfolio) is labelled "via funds" on signals, clusters and pushes (★ / detail hint). Labels only: the watch list, `active`, EDGAR polling and the score are unchanged. A ticker added by hand is labelled at the next refresh.
+- Migration 0018 adds the boolean `company.in_funds_exposure`, used only for labels. No percentage is stored, logged, pushed or written to `notification_log`.
+- FolioPrism older than 1.5.0 (404) or unreachable: Top 50 behaviour, existing flags are left as they were, one log line per refresh.
+- `/api/mcp/status` adds `folioprismExposure`: `"available"`, `"unavailable"` or `"not_configured"`. **Requires prism-mcp 0.5.4+** (its schema for SignalPrism is strict). The Status page shows one "Exposure lookup" line. `tests/fixtures/mcp/status.json` has the field.
 - Round trips show "—" instead of the buy-side holdings increase in the Signals Increase column and on the Ticker page signal line, and the score breakdown text hides the holdings-increase factor (the round-trip penalty stays) with a short note saying so. Stored score and the MCP API are unchanged.
 
 ## [0.3.3] - 2026-12-04

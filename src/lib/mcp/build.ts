@@ -141,7 +141,12 @@ export function buildTicker(db: Database.Database, symbol: string, now: Date): T
   });
 }
 
-export function buildStatus(db: Database.Database, mode: "mock" | "live", now: Date): StatusResponse {
+export function buildStatus(
+  db: Database.Database,
+  mode: "mock" | "live",
+  now: Date,
+  folioprismExposure: StatusResponse["folioprismExposure"] = "not_configured",
+): StatusResponse {
   const { lastRun, pausedUntil, lastSuccessAt } = getPollStatus(db, now);
   return StatusResponse.parse({
     as_of: etNow(now),
@@ -157,5 +162,6 @@ export function buildStatus(db: Database.Database, mode: "mock" | "live", now: D
     last_success_at: lastSuccessAt && formatEt(lastSuccessAt),
     paused_until: pausedUntil && formatEt(pausedUntil),
     parse_errors: parseErrors(db, 1_000_000).length,
+    folioprismExposure,
   });
 }

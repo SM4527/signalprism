@@ -64,3 +64,44 @@ Next.js 16 (App Router), TypeScript strict, Node 24, Tailwind v4, shadcn/ui, SQL
 - Never run git push; the user pushes. Chain verification commands with && so nothing runs after a failure.
 - Dense, scannable, dark-mode-first UI matching FolioPrism. Yellow SAMPLE DATA banner on the sample stack.
 - If a task seems to need live SEC data or personal data, stop and ask the user.
+
+## Held-via labels from FolioPrism exposure (v0.4.0)
+
+Plan: `.notes/EXPOSURE_PLAN.md` section 4. Option A only: **no change to the watch list or EDGAR polling.**
+
+- After the Top 50 map is built, call FolioPrism `GET /api/exposure` once per bridge refresh for watch-list and newly ingested tickers missing from the map and not held directly; chunks of 100; cached with the other bridge data (~1 hour). GET only, same `FOLIOPRISM_URL` host guard.
+- Held via funds when `totalPct ≥ FUND_EXPOSURE_MIN_PCT` (default `0.01`, percent of portfolio).
+- Store nothing new: only `in_portfolio` and the `held_via` enum, as today. Exposure numbers stay in memory and never reach logs, `notification_log` or pushes.
+- Set labels where `held_via` is set today. Find that code first; don't add a new relabelling path. Score unchanged.
+- FolioPrism 404 (older than 1.5.0) or unreachable: keep the Top 50 behaviour, log once per refresh.
+- `/api/mcp/status` adds `folioprismExposure: "available" | "unavailable" | "not_configured"`. This is the only API shape change; prism-mcp must accept it first, prism-mcp v0.5.4 does that; don't tag until the user confirms it has shipped.
+- Sample stack pairs only with sample FolioPrism (:8420); tests use a fake FolioPrism server.
+- Release v0.4.0: CHANGELOG includes the round-trip "—" UI fix currently under `[Unreleased]`.
+
+## Returns after filing (v0.5.0)
+
+Plan: `.notes/RETURNS_PLAN.md`. Work one step at a time (4a–4d), plan mode first, stop for review after each.
+
+**What it is:** for each eligible signal, the stock's 30- and 90-day price return after the filing, against SPY over the same dates, plus a Score check card. Shown, never scored, never in pushes.
+
+**Rules:**
+- **Base date** = first trading day after `filed_at`; for a 4/A chain, the earliest `filed_at` in the chain. Never the transaction date, never the filing-day close.
+- **Horizon close** = last trading day on or before base date + N calendar days (`RETURN_HORIZONS=30,90`). Mature only when that date is ≤ the latest bar for both the ticker and `RETURN_BENCHMARK` (default `SPY`); otherwise `pending`.
+- Benchmark uses **exactly the same base date and price date** as the stock. If the benchmark lacks a bar on that date, stay `pending`.
+- Return = (close ÷ base close − 1) × 100; excess = return − benchmark return (pp). `decimal.js`, stored as TEXT, 4 decimals.
+- Price return, split-adjusted, dividends excluded on both sides; label it "price return" in UI, API and README.
+- Every calculation reads base and horizon closes from **one** `getBars` call. Never combine a stored close with freshly adjusted bars.
+- Eligible: non-superseded signals with a priced ticker. Not eligible: superseded, round-trip pairs, plan/ESPP purchases. Unavailable reasons are fixed strings: `no_price_ticker`, `not_found`, `out_of_range`, `no_bars_after`.
+- Reuse the M9 price stack only: `PriceProvider`, `price_bar`, `ensureBars`/`getBars`, `price_fetch` (one call per ticker per day), the 50/hour and 1,000/day guards, `price_cooldown`, `price_ticker_month`. No new provider, no new key, no bulk fetch.
+- The daily fill job runs at 05:30 ET in the existing scheduler under the lock row. It must never run inside a poll, block ingest, delay enrichment or touch alerts.
+- `scripts/fill-returns.ts` follows the `enrich-missing` pattern (`--dry-run`, `--limit`, `--max-new-tickers`, `--ticker`, `--recompute`), is idempotent and by default leaves 100 monthly unique Tiingo tickers unused.
+- Score check: medians, share beating SPY, groups with n < 10 show "too few". Uses the score stored on the signal.
+- `/api/mcp/signals` and `/api/mcp/ticker/[symbol]` add `returns` (or `null`) with the exact shape in plan section 8; `/api/mcp/status` adds `returns` counts. Keep a snapshot test of that shape. Any change to it needs a prism-mcp acceptance release first, so stop and tell the user before changing it.
+- `error` columns hold short error classes only, never messages, bodies or keys.
+
+**Sample stack and tests:**
+- `tests/fixtures/prices/SPY.json` is synthetic, like the other sample series. The sample seed must show `ok`, `pending` and `unavailable` rows at both horizons.
+- Sample stack: `PRICE_PROVIDER=mock`, never calls Tiingo or sec.gov. Tests use the M9 fake price server.
+- Never run `fill-returns.ts` against the personal stack; the user does that (plan step 4f).
+
+**Release v0.5.0:** README gets a short "Returns after filing" section with the price-return and small-sample notes and the disclaimer. Screenshots from the sample stack only.

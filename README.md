@@ -90,6 +90,7 @@ Settings are environment variables. [.env.example](.env.example) lists all of th
 | `SEC_USER_AGENT` | unset | **Required when `DATA_MODE=live`** (the app refuses to start without it): your name and email. |
 | `SEC_DATA_URL`, `SEC_ARCHIVES_URL` | SEC's own hosts | Override only in tests (they point at a fake server). |
 | `FOLIOPRISM_URL` | unset | FolioPrism to build the watch list from. Its host must be `127.0.0.1`, `localhost`, `[::1]`, `host.docker.internal` or listed in `PRISM_NET_HOSTS`, or the app refuses to start. |
+| `FUND_EXPOSURE_MIN_PCT` | `0.01` | Percent of the portfolio, through funds, at which a watch-list stock beyond FolioPrism's Top 50 is labelled "via funds" (needs FolioPrism 1.5.0+). |
 | `PRISM_NET_HOSTS` | unset | Comma-separated extra hosts allowed for `FOLIOPRISM_URL` (a container name on the `prism` network). |
 | `PUSHOVER_APP_TOKEN`, `PUSHOVER_USER_KEY` | unset | Both set enables alerts in live mode. Read only by the Pushover client; never logged or stored. |
 | `PUSHOVER_URL` | Pushover's own | Override only in tests. |
@@ -288,6 +289,8 @@ The container logs one line per scheduler event (started, lock claimed or waitin
 ### FolioPrism
 
 Set `FOLIOPRISM_URL` and the watch list is rebuilt from FolioPrism at start, daily, and with the "Refresh from FolioPrism" button on Watchlist: direct stocks plus the top 25 stocks held through funds. ETFs and mutual funds are filtered out using FolioPrism's data, never by SEC company numbers. Manual tickers stay. Badges and the "Held now" filter show current holdings, so older signals show today's holdings.
+
+Stocks on the watch list that the Top 50 misses are labelled "via funds" from FolioPrism's `/api/exposure` (1.5.0+) when their look-through share is at least `FUND_EXPOSURE_MIN_PCT`. This sets labels only: it never adds companies or changes polling, and only a yes/no flag is stored. A ticker added by hand is labelled at the next refresh (at most a day). With an older or unreachable FolioPrism the labels stay as they were.
 
 The host must be `127.0.0.1`, `localhost`, `[::1]`, `host.docker.internal` or listed in `PRISM_NET_HOSTS`, or the app refuses to start. FolioPrism stays bound to `127.0.0.1` on the host, so containers reach it over the shared `prism` network by container name on its internal port 3000. The sample stack uses `http://folioprism-app:3000` (set in `docker/compose.yaml`); the personal stack sets `FOLIOPRISM_URL` and `PRISM_NET_HOSTS` in `.env.personal`. This works the same on Docker Engine and Docker Desktop.
 

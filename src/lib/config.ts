@@ -21,6 +21,12 @@ const base = z.object({
     SEC_ARCHIVES_URL: z.string().default(DEFAULT_SEC_ARCHIVES_URL),
     FOLIOPRISM_URL: z.string().optional(),
     PRISM_NET_HOSTS: z.string().optional(),
+    /** Percent of portfolio (through funds) at which a watch-list stock beyond FolioPrism's Top 50 counts as held via funds. */
+    FUND_EXPOSURE_MIN_PCT: z
+      .string()
+      .default("0.01")
+      .refine((v) => /^\d+(\.\d+)?$/.test(v.trim()), { message: "FUND_EXPOSURE_MIN_PCT must be a non-negative decimal" })
+      .transform((v) => v.trim()),
     /** Read only by the Pushover client and never logged or stored. */
     PUSHOVER_APP_TOKEN: z.string().optional(),
     PUSHOVER_USER_KEY: z.string().optional(),
