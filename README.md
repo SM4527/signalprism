@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/SM4527/signalprism/actions/workflows/ci.yml/badge.svg)](https://github.com/SM4527/signalprism/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/SM4527/signalprism?color=yellow)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/SM4527/signalprism)](https://github.com/SM4527/signalprism/releases)
+[![Release](https://img.shields.io/github/v/release/SM4527/signalprism?color=orange)](https://github.com/SM4527/signalprism/releases)
 
 A self-hosted SEC Form 4 tracker for a personal watch list. It polls SEC EDGAR for the companies you follow, keeps only open-market purchases (code P), scores them into signals, detects cluster buying and sends Pushover alerts. The default alert rule is a CEO or CFO buy of at least $100K or a 10% holdings increase.
 
@@ -345,7 +345,7 @@ git config core.hooksPath scripts/hooks
 
 ### Demo GIF
 
-`npm run demo` records `docs/demo.gif` from the sample stack only (the signal list with round trips shown, then the ACMR valuation card and cluster). It asserts the SAMPLE DATA banner first, prints the GIF size and four extracted frame paths, and exits 1 over 5 MB. It needs the sample stack running, Playwright Chromium and `ffmpeg` on the PATH. After recording, point the hero line at `docs/demo.gif`.
+`npm run demo` records `docs/demo.gif` from the sample stack only (the signal list with round trips shown, the ACMR ticker page with its valuation card and cluster, then Watchlist, Rules and Status through the top nav, back to the list so it loops). It asserts the SAMPLE DATA banner first, prints the GIF size and four extracted frame paths, records at 10 fps (8 fps if the file is over 5 MB), and exits 1 if it is still over 5 MB. It needs the sample stack running, Playwright Chromium and `ffmpeg` on the PATH. After recording, point the hero line at `docs/demo.gif`.
 
 ## Built with Claude Code
 
