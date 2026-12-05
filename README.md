@@ -12,7 +12,7 @@ A self-hosted SEC Form 4 tracker for a personal watch list. It polls SEC EDGAR f
 - **Valuation snapshot and MCP API:** optional P/E and price context on each signal, and read-only JSON for [prism-mcp](https://github.com/SM4527/prism-mcp).
 
 <!-- Hero: swap this one line to docs/demo.gif once it exists (npm run demo). -->
-![Signals list on the sample stack](docs/screenshots/signals.png)
+![Signals list on the sample stack](docs/demo.gif)
 
 *Made-up sample data on the sample stack, not real filings or holdings.*
 
