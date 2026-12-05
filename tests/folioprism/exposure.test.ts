@@ -13,7 +13,7 @@ import { setExposureStatus } from "@/lib/watchlist/exposure";
 import { clearFolioCache } from "@/lib/watchlist/folioprism";
 import { refreshFromFolioPrism } from "@/lib/watchlist/refresh";
 import { input } from "../signals/helpers";
-import { startFakeFolio, type FakeFolio } from "./fake-folioprism";
+import { fixture, startFakeFolio, type FakeFolio } from "./fake-folioprism";
 
 const NOW = new Date("2026-11-26T12:00:00Z");
 const row = (ticker: string, totalPct: string, held = totalPct !== "0.0000") => ({ ticker, held, totalPct });
@@ -21,7 +21,7 @@ const row = (ticker: string, totalPct: string, held = totalPct !== "0.0000") => 
 const files = {
   "/api/holdings": [{ ticker: "AAPL" }, { ticker: "VTI" }],
   "/api/analysis": {
-    intersection: { rows: [], coverage: { items: [{ ticker: "AAPL", source: "direct" }, { ticker: "VTI", source: "curated" }] } },
+    intersection: { rows: [] as unknown[], coverage: { items: [{ ticker: "AAPL", source: "direct" }, { ticker: "VTI", source: "curated" }] } },
   },
 };
 
@@ -187,5 +187,46 @@ describe("fetchFundExposure", () => {
   it("returns null on 404", async () => {
     fake = await startFakeFolio(files, 200, 404);
     expect(await fetchFundExposure(fake.url, ["CAT"], "0.01")).toBeNull();
+  });
+});
+
+describe("real sample capture (exposure-sample.json)", () => {
+  const sample = fixture("exposure-sample");
+  const beyond = ["CAT", "GS", "SPG", "NRG", "DOW"];
+  const top50 = ["PG", "JNJ"];
+  const answer = (a: string[]) => ({ ...sample, results: sample.results.filter((r: { ticker: string }) => a.includes(r.ticker)) });
+
+  it("parses, and the five beyond-Top-50 tickers are at or above the 0.01 floor", async () => {
+    fake = await startFakeFolio(files, 200, answer);
+    expect(await fetchFundExposure(fake.url, [...beyond, ...top50], "0.01")).toEqual(new Set([...beyond, ...top50]));
+    expect(await fetchFundExposure(fake.url, beyond, "0.02")).toEqual(new Set(["CAT", "GS", "SPG"]));
+  });
+
+  it("labels CAT, GS, SPG, NRG and DOW held via funds; PG and JNJ come from the Top 50", async () => {
+    const { db } = setup();
+    const put = db.prepare("INSERT INTO ticker_map VALUES (?, ?, ?, ?)");
+    const add = db.prepare("INSERT INTO company (cik, ticker, name, in_manual, active, added_at) VALUES (?, ?, ?, 1, 1, '2026-11-01')");
+    [...beyond, ...top50].forEach((t, i) => {
+      const cik = String(9000 + i).padStart(10, "0");
+      put.run(cik, t, t, NOW.toISOString());
+      add.run(cik, t, t);
+    });
+    const portfolio = {
+      "/api/holdings": [{ ticker: "AAPL" }, { ticker: "VTI" }],
+      "/api/analysis": {
+        intersection: {
+          rows: top50.map((ticker) => ({ ticker, name: ticker, children: [{ sourceTicker: "VTI", portfolioPct: "0.5" }] })),
+          coverage: { items: [{ ticker: "AAPL", source: "direct" }, { ticker: "VTI", source: "curated" }] },
+        },
+      },
+    };
+    await run(db, answer, {}, portfolio);
+    const rows = db.prepare("SELECT ticker, in_funds, in_funds_exposure FROM company WHERE ticker != 'ACME' ORDER BY ticker").all();
+    expect(rows).toEqual(
+      ["CAT", "DOW", "GS", "JNJ", "NRG", "PG", "SPG"].map((ticker) => ({
+        ticker, in_funds: top50.includes(ticker) ? 1 : 0, in_funds_exposure: beyond.includes(ticker) ? 1 : 0,
+      })),
+    );
+    expect(calls()[0]).not.toMatch(/(=|%2C)(PG|JNJ)(%2C|$)/);
   });
 });

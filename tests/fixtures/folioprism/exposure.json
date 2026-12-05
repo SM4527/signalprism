@@ -1,1 +1,62 @@
-{"asOf":"2026-12-05T16:10:24.782Z","priceTime":"2026-12-05T01:02:43.000Z","coveragePct":"99.8109","mergeShareClasses":true,"results":[{"ticker":"CAT","held":true,"totalPct":"0.3057","directPct":"0.0000","viaFunds":[{"fund":"VTI","pct":"0.1894"},{"fund":"FXAIX","pct":"0.1163"}],"inTop50":false,"rank":51,"mergedWith":[]},{"ticker":"GS","held":true,"totalPct":"0.2027","directPct":"0.0000","viaFunds":[{"fund":"VTI","pct":"0.1069"},{"fund":"FXAIX","pct":"0.0958"}],"inTop50":false,"rank":68,"mergedWith":[]},{"ticker":"SPG","held":true,"totalPct":"0.0484","directPct":"0.0000","viaFunds":[{"fund":"VTI","pct":"0.0266"},{"fund":"FXAIX","pct":"0.0218"}],"inTop50":false,"rank":225,"mergedWith":[]},{"ticker":"NRG","held":true,"totalPct":"0.0193","directPct":"0.0000","viaFunds":[{"fund":"VTI","pct":"0.0119"},{"fund":"FXAIX","pct":"0.0074"}],"inTop50":false,"rank":361,"mergedWith":[]},{"ticker":"DOW","held":true,"totalPct":"0.0146","directPct":"0.0000","viaFunds":[{"fund":"VTI","pct":"0.0076"},{"fund":"FXAIX","pct":"0.0070"}],"inTop50":false,"rank":414,"mergedWith":[]},{"ticker":"PG","held":true,"totalPct":"0.5061","directPct":"0.0000","viaFunds":[{"fund":"SCHD","pct":"0.2673"},{"fund":"VTI","pct":"0.1318"},{"fund":"FXAIX","pct":"0.1070"}],"inTop50":true,"rank":30,"mergedWith":[]},{"ticker":"JNJ","held":true,"totalPct":"0.4388","directPct":"0.0000","viaFunds":[{"fund":"VTI","pct":"0.2361"},{"fund":"FXAIX","pct":"0.2027"}],"inTop50":true,"rank":35,"mergedWith":[]}]}
+{
+ "asOf": "2026-12-05T14:02:11Z",
+ "priceTime": "2026-12-04T21:00:00Z",
+ "coveragePct": "96.4100",
+ "mergeShareClasses": true,
+ "results": [
+  {
+   "ticker": "CAT",
+   "held": true,
+   "totalPct": "0.0900",
+   "directPct": "0.0000",
+   "viaFunds": [
+    {
+     "fund": "VTI",
+     "pct": "0.0600"
+    },
+    {
+     "fund": "FXAIX",
+     "pct": "0.0300"
+    }
+   ],
+   "inTop50": false,
+   "rank": 214,
+   "mergedWith": []
+  },
+  {
+   "ticker": "BRK.B",
+   "held": true,
+   "totalPct": "0.2000",
+   "directPct": "0.0000",
+   "viaFunds": [
+    {
+     "fund": "VTI",
+     "pct": "0.2000"
+    }
+   ],
+   "inTop50": true,
+   "rank": 20,
+   "mergedWith": []
+  },
+  {
+   "ticker": "NRG",
+   "held": true,
+   "totalPct": "0.0000",
+   "directPct": "0.0000",
+   "viaFunds": [],
+   "inTop50": false,
+   "rank": null,
+   "mergedWith": []
+  },
+  {
+   "ticker": "ACME",
+   "held": false,
+   "totalPct": "0.0000",
+   "directPct": "0.0000",
+   "viaFunds": [],
+   "inTop50": false,
+   "rank": null,
+   "mergedWith": []
+  }
+ ]
+}

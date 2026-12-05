@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 
 const DIR = join(process.cwd(), "tests", "fixtures", "folioprism");
-export const fixture = (name: "holdings" | "analysis" | "exposure") => JSON.parse(readFileSync(join(DIR, `${name}.json`), "utf8"));
+export const fixture = (name: "holdings" | "analysis" | "exposure" | "exposure-sample") => JSON.parse(readFileSync(join(DIR, `${name}.json`), "utf8"));
 
 export interface FakeFolio {
   url: string;
