@@ -35,7 +35,7 @@ await page.waitForTimeout(300);
 const loadedAt = (Date.now() - started) / 1000;
 
 // Signal list, then show round trips so the HLCM row and its badge appear
-await page.waitForTimeout(2000);
+await page.waitForTimeout(800);
 await page.getByLabel('Show round trips').check();
 await page.getByRole('button', { name: 'Apply' }).click();
 const hlcmRow = page.locator('tbody tr', { hasText: 'HLCM' }).first();
@@ -50,9 +50,29 @@ await page.getByTestId('valuation-card').waitFor({ state: 'visible', timeout: 10
 await page.getByTestId('cluster').first().waitFor();
 await page.waitForTimeout(3000);
 
-// Back to the signal list (the first frame's state) for about 1 s, so the loop is smooth
-await page.goto(`${BASE}/?days=365`);
+// Top nav, as a user would: wait for each page's main content, then hold
+const nav = (name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
+
+await nav('Watchlist');
+await page.getByRole('heading', { name: 'Watchlist', exact: true }).waitFor();
+await page.getByTestId('watchlist-table').waitFor();
+await page.getByTestId('watchlist-row').first().waitFor();
+await page.waitForTimeout(2000);
+
+await nav('Rules');
+await page.getByRole('heading', { name: 'Rules', exact: true }).waitFor();
+await page.getByTestId('rule-form').first().waitFor();
+await page.waitForTimeout(2000);
+
+await nav('Status');
+await page.getByRole('heading', { name: 'Status', exact: true }).waitFor();
+await page.getByTestId('last-poll').waitFor();
+await page.waitForTimeout(2000);
+
+// Back to the signal list (the first frame's state) for about 1 s, so the loop is seamless
+await nav('Signals');
 await page.getByTestId('signals-table').waitFor();
+await page.locator('tbody tr').first().waitFor();
 await page.waitForTimeout(1000);
 
 await context.close();
@@ -60,14 +80,23 @@ await browser.close();
 
 const video = path.join(work, readdirSync(work).find((f) => f.endsWith('.webm'))!);
 const palette = path.join(work, 'palette.png');
-const filters = 'fps=10,scale=800:-1:flags=lanczos';
 const ffmpeg = (...args: string[]) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
-
 const trim = ['-ss', loadedAt.toFixed(2)]; // drop everything before the signals table was loaded
-ffmpeg(...trim, '-i', video, '-vf', `${filters},palettegen=stats_mode=diff`, palette);
-ffmpeg(...trim, '-i', video, '-i', palette, '-lavfi', `${filters}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5`, OUT);
 
-const bytes = statSync(OUT).size;
+// Two-pass palette at 800 px wide. 10 fps first; if the GIF is over 5 MB, 8 fps (the width stays 800).
+function encode(fps: number) {
+  const filters = `fps=${fps},scale=800:-1:flags=lanczos`;
+  ffmpeg(...trim, '-i', video, '-vf', `${filters},palettegen=stats_mode=diff`, palette);
+  ffmpeg(...trim, '-i', video, '-i', palette, '-lavfi', `${filters}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5`, OUT);
+  return statSync(OUT).size;
+}
+let fps = 10;
+let bytes = encode(fps);
+if (bytes > MAX_BYTES) {
+  fps = 8;
+  bytes = encode(fps);
+}
+
 const seconds = Number(
   execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', OUT]).toString(),
 );
@@ -81,9 +110,9 @@ for (let i = 0; i < FRAMES; i++) {
   frames.push(file);
 }
 
-console.log(`wrote ${path.resolve(OUT)}: ${(bytes / 1024 / 1024).toFixed(2)} MB, ${seconds.toFixed(1)} s`);
+console.log(`wrote ${path.resolve(OUT)}: ${(bytes / 1024 / 1024).toFixed(2)} MB, ${seconds.toFixed(1)} s, ${fps} fps`);
 console.log(`frames to check:\n${frames.join('\n')}`);
 if (bytes > MAX_BYTES) {
-  console.error('GIF is over 5 MB: lower fps or width in scripts/record-demo.mts and rerun');
+  console.error('GIF is over 5 MB even at 8 fps: shorten the holds in scripts/record-demo.mts and rerun');
   process.exit(1);
 }
