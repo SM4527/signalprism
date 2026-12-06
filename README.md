@@ -1,8 +1,8 @@
 # SignalPrism
 
+[![release](https://img.shields.io/github/v/release/SM4527/signalprism?label=release&color=orange)](https://github.com/SM4527/signalprism/releases)
 [![ci](https://img.shields.io/github/actions/workflow/status/SM4527/signalprism/ci.yml?branch=main&label=ci&logo=github)](https://github.com/SM4527/signalprism/actions/workflows/ci.yml)
 [![license](https://img.shields.io/github/license/SM4527/signalprism?label=license&color=yellow)](LICENSE)
-[![release](https://img.shields.io/github/v/release/SM4527/signalprism?label=release&color=orange)](https://github.com/SM4527/signalprism/releases)
 
 **Get a phone alert when a CEO or CFO buys $100K+ of their own company's stock.**
 
