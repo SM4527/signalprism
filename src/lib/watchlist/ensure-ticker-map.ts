@@ -35,7 +35,7 @@ export async function ensureTickerExchanges(db: Database.Database, config: Confi
   try {
     return await refreshTickerExchanges(db, getSecClient(config), config.SEC_ARCHIVES_URL);
   } catch (e) {
-    console.log(`[startup] ticker exchanges not loaded: ${e instanceof Error ? e.constructor.name : "error"}`);
+    console.log(`[startup] ticker exchanges not loaded: ${e instanceof Error ? e.name : "error"}`);
     return 0;
   }
 }

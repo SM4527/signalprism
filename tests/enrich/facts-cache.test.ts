@@ -185,3 +185,19 @@ describe("migration 0012", () => {
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'enrichment_status'").get()).toBeTruthy();
   });
 });
+
+describe("errorClass survives a minified build", () => {
+  it("uses the error's own name, not the constructor's, so renamed or anonymous classes keep their class", async () => {
+    const { SecHttpError, SecPaused } = await import("@/lib/sec/client");
+    const { NoFactsError } = await import("@/lib/enrich/facts-source");
+    const u = class extends PriceProviderError {}; // what a minifier leaves: a one-letter or empty constructor name
+    Object.defineProperty(u, "name", { value: "u" });
+    const anonymous = class extends SecPaused {};
+    Object.defineProperty(anonymous, "name", { value: "" });
+    expect(errorClass(new u("not_found", "x"))).toBe("PriceProviderError:not_found");
+    expect(errorClass(new anonymous(0))).toBe("SecPaused");
+    expect(errorClass(new SecHttpError(503))).toBe("SecHttpError:503");
+    expect(errorClass(new NoFactsError("1"))).toBe("NoFactsError");
+    expect(errorClass(new u("rate_limited", "x"))).not.toMatch(/::|^u|:u$/);
+  });
+});

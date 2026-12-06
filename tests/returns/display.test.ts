@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { excessClass, fmtExcess, fmtReturn, horizonCell, notEligibleText, RETURN_REASON_TEXT } from "@/lib/returns/display";
+import { excessClass, fmtExcess, fmtReturn, horizonCell, notEligibleText, RETURN_REASON_TEXT, WAITING_FOR_BASE, waitingText } from "@/lib/returns/display";
 import type { ReturnReason } from "@/lib/returns/types";
 import type { HorizonView, ReturnsView } from "@/lib/returns/view";
 
@@ -48,6 +48,15 @@ describe("horizonCell", () => {
   });
   it("pending shows an ellipsis and the wait date", () => {
     expect(horizonCell(view(h({ status: "pending", excessPp: null, priceDate: null })), 30, plain)).toMatchObject({ text: "…", title: "waiting for 2026-09-16" });
+  });
+  it("pending with no base date yet says it waits for the first close after the filing, not for data", () => {
+    const none = { ...view(h({ status: "pending", excessPp: null, priceDate: null, targetDate: null })), baseDate: null };
+    expect(horizonCell(none, 30, plain)).toMatchObject({ text: "…", title: "waiting for the first close after the filing" });
+    expect(waitingText(none, none.horizons[0])).toBe(WAITING_FOR_BASE);
+    expect(WAITING_FOR_BASE).not.toContain("data");
+    // A known base date gives a dated wait; a missing target date alone also falls back to the first-close wording.
+    expect(waitingText(view(h()), h({ targetDate: "2026-09-16" }))).toBe("waiting for 2026-09-16");
+    expect(waitingText(view(h()), h({ targetDate: null }))).toBe(WAITING_FOR_BASE);
   });
   it("unavailable shows a dash with the reason in plain words, for all five reasons", () => {
     for (const reason of Object.keys(RETURN_REASON_TEXT) as ReturnReason[]) {

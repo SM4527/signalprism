@@ -33,6 +33,7 @@ export class PriceProviderError extends Error {
 
   constructor(kind: PriceErrorKind, message: string) {
     super(message);
+    this.name = "PriceProviderError";
     this.kind = kind;
   }
 }

@@ -39,6 +39,13 @@ export interface Cell {
   title: string;
 }
 
+/** The first close after the filing is not in the price data yet, so there is no base date and no target date. */
+export const WAITING_FOR_BASE = "waiting for the first close after the filing";
+
+/** `waiting for 2026-09-16`, or the first-close wording while the base date is not known. */
+export const waitingText = (r: Pick<ReturnsView, "baseDate">, h: Pick<HorizonView, "targetDate">): string =>
+  r.baseDate === null || h.targetDate === null ? WAITING_FOR_BASE : `waiting for ${h.targetDate}`;
+
 /** Why a signal has no returns at all. */
 export const notEligibleText = (s: { planKind: string | null; roundTrip: boolean }): string =>
   s.planKind ? "plan purchase: no returns" : s.roundTrip ? "round trip: no returns" : "no returns row yet";
@@ -55,6 +62,6 @@ export function horizonCell(r: ReturnsView | null, days: number, s: { planKind: 
   const h = r.horizons.find((x) => x.days === days);
   if (!h) return { text: "—", className: MUTED, title: `no ${days}-day row` };
   if (h.status === "ok" && h.excessPp !== null) return { text: fmtExcess(h.excessPp), className: excessClass(h.excessPp), title: returnsTitle(r, h) };
-  if (h.status === "pending") return { text: "…", className: MUTED, title: h.targetDate ? `waiting for ${h.targetDate}` : "waiting for data" };
+  if (h.status === "pending") return { text: "…", className: MUTED, title: waitingText(r, h) };
   return { text: "—", className: MUTED, title: h.reason ? RETURN_REASON_TEXT[h.reason] : "unavailable" };
 }

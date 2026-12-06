@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { returnsStatus } from "@/lib/queries/status";
+import { returnsStatus, tidyErrorClasses } from "@/lib/queries/status";
 import { finishRun, takeRunLock } from "@/lib/returns/run-lock";
 import { makeDb } from "./helpers";
 
@@ -22,5 +22,17 @@ describe("returnsStatus", () => {
       lastRun: { kind: "script", startedAt: "2026-12-04T15:00:00.000Z", finishedAt: "2026-12-04T15:05:00.000Z", tickers: 7, calls: 9, stopped: "done", error: null },
       benchmarkLatestBar: "2026-12-03",
     });
+  });
+});
+
+describe("tidyErrorClasses", () => {
+  it("repairs the classes a minified build stored: a one-letter name and a doubled colon", () => {
+    expect(tidyErrorClasses("facts:u; price::not_found")).toBe("facts:error; price:not_found");
+    expect(tidyErrorClasses("facts:")).toBe("facts:error");
+  });
+  it("leaves proper classes alone", () => {
+    expect(tidyErrorClasses("price:PriceProviderError:rate_limited")).toBe("price:PriceProviderError:rate_limited");
+    expect(tidyErrorClasses("facts:SecHttpError:503; price:PriceProviderError:not_found")).toBe("facts:SecHttpError:503; price:PriceProviderError:not_found");
+    expect(tidyErrorClasses("SecPaused")).toBe("SecPaused");
   });
 });

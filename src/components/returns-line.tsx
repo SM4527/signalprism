@@ -1,15 +1,15 @@
-import { fmtExcess, fmtReturn, notEligibleText, RETURN_REASON_TEXT } from "@/lib/returns/display";
+import { excessClass, fmtExcess, fmtReturn, notEligibleText, RETURN_REASON_TEXT, waitingText } from "@/lib/returns/display";
 import type { HorizonView, ReturnsView } from "@/lib/returns/view";
 
-function Horizon({ h, bench }: { h: HorizonView; bench: string }) {
+function Horizon({ h, bench, r }: { h: HorizonView; bench: string; r: ReturnsView }) {
   if (h.status === "ok" && h.retPct !== null && h.benchRetPct !== null && h.excessPp !== null) {
     return (
       <span data-testid={`returns-${h.days}`}>
-        {h.days}d {fmtReturn(h.retPct)} vs {bench} {fmtReturn(h.benchRetPct)} ({fmtExcess(h.excessPp)} pp)
+        {h.days}d {fmtReturn(h.retPct)} vs {bench} {fmtReturn(h.benchRetPct)} (<span className={excessClass(h.excessPp)} data-testid={`returns-${h.days}-excess`}>{fmtExcess(h.excessPp)} pp</span>)
       </span>
     );
   }
-  if (h.status === "pending") return <span data-testid={`returns-${h.days}`} className="text-muted-foreground">{h.days}d waiting for {h.targetDate ?? "data"}</span>;
+  if (h.status === "pending") return <span data-testid={`returns-${h.days}`} className="text-muted-foreground">{h.days}d {waitingText(r, h)}</span>;
   return (
     <span data-testid={`returns-${h.days}`} className="text-muted-foreground" title={h.reason ? RETURN_REASON_TEXT[h.reason] : undefined}>
       {h.days}d — {h.reason ? RETURN_REASON_TEXT[h.reason] : "unavailable"}
@@ -28,7 +28,7 @@ export function ReturnsLine({ returns, signal }: { returns: ReturnsView | null; 
       {returns.horizons.map((h, i) => (
         <span key={h.days}>
           {i > 0 && <span className="text-muted-foreground"> · </span>}
-          <Horizon h={h} bench={bench} />
+          <Horizon h={h} bench={bench} r={returns} />
         </span>
       ))}
       <p className="text-muted-foreground">

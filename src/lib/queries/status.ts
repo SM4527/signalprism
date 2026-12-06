@@ -109,6 +109,22 @@ export interface EnrichmentStatusInfo {
   lastError: { at: string; ticker: string | null; error: string } | null;
 }
 
+/**
+ * Stored enrichment errors from before error classes were named explicitly: a minified build left `facts:u` and
+ * `price::not_found`. Shown as `facts:error` and `price:not_found`; the stored text is not changed.
+ */
+export function tidyErrorClasses(error: string): string {
+  return error
+    .split("; ")
+    .map((part) => {
+      const i = part.indexOf(":");
+      if (i < 0) return part;
+      const rest = part.slice(i + 1).replace(/^:+/, "");
+      return `${part.slice(0, i)}:${/^[A-Za-z]?$/.test(rest) ? "error" : rest}`;
+    })
+    .join("; ");
+}
+
 export function enrichmentStatus(db: Database.Database): EnrichmentStatusInfo {
   const rows = db.prepare("SELECT status, count(*) AS n FROM enrichment GROUP BY status").all() as { status: string; n: number }[];
   const last = db
@@ -116,7 +132,7 @@ export function enrichmentStatus(db: Database.Database): EnrichmentStatusInfo {
     .get() as { as_of: string; ticker: string | null; error: string } | undefined;
   return {
     counts: Object.fromEntries(rows.map((r) => [r.status, r.n])),
-    lastError: last ? { at: last.as_of, ticker: last.ticker, error: last.error } : null,
+    lastError: last ? { at: last.as_of, ticker: last.ticker, error: tidyErrorClasses(last.error) } : null,
   };
 }
 

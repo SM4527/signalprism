@@ -11,6 +11,7 @@ export class SecPaused extends Error {
 
   constructor(until: number) {
     super(`SEC paused until ${new Date(until).toISOString()}`);
+    this.name = "SecPaused"; // set explicitly: a production build renames classes, so constructor.name is not stable
     this.until = until;
   }
 }
@@ -20,6 +21,7 @@ export class SecHttpError extends Error {
 
   constructor(status: number) {
     super(`SEC responded ${status}`);
+    this.name = "SecHttpError";
     this.status = status;
   }
 }
