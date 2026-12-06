@@ -5,10 +5,12 @@ import { SignalBadges } from "@/components/badge";
 import { ColumnToggle } from "@/components/column-toggle";
 import { ScoreBreakdown } from "@/components/score-breakdown";
 import { SecLink } from "@/components/sec-link";
-import { COLUMNS_COOKIE } from "@/lib/columns";
+import { COLUMNS_COOKIE, parseColumns } from "@/lib/columns";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { fmtRatio, fmtSignedPct, reasonOf } from "@/lib/enrich/display";
+import { ReturnCell } from "@/components/return-cell";
+import { benchmarkName } from "@/lib/returns/view";
 import { formatEt, formatIncreaseTable, roleLabel, formatShares, formatUsd } from "@/lib/format";
 import { MAX_ROWS, listSignals, parseFilters } from "@/lib/queries/signals";
 import { ROLES } from "@/lib/sec/roles";
@@ -22,11 +24,14 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
   const filters = parseFilters(await searchParams);
   const today = formatEt(new Date().toISOString()).slice(0, 10);
   const rows = listSignals(getDb(loadConfig().DB_PATH), filters, today);
-  const cols = ((await cookies()).get(COLUMNS_COOKIE)?.value ?? "").split(",").filter(Boolean);
+  const cols = parseColumns((await cookies()).get(COLUMNS_COOKIE)?.value);
   const showPe = cols.includes("pe");
   const showPeBuy = cols.includes("pebuy");
   const showDma = cols.includes("dma");
-  const span = 9 + +showPe + +showPeBuy + +showDma;
+  const showR30 = cols.includes("r30");
+  const showR90 = cols.includes("r90");
+  const bench = benchmarkName(rows, loadConfig().RETURN_BENCHMARK);
+  const span = 9 + +showPe + +showPeBuy + +showDma + +showR30 + +showR90;
 
   return (
     <div className="space-y-3">
@@ -81,7 +86,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
         <button type="submit" className="rounded bg-secondary px-3 py-1 text-secondary-foreground">Apply</button>
       </form>
 
-      <ColumnToggle initial={cols} />
+      <ColumnToggle initial={cols} benchmark={bench} />
 
       <p className="text-xs text-muted-foreground">
         {rows.length} signal{rows.length === 1 ? "" : "s"} (max {MAX_ROWS})
@@ -102,6 +107,8 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
               {showPe && <th className="pr-3 text-right" title="Latest close over trailing-12-month EPS (approx)">P/E (now)</th>}
               {showPeBuy && <th className="pr-3 text-right" title="Price the insider paid ÷ trailing EPS">P/E (buy)</th>}
               {showDma && <th className="pr-3 text-right" title="Latest close vs 200-day average">vs 200-DMA</th>}
+              {showR30 && <th className="pr-3 text-right" title={`Price return 30 days after the first close following the filing, minus ${bench}'s, in percentage points`}>30d vs {bench}</th>}
+              {showR90 && <th className="pr-3 text-right" title={`Price return 90 days after the first close following the filing, minus ${bench}'s, in percentage points`}>90d vs {bench}</th>}
               <th className="pr-3">Bought</th>
               <th className="pr-3">Filed</th>
               <th className="pr-3">Badges</th>
@@ -140,6 +147,8 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                       {s.enrichment ? fmtSignedPct(s.enrichment.pctVsDma) : "—"}
                     </td>
                   )}
+                  {showR30 && <ReturnCell s={s} days={30} testId="col-ret30" />}
+                  {showR90 && <ReturnCell s={s} days={90} testId="col-ret90" />}
                   <td className="pr-3 font-mono">{s.txnDate}</td>
                   <td className="pr-3 font-mono">{formatEt(s.filedAt)}</td>
                   <td className="pr-3"><SignalBadges s={s} /></td>

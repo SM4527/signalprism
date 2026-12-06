@@ -5,6 +5,9 @@ import { buildEnricher } from "./enrich/providers.ts";
 import { pollAll } from "./poll/poll-all.ts";
 import type { PollOptions, SecUrls } from "./poll/poll-company.ts";
 import { releaseSending } from "./notify/deliver.ts";
+import { defaultNewTickerBudget, formatReport as formatReturnsReport, runFill } from "./returns/fill.ts";
+import { returnsDue } from "./returns/schedule.ts";
+import { buildPriceProvider } from "./enrich/providers.ts";
 import { runRetentionIfDue } from "./retention.ts";
 import { deliverOnce } from "./notify/runtime.ts";
 import { SecClient, SecPaused } from "./sec/client.ts";
@@ -55,6 +58,11 @@ export interface SchedulerDeps {
   onClaim?: () => void;
   /** Weekly housekeeping, called after each poll while holding the lock; returns a line to log, or nothing. */
   maintain?: (now: Date) => string | void;
+  /**
+   * The daily returns fill (05:30 ET). Called from the heartbeat only, never from a poll tick, only while this process
+   * holds the lock and only when due (`returnsDue`). May return a line to log.
+   */
+  runReturns?: (now: Date) => Promise<string | void>;
 }
 
 export type TickResult = "ran" | "skipped_running" | "not_owner" | "paused";
@@ -70,6 +78,7 @@ export class Scheduler {
   private held: boolean | null = null;
   private timer?: NodeJS.Timeout;
   private heartbeat?: NodeJS.Timeout;
+  private returnsRunning = false;
   private owner: string;
   private now: () => Date;
   private log: (msg: string) => void;
@@ -209,8 +218,30 @@ export class Scheduler {
       }
       // Quiet hours end and digests fall due between polls, so delivery also runs on the heartbeat.
       void this.runDelivery();
+      void this.runReturnsIfDue();
     } catch (e) {
       this.log(`heartbeat failed: ${(e as Error).name}`);
+    }
+  }
+
+  /**
+   * Run the daily returns fill when it is due. Separate from `tick()`: it never waits for or delays a poll, ingest,
+   * enrichment or a push. Single-flight; a failure is logged as an error class only. Returns whether it ran.
+   */
+  async runReturnsIfDue(): Promise<boolean> {
+    if (!this.held || !this.d.runReturns || this.returnsRunning) return false;
+    const now = this.now();
+    if (!returnsDue(this.d.db, now)) return false;
+    this.returnsRunning = true;
+    try {
+      const line = await this.d.runReturns(now);
+      if (line) this.log(line);
+      return true;
+    } catch (e) {
+      this.log(`returns failed: ${(e as Error).name}`);
+      return false;
+    } finally {
+      this.returnsRunning = false;
     }
   }
 
@@ -254,6 +285,8 @@ const g = globalThis as { __signalprismScheduler?: Scheduler };
 export function startScheduler(db: Database.Database, config: Config): Scheduler | undefined {
   if (config.DATA_MODE !== "live" || g.__signalprismScheduler) return g.__signalprismScheduler;
   const urls = { dataUrl: config.SEC_DATA_URL, archivesUrl: config.SEC_ARCHIVES_URL };
+  const prices = buildPriceProvider(config, new Date(), db);
+  if (!prices.provider && prices.note) console.log(`[returns] off: ${prices.note}`);
   const scheduler: Scheduler = new Scheduler({
     db,
     client: getSecClient(config),
@@ -264,6 +297,17 @@ export function startScheduler(db: Database.Database, config: Config): Scheduler
     },
     deliver: () => deliverOnce(db, config, () => scheduler.holdsLock),
     onClaim: () => releaseSending(db),
+    runReturns: prices.provider
+      ? async (now) => {
+          const provider = prices.provider!;
+          const report = await runFill(db, provider, "job", {
+            now, horizons: config.RETURN_HORIZONS, benchmark: config.RETURN_BENCHMARK, budgetMs: config.RETURNS_JOB_BUDGET_MS,
+            maxNewTickers: defaultNewTickerBudget(db, provider, now),
+          });
+          // A lock held by a script run writes no row, so the next heartbeat tries again.
+          return report.skippedLock ? undefined : `returns: ${formatReturnsReport(report).join("; ")}`;
+        }
+      : undefined,
     maintain: (now) => {
       const r = runRetentionIfDue(db, config, now);
       if (r) return `retention: ${r.pollRuns} poll runs, ${r.notifications} notifications, ${r.fetchFailures} failed fetches, ${r.auditLines} audit lines, ${r.companies} companies removed`;

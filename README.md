@@ -30,6 +30,7 @@ Open **http://127.0.0.1:8500**. Sample signals, clusters and valuations are alre
 - **A score with its breakdown:** deterministic, so you can see why a buy ranks where it does.
 - **Cluster buying:** two or more insiders buying within 30 days, at least one an officer.
 - **Phone alerts:** by default a CEO or CFO buy of at least $100K or a 10% holdings increase, with quiet hours, a daily cap and an optional digest. Never alerts on old history.
+- **Returns after filing:** 30- and 90-day price return against SPY for each signal, with a Score check. Shown, never scored. [Details →](#returns-after-filing)
 - **Valuation context:** P/E now and at the insider's price, distance from the 200-day average, and the 52-week range, from SEC XBRL data plus an optional free Tiingo key. Shown, never scored. [Valuation details →](docs/ENRICHMENT.md)
 - **Portfolio-aware with [FolioPrism](https://github.com/SM4527/folioprism):** builds the watch list from your holdings and marks signals in stocks you own, directly or through funds.
 
@@ -94,6 +95,22 @@ flowchart LR
 The poller checks every 30 minutes on weekdays (06:00–22:30 ET) and every 3 hours otherwise, at 8 requests per second with a declared User-Agent, backing off on SEC errors. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 **Tech stack:** Next.js 16 (React 19), TypeScript, Tailwind v4, shadcn/ui, SQLite (`better-sqlite3`), `zod`, Vitest and Playwright. Runs in one Docker container on Node 24.
+
+## Returns after filing
+
+For each signal, SignalPrism shows the stock's **price return** 30 and 90 days after the filing, next to SPY's over the same dates, as excess in percentage points. The base is the first close after the filing; each horizon is the last close on or before base + N calendar days; a horizon stays pending until both the stock and SPY have that bar. Prices are split-adjusted and **dividends are excluded on both sides**, so it is a price return, not a total return.
+
+- **Where:** optional "30d vs SPY" and "90d vs SPY" columns on Signals (off by default), a line per signal on the Ticker page, and counts plus a **Score check** on Status (median excess and share beating SPY by score band, cluster and role; a group with fewer than 10 signals says "too few").
+- **Shown, never scored:** returns are not part of the score and never appear in alerts.
+- **Small samples; not a prediction.** These are past returns of a handful of filings. Plan buys, round trips and superseded filings get none.
+- **Free data only:** it reuses the price provider and caps of the valuation feature (a daily job at 05:30 ET, or `npm run fill:returns`); the sample stack uses made-up mock prices.
+- **API:** `/api/mcp/signals`, `/ticker/[symbol]` and `/status` carry `returns` ([details](docs/API.md)). **Needs prism-mcp 0.7.4+** (pending horizons before the first close have null `baseDate` and `targetDate`).
+
+![Signals with the returns columns](docs/screenshots/signals-returns.png)
+
+![Score check on the Status page](docs/screenshots/score-check.png)
+
+*Synthetic sample data: the numbers are illustrative only.*
 
 ## The Prism suite
 

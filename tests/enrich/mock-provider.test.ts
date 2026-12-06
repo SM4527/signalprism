@@ -67,9 +67,17 @@ describe("price fixtures", () => {
   it("cover the sample watch list's made-up tickers only", () => {
     const sample = JSON.parse(readFileSync(join(process.cwd(), "tests", "fixtures", "sample", "company_tickers.json"), "utf8"));
     const known = new Set(Object.values<{ ticker: string }>(sample).map((c) => c.ticker));
-    const files = readdirSync(PRICES).filter((f) => f.endsWith(".json") && !f.startsWith("synthetic_"));
+    // SPY.json is the synthetic benchmark series for returns after filing, not a watch-list company.
+    const files = readdirSync(PRICES).filter((f) => f.endsWith(".json") && !f.startsWith("synthetic_") && f !== "SPY.json");
     expect(files.length).toBe(10);
     for (const f of files) expect(known.has(f.replace(".json", "")), f).toBe(true);
+  });
+
+  it("SPY.json, the returns benchmark, is a valid series on the same trading days as the sample tickers", () => {
+    const spy = JSON.parse(readFileSync(join(PRICES, "SPY.json"), "utf8"));
+    const acmr = JSON.parse(readFileSync(join(PRICES, "ACMR.json"), "utf8"));
+    expect(spy.ticker).toBe("SPY");
+    expect(spy.bars.map((b: { date: string }) => b.date)).toEqual(acmr.bars.map((b: { date: string }) => b.date));
   });
 
   it("every file parses with ascending, unique dates and positive closes", () => {

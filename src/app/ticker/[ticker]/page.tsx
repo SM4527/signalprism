@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SignalBadges } from "@/components/badge";
 import { ScoreBreakdown } from "@/components/score-breakdown";
+import { ReturnsLine } from "@/components/returns-line";
 import { SecLink } from "@/components/sec-link";
 import { SourceChips } from "@/components/source-chips";
 import { PlanPurchaseNotice, ValuationCard } from "@/components/valuation-card";
@@ -81,6 +82,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
                 <SecLink issuerCik={s.issuerCik} accession={s.accession} />
               </div>
               <ScoreBreakdown score={s.score} parts={s.parts} roundTrip={s.roundTrip} />
+              <ReturnsLine returns={s.returns} signal={s} />
               {s.soldSameDayShares !== "0" && (
                 <p className="text-xs text-muted-foreground" data-testid="sold-same-day">
                   Sold {formatShares(s.soldSameDayShares)} sh the same day{s.roundTrip ? ": round trip, not counted as conviction" : ""}.

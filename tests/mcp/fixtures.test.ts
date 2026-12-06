@@ -13,8 +13,36 @@ describe("captured fixtures match the exported schemas", () => {
     ["signals-with-plan.json", SignalsResponse],
     ["signals-with-round-trips.json", SignalsResponse],
     ["clusters.json", ClustersResponse],
+    ["ticker-IRBR.json", TickerResponse],
     ["ticker-GSBD.json", TickerResponse],
   ] as const)("%s", (file, schema) => {
     expect(schema.safeParse(read(file)).success).toBe(true);
+  });
+});
+
+describe("the captured fixtures carry the returns cases prism-mcp must parse", () => {
+  const horizons = (file: string) => (read(file).signals as { returns: { baseDate: string | null; horizons: { status: string; reason: string | null; targetDate: string | null }[] } | null }[]).flatMap((s) => s.returns?.horizons ?? []);
+  it("signals.json has ok, pending and unavailable horizons, and a pending signal with null baseDate and targetDate", () => {
+    const h = horizons("signals.json");
+    for (const status of ["ok", "pending", "unavailable"]) expect(h.some((x) => x.status === status), status).toBe(true);
+    const waiting = (read("signals.json").signals as { ticker: string; returns: { baseDate: string | null; horizons: { targetDate: string | null }[] } | null }[]).find((s) => s.returns?.baseDate === null);
+    expect(waiting?.ticker).toBe("IRBR");
+    expect(waiting!.returns!.horizons.every((x) => x.targetDate === null)).toBe(true);
+  });
+  it("ticker-GSBD.json has an unavailable not_found horizon (no price data for the ticker)", () => {
+    const h = (read("ticker-GSBD.json").signals as { returns: { horizons: { status: string; reason: string | null }[] } | null }[]).flatMap((s) => s.returns?.horizons ?? []);
+    expect(h.length).toBeGreaterThan(0);
+    expect(h.every((x) => x.status === "unavailable" && x.reason === "not_found")).toBe(true);
+  });
+  it("the ticker fixture has the same waiting signal; plan and round-trip signals have returns: null", () => {
+    expect(read("ticker-IRBR.json").signals.some((s: { returns: { baseDate: string | null } | null }) => s.returns?.baseDate === null)).toBe(true);
+    const odd = read("signals-with-plan.json").signals.filter((s: { badges: string[] }) => s.badges.some((b) => b.startsWith("plan:")));
+    expect(odd.length).toBeGreaterThan(0);
+    for (const s of odd) expect(s.returns).toBeNull();
+  });
+  it("status.json carries the five returns keys, lastFillAt in the as_of format", () => {
+    const r = read("status.json").returns;
+    expect(Object.keys(r)).toEqual(["lastFillAt", "ok30", "ok90", "pending", "unavailable"]);
+    expect(r.lastFillAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET$/);
   });
 });

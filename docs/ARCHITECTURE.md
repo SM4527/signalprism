@@ -26,6 +26,8 @@ flowchart LR
     DB --> M["/api/mcp (GET, loopback)"]
 ```
 
+Returns after filing run apart from polling: a daily fill job at 05:30 ET in the same scheduler (lock-holding process only, never inside a poll or an alert) reads closes through the price provider and cache and writes the 30- and 90-day price returns to `signal_return`; shown in the UI and API, never scored.
+
 ### Related apps
 
 SignalPrism works with three sibling apps.
@@ -33,7 +35,7 @@ SignalPrism works with three sibling apps.
 | App | What it does with SignalPrism |
 |---|---|
 | [FolioPrism](https://github.com/SM4527/folioprism) | Supplies your holdings: the watch list is built from them, and signals show "held" badges. SignalPrism only reads them (GET) and keeps just the badge flags. FolioPrism 1.4.1+ allows SignalPrism's container hostname by default. |
-| [prism-mcp](https://github.com/SM4527/prism-mcp) | Exposes SignalPrism's read-only API as `signalprism_*` tools to a local model. Needs prism-mcp 0.4.3+ for the enrichment fields of SignalPrism 0.3.0+. Requires prism-mcp 0.5.3+ for cluster tools with SignalPrism 0.3.3+; older prism-mcp fails with a format mismatch. |
+| [prism-mcp](https://github.com/SM4527/prism-mcp) | Exposes SignalPrism's read-only API as `signalprism_*` tools to a local model. Needs prism-mcp 0.4.3+ for the enrichment fields of SignalPrism 0.3.0+. Requires prism-mcp 0.5.3+ for cluster tools with SignalPrism 0.3.3+; older prism-mcp fails with a format mismatch. Requires prism-mcp 0.7.4+ for returns after filing with SignalPrism 0.5.0+ (a pending horizon has null `baseDate` and `targetDate`). |
 | [PrismBrief](https://github.com/SM4527/prismbrief) | Uses prism-mcp to generate scheduled weekly Markdown briefs that include SignalPrism's signals. |
 
 ### Tech stack

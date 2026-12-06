@@ -33,5 +33,9 @@
   { "file": "synthetic_malformed.xml", "accession": "9999999999-26-000017", "issuerCik": "0009000011" },
   { "file": "synthetic_missing_issuer.xml", "accession": "9999999999-26-000018", "issuerCik": "0009000013" },
   { "file": "synthetic_round_trip_10pct.xml", "accession": "9999999999-26-000019" },
-  { "file": "synthetic_partial_sale.xml", "accession": "9999999999-26-000020" }
+  { "file": "synthetic_partial_sale.xml", "accession": "9999999999-26-000020" },
+  { "file": "synthetic_returns_acmr.xml", "accession": "9999999999-26-000021", "ageDays": 105 },
+  { "file": "synthetic_returns_bfld.xml", "accession": "9999999999-26-000022", "ageDays": 112 },
+  { "file": "synthetic_returns_dnmf.xml", "accession": "9999999999-26-000023", "ageDays": 133 },
+  { "file": "synthetic_returns_jnpr.xml", "accession": "9999999999-26-000024", "ageDays": 105 }
 ]

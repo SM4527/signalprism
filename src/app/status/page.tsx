@@ -2,14 +2,17 @@ import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { TIINGO_DAILY_LIMIT, TIINGO_HOURLY_LIMIT, TIINGO_MONTHLY_TICKER_LIMIT } from "@/lib/enrich/tiingo-price-provider";
 import { buildPriceProvider } from "@/lib/enrich/providers";
+import { ScoreCheckCard } from "@/components/score-check-card";
 import { priceCallsInHour, priceCallsOnEtDay, uniqueTickersInMonth } from "@/lib/enrich/price-calls";
 import { formatEt } from "@/lib/format";
 import { getPollStatus } from "@/lib/poll/poll-all";
 import { nextMonthlyReset } from "@/lib/notify/reset";
 import { senderFor } from "@/lib/notify/runtime";
 import { loadNotificationConfig } from "@/lib/queries/rules";
+import { scoreCheck } from "@/lib/returns/score-check";
+import { allLiveSignals } from "@/lib/queries/signals";
 import {
-  enrichmentStatus, notificationCounts, parseErrors, parseWarnings, pendingFetchFailures, recentNotifications, recentPollRuns, tickerMapInfo,
+  enrichmentStatus, returnsStatus, notificationCounts, parseErrors, parseWarnings, pendingFetchFailures, recentNotifications, recentPollRuns, tickerMapInfo,
 } from "@/lib/queries/status";
 import { exposureStatus } from "@/lib/watchlist/exposure";
 import { lastRefresh } from "@/lib/watchlist/refresh";
@@ -68,6 +71,8 @@ export default function StatusPage() {
   const cooldown = providerName
     ? (db.prepare("SELECT until_utc FROM price_cooldown WHERE provider = ? AND until_utc > ?").pluck().get(providerName, now.toISOString()) as string | undefined)
     : undefined;
+  const returns = returnsStatus(db, config.RETURN_BENCHMARK);
+  const checkGroups = scoreCheck(allLiveSignals(db), config.RETURN_HORIZONS);
   const pushoverText =
     config.DATA_MODE === "mock"
       ? "not used on the sample stack (would-be messages are only logged)"
@@ -191,6 +196,23 @@ export default function StatusPage() {
           Last enrichment error:{" "}
           {enrich.lastError ? `${formatEt(enrich.lastError.at)} ${enrich.lastError.ticker ?? "no ticker"} ${enrich.lastError.error}` : "none"}
         </p>
+      </section>
+
+      <section data-testid="returns-status" className="space-y-2">
+        <h2 className="mb-1 font-semibold">Returns after filing</h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {returns.horizons.map((h) => (
+            <Stat key={h.days} k={`${h.days} days: ok / pending / unavailable`} v={<span data-testid={`returns-counts-${h.days}`}>{h.ok} / {h.pending} / {h.unavailable}</span>} />
+          ))}
+          <Stat k={`${config.RETURN_BENCHMARK} latest bar`} v={<span data-testid="returns-bench-bar" className="text-sm">{returns.benchmarkLatestBar ?? "no bars yet"}</span>} />
+        </div>
+        <p className="text-xs text-muted-foreground" data-testid="returns-last-run">
+          Last fill run:{" "}
+          {returns.lastRun
+            ? `${returns.lastRun.kind}, ${formatEt(returns.lastRun.startedAt)}, ${returns.lastRun.tickers} tickers, ${returns.lastRun.calls} provider calls, ${returns.lastRun.finishedAt ? `stopped: ${returns.lastRun.stopped ?? "?"}` : "running"}${returns.lastRun.error ? `, error ${returns.lastRun.error}` : ""}`
+            : "none yet"}
+        </p>
+        <ScoreCheckCard groups={checkGroups} benchmark={config.RETURN_BENCHMARK} />
       </section>
 
       <section>

@@ -22,7 +22,8 @@ export interface FactsEnsure {
 export function errorClass(e: unknown): string {
   const kind = (e as { kind?: unknown }).kind;
   const status = (e as { status?: unknown }).status;
-  const name = e instanceof Error ? e.constructor.name : "Error";
+  // `name`, never `constructor.name`: a production build renames classes ("u", or nothing), which stored "facts:u" and "price::not_found".
+  const name = e instanceof Error && e.name ? e.name : "Error";
   return typeof kind === "string" ? `${name}:${kind}` : typeof status === "number" ? `${name}:${status}` : name;
 }
 

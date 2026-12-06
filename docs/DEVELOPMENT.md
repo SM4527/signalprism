@@ -10,6 +10,8 @@ npm run e2e
 npm run privacy-scan   # same scan as the pre-push hook and CI (npm run privacy is the same script)
 ```
 
+`npm run fill:returns` (`scripts/fill-returns.ts`) fills the 30- and 90-day returns after filing, the same work as the daily 05:30 ET job: `--dry-run`, `--limit`, `--max-new-tickers`, `--ticker`, `--recompute`. Idempotent; on the sample stack the prices are mock, so it never calls Tiingo.
+
 Dockerfile and compose files live in `docker/`.
 
 `npm run privacy-scan` scans for personal data and the personal ports. The pre-push hook in `scripts/hooks/pre-push` runs it on the commits being pushed and refuses a dirty tracked tree. Enable it once per clone:
@@ -20,7 +22,7 @@ git config core.hooksPath scripts/hooks
 
 ## Screenshots
 
-`SHOTS=1 npm run shots` regenerates `docs/screenshots/` from the sample stack on `127.0.0.1:8500`. It needs the sample stack running and Playwright Chromium (`npx playwright install chromium`).
+`npm run shots` (it sets `SHOTS=1`; the spec is skipped otherwise) regenerates `docs/screenshots/` from the sample stack on `127.0.0.1:8500`. It needs the sample stack running and Playwright Chromium (`npx playwright install chromium`).
 
 ## Demo GIF
 

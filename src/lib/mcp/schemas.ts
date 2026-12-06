@@ -43,6 +43,32 @@ export const EnrichmentItem = z.strictObject({
   null_reasons: z.record(z.string(), z.string()).describe("For each null field, why (for example eps_not_meaningful, backfill_no_price)"),
 });
 
+/**
+ * Past price returns after a filing (SignalPrism 0.5.0): plan section 8 shape, camelCase on purpose. Percentages and
+ * percentage points are decimal strings. `baseDate` and `targetDate` are null while the first close after the filing
+ * is not in the price data yet (a pending horizon): needs prism-mcp 0.7.4+.
+ */
+export const ReturnsHorizonItem = z.strictObject({
+  days: z.number().int(),
+  status: z.enum(["ok", "pending", "unavailable"]),
+  reason: z
+    .enum(["no_price_ticker", "not_found", "out_of_range", "no_bars_after", "missing_bar"])
+    .nullable()
+    .describe("Why the horizon is unavailable; null when ok or pending"),
+  targetDate: etDate("Horizon date: base date plus the horizon in calendar days").nullable(),
+  priceDate: etDate("Last trading day on or before the target date, the day the return is measured").nullable(),
+  returnPct: num("Stock price return from the base close, percent, 4 decimals"),
+  benchmarkReturnPct: num("Benchmark price return over the same dates, percent"),
+  excessPp: num("Stock return minus benchmark return, percentage points"),
+});
+
+export const ReturnsItem = z.strictObject({
+  basis: z.literal("price_return_split_adjusted").describe("Split-adjusted price return; dividends are not included on either side"),
+  benchmark: z.string(),
+  baseDate: etDate("First trading day after the filing, whose close is the base").nullable(),
+  horizons: z.array(ReturnsHorizonItem),
+});
+
 export const SignalItem = z.strictObject({
   ticker: z.string().nullable(),
   company: z.string().nullable(),
@@ -69,6 +95,7 @@ export const SignalItem = z.strictObject({
   held_via: heldVia,
   sec_url: z.string().describe("Link to the filing index on SEC EDGAR"),
   enrichment: EnrichmentItem.nullable().describe("Price and valuation snapshot taken when the signal was stored; null when absent"),
+  returns: ReturnsItem.nullable().describe("Past price returns after the filing; null for plan buys, round trips and superseded signals"),
 });
 
 export const SignalsResponse = z.strictObject({
@@ -143,9 +170,19 @@ export const StatusResponse = z.strictObject({
   folioprismExposure: z
     .enum(["available", "unavailable", "not_configured"])
     .describe("FolioPrism exposure lookup for held-via-funds labels: available (FolioPrism 1.5.0+), unavailable, or not_configured"),
+  returns: z
+    .strictObject({
+      lastFillAt: etTime("When the last returns fill run finished").nullable(),
+      ok30: z.number().int().describe("Signals with an ok 30-day return"),
+      ok90: z.number().int().describe("Signals with an ok 90-day return"),
+      pending: z.number().int().describe("Horizon rows still waiting for data, 30 and 90 days together"),
+      unavailable: z.number().int().describe("Horizon rows with no return and a reason, 30 and 90 days together"),
+    })
+    .describe("Returns after filing: counts of horizon rows, never the numbers"),
 });
 
 export type EnrichmentItem = z.infer<typeof EnrichmentItem>;
+export type ReturnsItem = z.infer<typeof ReturnsItem>;
 export type SignalItem = z.infer<typeof SignalItem>;
 export type SignalsResponse = z.infer<typeof SignalsResponse>;
 export type ClusterItem = z.infer<typeof ClusterItem>;

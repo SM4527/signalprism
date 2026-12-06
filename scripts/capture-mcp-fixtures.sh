@@ -40,9 +40,10 @@ fetch "signals?days=400" signals.json
 fetch "signals?days=400&includePlan=true" signals-with-plan.json
 fetch "signals?days=400&includeRoundTrips=true" signals-with-round-trips.json
 fetch "clusters?days=400" clusters.json
-ticker=$(sed -n 's/.*"ticker":"\([A-Z.-]*\)".*/\1/p' "$tmp/signals.json" | head -1)
-if [ -z "$ticker" ]; then echo "capture failed: no ticker found in signals.json; fixtures untouched" >&2; exit 1; fi
-fetch "ticker/$ticker" "ticker-$ticker.json"
+# A fixed list, so every returns case is covered: IRBR (newest filing: pending, baseDate and targetDate null) and GSBD
+# (price provider has no data: unavailable, not_found). Both must exist on the sample stack.
+tickers="IRBR GSBD"
+for t in $tickers; do fetch "ticker/$t" "ticker-$t.json"; done
 
 for f in "$tmp"/*.json; do mv -f "$f" "$out/$(basename "$f")"; done
-echo "captured status, signals, clusters, ticker-$ticker"
+echo "captured status, signals, clusters, ticker-IRBR, ticker-GSBD"

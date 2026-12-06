@@ -29,6 +29,7 @@ export class SecFactsSource implements FactsSource {
 export class NoFactsError extends Error {
   constructor(cik: string) {
     super(`no companyfacts fixture for ${cik}`);
+    this.name = "NoFactsError";
   }
 }
 

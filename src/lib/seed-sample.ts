@@ -20,6 +20,12 @@ interface Entry {
   issuerCik?: string;
   /** Calendar days from the period of report to the filing date (default 1). */
   filedAfterDays?: number;
+  /**
+   * Days (a multiple of 7) back from the seed date: the entry is filed this many days (to 6 more) before `today`, so the
+   * sample has signals old enough for returns after filing. Aged entries are left out of the shift calculation and of
+   * `sampleBuyAnchors`, so nothing else in the sample changes because they exist.
+   */
+  ageDays?: number;
 }
 
 const periodOf = (xml: string) => PERIOD.exec(xml)?.[1] ?? null;
@@ -62,10 +68,14 @@ function shiftedFixtures(today: string, fixtures = DEFAULT_FIXTURES) {
   const manifest: Entry[] = JSON.parse(readFileSync(join(fixtures, "sample", "manifest.json"), "utf8"));
   const raw = manifest.map((e) => ({ e, xml: readFileSync(join(fixtures, "form4", e.file), "utf8") }));
   const shift = weekShiftDays(
-    raw.map(({ e, xml }) => ({ period: periodOf(xml), after: e.filedAfterDays ?? 1 })),
+    raw.filter(({ e }) => !e.ageDays).map(({ e, xml }) => ({ period: periodOf(xml), after: e.filedAfterDays ?? 1 })),
     today,
   );
-  return raw.map(({ e, xml }) => ({ e, xml: xml.replace(DATE, (d) => addDays(d, shift)) }));
+  return raw.map(({ e, xml }) => {
+    // An aged entry is first shifted into the last week before `today` on its own, then `ageDays` further back.
+    const own = e.ageDays ? weekShiftDays([{ period: periodOf(xml), after: e.filedAfterDays ?? 1 }], today) - e.ageDays : shift;
+    return { e, xml: xml.replace(DATE, (d) => addDays(d, own)) };
+  });
 }
 
 /**
@@ -75,6 +85,7 @@ function shiftedFixtures(today: string, fixtures = DEFAULT_FIXTURES) {
 export function sampleBuyAnchors(today: string, fixtures = DEFAULT_FIXTURES): Map<string, { date: string; price: string }[]> {
   const out = new Map<string, { date: string; price: string }[]>();
   for (const { e, xml } of shiftedFixtures(today, fixtures)) {
+    if (e.ageDays) continue; // aged entries must not move the price scaling of existing signals
     const parsed = parseForm4(xml);
     if (!parsed.ok) continue;
     const ticker = normalizeTicker(parsed.form4.tickerRaw, parsed.form4.issuerCik);
