@@ -14,6 +14,7 @@ describe("captured fixtures match the exported schemas", () => {
     ["signals-with-round-trips.json", SignalsResponse],
     ["clusters.json", ClustersResponse],
     ["ticker-IRBR.json", TickerResponse],
+    ["ticker-GSBD.json", TickerResponse],
   ] as const)("%s", (file, schema) => {
     expect(schema.safeParse(read(file)).success).toBe(true);
   });
@@ -27,6 +28,11 @@ describe("the captured fixtures carry the returns cases prism-mcp must parse", (
     const waiting = (read("signals.json").signals as { ticker: string; returns: { baseDate: string | null; horizons: { targetDate: string | null }[] } | null }[]).find((s) => s.returns?.baseDate === null);
     expect(waiting?.ticker).toBe("IRBR");
     expect(waiting!.returns!.horizons.every((x) => x.targetDate === null)).toBe(true);
+  });
+  it("ticker-GSBD.json has an unavailable not_found horizon (no price data for the ticker)", () => {
+    const h = (read("ticker-GSBD.json").signals as { returns: { horizons: { status: string; reason: string | null }[] } | null }[]).flatMap((s) => s.returns?.horizons ?? []);
+    expect(h.length).toBeGreaterThan(0);
+    expect(h.every((x) => x.status === "unavailable" && x.reason === "not_found")).toBe(true);
   });
   it("the ticker fixture has the same waiting signal; plan and round-trip signals have returns: null", () => {
     expect(read("ticker-IRBR.json").signals.some((s: { returns: { baseDate: string | null } | null }) => s.returns?.baseDate === null)).toBe(true);
