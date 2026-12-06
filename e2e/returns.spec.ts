@@ -31,7 +31,7 @@ test("ok, pending and unavailable cells read +x.x / … / — with a reason or d
   expect(texts.some((t) => t.trim() === "—")).toBe(true);
   const ok = cells.filter({ hasText: /^[+-]\d+\.\d$/ }).first();
   await expect(ok).toHaveAttribute("title", /price return.*dividends excluded/);
-  await expect(cells.filter({ hasText: "…" }).first()).toHaveAttribute("title", /waiting for \d{4}-\d{2}-\d{2}/);
+  await expect(cells.filter({ hasText: "…" }).first()).toHaveAttribute("title", /waiting for/); // dated vs first-close wording is checked in the next test
   await expect(cells.filter({ hasText: "—" }).first()).toHaveAttribute("title", /.+/);
   expect(texts.every((t) => !t.includes("-0.0"))).toBe(true);
 });
