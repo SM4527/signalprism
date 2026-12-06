@@ -110,6 +110,8 @@ For each signal, SignalPrism shows the stock's **price return** 30 and 90 days a
 
 ![Score check on the Status page](docs/screenshots/score-check.png)
 
+*Synthetic sample data: the numbers are illustrative only.*
+
 ## The Prism suite
 
 SignalPrism works alone. These sibling apps work with it:
