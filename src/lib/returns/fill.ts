@@ -97,7 +97,8 @@ const dueLower = (c: ReturnCandidate, h: number, today: string): boolean => addD
 
 /**
  * Tickers to process, most signals first. A ticker is processed only when it has a due pending row (or on
- * recompute, any row): a ticker whose rows are all ok or unavailable is never fetched just to retry them.
+ * recompute, an existing ok or unavailable row too): a ticker whose rows are all ok or unavailable is never fetched
+ * just to retry them, and one whose only pending rows are not yet due is never fetched.
  */
 function tickersToProcess(candidates: ReturnCandidate[], rows: Map<number, Map<number, StoredRow>>, o: Pick<FillOptions, "horizons" | "recompute" | "onlyTicker">, today: string): Work[] {
   const by = new Map<string, ReturnCandidate[]>();
@@ -110,7 +111,10 @@ function tickersToProcess(candidates: ReturnCandidate[], rows: Map<number, Map<n
   for (const [ticker, signals] of by) {
     const due = signals.some((c) => o.horizons.some((h) => {
       const row = rows.get(c.signalId)?.get(h);
-      return row !== undefined && (o.recompute ? true : row.status === "pending" && dueLower(c, h, today));
+      if (row === undefined) return false;
+      // Recompute covers existing rows that are due: ok, every unavailable reason (not_found included) and pending rows
+      // past their earliest target date. A ticker whose only pending rows are not yet due is never fetched.
+      return row.status === "pending" ? dueLower(c, h, today) : o.recompute === true;
     }));
     if (due) work.push({ ticker, signals });
   }

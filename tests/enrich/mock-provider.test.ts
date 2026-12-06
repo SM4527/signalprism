@@ -73,6 +73,13 @@ describe("price fixtures", () => {
     for (const f of files) expect(known.has(f.replace(".json", "")), f).toBe(true);
   });
 
+  it("SPY.json, the returns benchmark, is a valid series on the same trading days as the sample tickers", () => {
+    const spy = JSON.parse(readFileSync(join(PRICES, "SPY.json"), "utf8"));
+    const acmr = JSON.parse(readFileSync(join(PRICES, "ACMR.json"), "utf8"));
+    expect(spy.ticker).toBe("SPY");
+    expect(spy.bars.map((b: { date: string }) => b.date)).toEqual(acmr.bars.map((b: { date: string }) => b.date));
+  });
+
   it("every file parses with ascending, unique dates and positive closes", () => {
     for (const f of readdirSync(PRICES).filter((f) => f.endsWith(".json"))) {
       const { bars } = JSON.parse(readFileSync(join(PRICES, f), "utf8"));

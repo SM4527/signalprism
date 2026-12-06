@@ -73,6 +73,20 @@ describe("fillReturns", () => {
     expect(dump(db).map((d) => [d.status, d.ret_pct])).toEqual([["ok", "10.0000"], ["ok", "-10.0000"]]);
   });
 
+  it("--recompute never fetches a ticker whose only pending rows are not yet due, but does reprocess due and final rows", async () => {
+    addSignal(db, { id: 1, filedAt: "2026-08-14" });
+    addSignal(db, { id: 2, filedAt: "2026-12-01", ticker: "BFLD", cik: "0009002000" }); // not due
+    await fillReturns(db, provider, opts());
+    provider.calls = [];
+    db.prepare("DELETE FROM price_fetch").run();
+    db.prepare("UPDATE signal_return SET status = 'unavailable', reason = 'not_found' WHERE signal_id = 1 AND horizon_days = 90").run();
+    const r = await fillReturns(db, provider, opts({ recompute: true }));
+    expect(provider.calls).not.toContain("BFLD");
+    expect(r.tickers).toBe(1); // ACMR only, from its cache: BFLD (not due) was never looked at
+    expect(dump(db).filter((d) => d.signal_id === 1).map((d) => [d.status, d.ret_pct])).toEqual([["ok", "10.0000"], ["ok", "-10.0000"]]);
+    expect(dump(db).filter((d) => d.signal_id === 2).every((d) => d.status === "pending")).toBe(true);
+  });
+
   it("heals missing_bar when the ticker is processed anyway and the bar was backfilled", async () => {
     // Nov 12: the 30-day horizon is due, the 90-day one is not. The 09-16 bar is missing: a halt.
     const nov = new Date("2026-11-12T16:00:00Z");

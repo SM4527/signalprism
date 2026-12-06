@@ -26,3 +26,6 @@ tests/fixtures/companyfacts/raw/
 # local secrets
 .env.personal
 .env*.local
+
+# Next.js dev-server boilerplate
+AGENTS.md

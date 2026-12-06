@@ -93,16 +93,21 @@ describe("scripts/fill-returns.ts", { timeout: 60_000 }, () => {
     db2.close();
   });
 
-  it("--recompute reprocesses every row: ok rows are rewritten to the same values, tickers that were not yet due are now looked at", async () => {
+  it("--recompute rewrites ok rows to the same values and leaves tickers whose rows are not yet due alone", async () => {
     const db = openDb(path);
-    const before = dump(db).filter((d) => d.status === "ok");
+    const before = dump(db);
+    const notDue = before.filter((d) => d.status === "pending" && d.base_date === null);
+    expect(notDue.length).toBeGreaterThan(0);
     db.prepare("UPDATE signal_return SET ret_pct = '1.0000' WHERE status = 'ok'").run();
     db.close();
     const r = await run(["--recompute"]);
     expect(r.status, r.stderr).toBe(0);
     const db2 = openDb(path);
-    expect(dump(db2).filter((d) => d.status === "ok")).toEqual(before);
+    const after = dump(db2);
     db2.close();
+    expect(after.filter((d) => d.status === "ok")).toEqual(before.filter((d) => d.status === "ok"));
+    // Never fetched, so still exactly as they were: no base date, no not_found.
+    for (const row of notDue) expect(after.find((d) => d.signal_id === row.signal_id && d.horizon_days === row.horizon_days)).toEqual(row);
   });
 
   it("--max-new-tickers 1 stops at the reserve and says where to resume", async () => {
