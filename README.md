@@ -1,8 +1,8 @@
 # SignalPrism
 
-[![CI](https://github.com/SM4527/signalprism/actions/workflows/ci.yml/badge.svg)](https://github.com/SM4527/signalprism/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/SM4527/signalprism?color=yellow)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/SM4527/signalprism?color=orange)](https://github.com/SM4527/signalprism/releases)
+[![ci](https://img.shields.io/github/actions/workflow/status/SM4527/signalprism/ci.yml?branch=main&label=ci&logo=github)](https://github.com/SM4527/signalprism/actions/workflows/ci.yml)
+[![license](https://img.shields.io/github/license/SM4527/signalprism?label=license&color=yellow)](LICENSE)
+[![release](https://img.shields.io/github/v/release/SM4527/signalprism?label=release&color=orange)](https://github.com/SM4527/signalprism/releases)
 
 **Get a phone alert when a CEO or CFO buys $100K+ of their own company's stock.**
 
@@ -93,7 +93,7 @@ flowchart LR
 
 The poller checks every 30 minutes on weekdays (06:00–22:30 ET) and every 3 hours otherwise, at 8 requests per second with a declared User-Agent, backing off on SEC errors. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-**Tech stack:** Next.js 16 (React 19), TypeScript, Tailwind v4, shadcn/ui, SQLite (better-sqlite3), zod, Vitest and Playwright. Runs in one Docker container on Node 24.
+**Tech stack:** Next.js 16 (React 19), TypeScript, Tailwind v4, shadcn/ui, SQLite (`better-sqlite3`), `zod`, Vitest and Playwright. Runs in one Docker container on Node 24.
 
 ## The Prism suite
 
