@@ -119,3 +119,31 @@ export function enrichmentStatus(db: Database.Database): EnrichmentStatusInfo {
     lastError: last ? { at: last.as_of, ticker: last.ticker, error: last.error } : null,
   };
 }
+
+export interface ReturnsStatusInfo {
+  /** Rows per horizon by status. */
+  horizons: { days: number; ok: number; pending: number; unavailable: number }[];
+  lastRun: { kind: string; startedAt: string; finishedAt: string | null; tickers: number; calls: number; stopped: string | null; error: string | null } | null;
+  /** The benchmark's newest cached bar, or null when it has none yet. */
+  benchmarkLatestBar: string | null;
+}
+
+/** Counts, the last fill run and the benchmark's latest bar: short classes and numbers only. */
+export function returnsStatus(db: Database.Database, benchmark: string): ReturnsStatusInfo {
+  const rows = db.prepare("SELECT horizon_days, status, count(*) AS n FROM signal_return GROUP BY horizon_days, status ORDER BY horizon_days").all() as { horizon_days: number; status: string; n: number }[];
+  const byDays = new Map<number, { days: number; ok: number; pending: number; unavailable: number }>();
+  for (const r of rows) {
+    const h = byDays.get(r.horizon_days) ?? { days: r.horizon_days, ok: 0, pending: 0, unavailable: 0 };
+    if (r.status === "ok" || r.status === "pending" || r.status === "unavailable") h[r.status] = r.n;
+    byDays.set(r.horizon_days, h);
+  }
+  const run = db
+    .prepare("SELECT kind, started_at, finished_at, tickers, calls, stopped, error FROM returns_run ORDER BY id DESC LIMIT 1")
+    .get() as { kind: string; started_at: string; finished_at: string | null; tickers: number; calls: number; stopped: string | null; error: string | null } | undefined;
+  const bar = db.prepare("SELECT max(date) FROM price_bar WHERE ticker = ?").pluck().get(benchmark) as string | null;
+  return {
+    horizons: [...byDays.values()],
+    lastRun: run ? { kind: run.kind, startedAt: run.started_at, finishedAt: run.finished_at, tickers: run.tickers, calls: run.calls, stopped: run.stopped, error: run.error } : null,
+    benchmarkLatestBar: bar,
+  };
+}

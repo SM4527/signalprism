@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { loadEnrichments, type EnrichmentRow } from "../enrich/store.ts";
+import { loadReturns, type ReturnsView } from "../returns/view.ts";
 import { HOLDING_TABLE } from "../sec/form4-types.ts";
 import { ROLES, type Role } from "../sec/roles.ts";
 import { addDays } from "../signals/dates.ts";
@@ -68,6 +69,8 @@ export interface SignalListRow {
   matchesRule: boolean;
   /** Price and valuation snapshot, or null when the signal has none (enrichment off, or older than the feature). */
   enrichment: EnrichmentRow | null;
+  /** Price return after filing (30 and 90 days, against the benchmark), or null when the signal has no returns rows. */
+  returns: ReturnsView | null;
 }
 
 const SELECT = `
@@ -117,13 +120,16 @@ function toRow(r: Record<string, string | number | null>, matches: boolean): Sig
     footnotes: r.footnotes_json ? (JSON.parse(r.footnotes_json as string) as string[]) : [],
     matchesRule: matches,
     enrichment: null,
+    returns: null,
   };
 }
 
 function load(db: Database.Database, where: string, params: unknown[], order: string): SignalListRow[] {
   const rule = loadRules(db)[0];
   const rows = db.prepare(`${SELECT} ${where} ${order}`).all(...params) as Record<string, string | number | null>[];
-  const enrichment = loadEnrichments(db, rows.map((r) => r.id as number));
+  const ids = rows.map((r) => r.id as number);
+  const enrichment = loadEnrichments(db, ids);
+  const returns = loadReturns(db, ids);
   return rows.map((r) => ({ ...toRow(
       r,
       !!rule &&
@@ -140,7 +146,7 @@ function load(db: Database.Database, where: string, params: unknown[], order: st
           },
           rule,
         ).matches,
-    ), enrichment: enrichment.get(r.id as number) ?? null }));
+    ), enrichment: enrichment.get(r.id as number) ?? null, returns: returns.get(r.id as number) ?? null }));
 }
 
 const NEWEST_FIRST = "ORDER BY f.filed_at DESC, f.accession_no DESC, s.id DESC";
@@ -193,6 +199,11 @@ export function listSignals(db: Database.Database, f: SignalFilters, today: stri
     .filter((r) => !f.hideRoundTrips || !r.roundTrip);
   if (f.sort === "score") rows.sort((a, b) => b.score - a.score);
   return rows.slice(0, MAX_ROWS);
+}
+
+/** Every live signal, joint filers grouped, newest filed first: the Score check reads scores, clusters and roles from here. */
+export function allLiveSignals(db: Database.Database): SignalListRow[] {
+  return groupJoint(load(db, "", [], NEWEST_FIRST));
 }
 
 /** Every live signal of one company, joint filers grouped, newest filed first. */
