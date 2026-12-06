@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Prepared as 0.5.0 (version bump, heading and tag come with the release commit).
+## [0.5.0] - 2026-12-06
 
 Returns after filing: the 30- and 90-day **price return** after each filing against SPY, shown, never scored, never in pushes.
 
