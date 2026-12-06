@@ -4,10 +4,10 @@
 
 Only the latest major release of `prism-mcp` receives active security updates.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.x     | :white_check_mark: |
-| < 1.0   | :x:                |
+| Version | Supported |
+| ------- | --------- |
+| Latest release | ✅ |
+| Older releases | ❌ |
 
 ## Reporting a Vulnerability
 
