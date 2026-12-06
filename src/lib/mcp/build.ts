@@ -4,14 +4,15 @@ import { formatEt } from "../format.ts";
 import { clustersSince, type ClusterDetail } from "../queries/clusters.ts";
 import { listWatchlist, resolveCompany } from "../queries/companies.ts";
 import { DEFAULT_FILTERS, MAX_ROWS, listSignals, signalsForIssuer, type SignalListRow } from "../queries/signals.ts";
-import { parseErrors } from "../queries/status.ts";
+import { parseErrors, returnsApiStatus } from "../queries/status.ts";
+import type { ReturnsView } from "../returns/view.ts";
 import type { EnrichmentRow } from "../enrich/store.ts";
 import { getPollStatus } from "../poll/poll-all.ts";
 import { ROLES } from "../sec/roles.ts";
 import { filingIndexUrl } from "../sec/links.ts";
 import { addDays, monthsBefore } from "../signals/dates.ts";
 import {
-  ClustersResponse, SignalsResponse, StatusResponse, TickerResponse, type ClusterItem, type EnrichmentItem, type SignalItem,
+  ClustersResponse, SignalsResponse, StatusResponse, TickerResponse, type ClusterItem, type EnrichmentItem, type ReturnsItem, type SignalItem,
 } from "./schemas.ts";
 
 const flag = z.enum(["1", "true", "0", "false"]).transform((v) => v === "1" || v === "true");
@@ -66,6 +67,18 @@ const enrichmentItem = (e: EnrichmentRow): EnrichmentItem => ({
   null_reasons: Object.fromEntries(Object.entries(e.reasons.fields).flatMap(([k, v]) => (v ? [[k, v]] : []))),
 });
 
+/** One-to-one: the view's two return fields are renamed to the contract's and `basis` is added; no value is touched. */
+export const returnsItem = (v: ReturnsView | null): ReturnsItem | null =>
+  v && {
+    basis: "price_return_split_adjusted",
+    benchmark: v.benchmark ?? "",
+    baseDate: v.baseDate,
+    horizons: v.horizons.map((h) => ({
+      days: h.days, status: h.status, reason: h.reason, targetDate: h.targetDate, priceDate: h.priceDate,
+      returnPct: h.retPct, benchmarkReturnPct: h.benchRetPct, excessPp: h.excessPp,
+    })),
+  };
+
 export const signalItem = (s: SignalListRow): SignalItem => ({
   ticker: s.ticker,
   company: s.issuerName,
@@ -89,6 +102,7 @@ export const signalItem = (s: SignalListRow): SignalItem => ({
   held_via: s.heldVia,
   sec_url: filingIndexUrl(s.issuerCik, s.accession),
   enrichment: s.enrichment && enrichmentItem(s.enrichment),
+  returns: returnsItem(s.returns),
 });
 
 const clusterItem = (c: ClusterDetail): ClusterItem => ({
@@ -163,5 +177,6 @@ export function buildStatus(
     paused_until: pausedUntil && formatEt(pausedUntil),
     parse_errors: parseErrors(db, 1_000_000).length,
     folioprismExposure,
+    returns: (({ lastFinishedAt, ...counts }) => ({ lastFillAt: lastFinishedAt && formatEt(lastFinishedAt), ...counts }))(returnsApiStatus(db)),
   });
 }

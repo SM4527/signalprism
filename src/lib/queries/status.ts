@@ -144,6 +144,18 @@ export interface ReturnsStatusInfo {
   benchmarkLatestBar: string | null;
 }
 
+/** The numbers `/api/mcp/status` reports: the 30 and 90 day horizons only (section 8 names them), nothing else. */
+export function returnsApiStatus(db: Database.Database) {
+  const n = (sql: string) => db.prepare(sql).pluck().get() as number;
+  return {
+    lastFinishedAt: db.prepare("SELECT max(finished_at) FROM returns_run WHERE finished_at IS NOT NULL").pluck().get() as string | null,
+    ok30: n("SELECT count(*) FROM signal_return WHERE status = 'ok' AND horizon_days = 30"),
+    ok90: n("SELECT count(*) FROM signal_return WHERE status = 'ok' AND horizon_days = 90"),
+    pending: n("SELECT count(*) FROM signal_return WHERE status = 'pending' AND horizon_days IN (30, 90)"),
+    unavailable: n("SELECT count(*) FROM signal_return WHERE status = 'unavailable' AND horizon_days IN (30, 90)"),
+  };
+}
+
 /** Counts, the last fill run and the benchmark's latest bar: short classes and numbers only. */
 export function returnsStatus(db: Database.Database, benchmark: string): ReturnsStatusInfo {
   const rows = db.prepare("SELECT horizon_days, status, count(*) AS n FROM signal_return GROUP BY horizon_days, status ORDER BY horizon_days").all() as { horizon_days: number; status: string; n: number }[];
