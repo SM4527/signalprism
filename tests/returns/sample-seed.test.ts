@@ -4,15 +4,17 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { openDb } from "@/lib/db";
 import { MockPriceProvider } from "@/lib/enrich/mock-price-provider";
+import { allLiveSignals } from "@/lib/queries/signals";
+import { scoreCheck } from "@/lib/returns/score-check";
 import { seedSampleReturns } from "@/lib/returns/seed";
 import { DEFAULT_FIXTURES, sampleBuyAnchors, seedSample } from "@/lib/seed-sample";
 import { daysBetween } from "@/lib/enrich/metric";
 import { seedDefaults } from "@/lib/signals/rules";
 
 const TODAY = "2026-12-06";
-const AGED = ["9999999999-26-000021", "9999999999-26-000022", "9999999999-26-000023"];
+const AGED = ["9999999999-26-000021", "9999999999-26-000022", "9999999999-26-000023", "9999999999-26-000024"];
 
-/** A copy of the fixtures with the three aged filings left out of the manifest. */
+/** A copy of the fixtures with the four aged filings left out of the manifest. */
 const tmp = mkdtempSync(join(tmpdir(), "sp-fixtures-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 cpSync(DEFAULT_FIXTURES, tmp, { recursive: true });
@@ -36,11 +38,11 @@ const byAccession = (db: ReturnType<typeof seed>) =>
     ).all() as { acc: string }[]).map((r) => [`${r.acc}`, r]),
   );
 
-describe("the three aged filings", () => {
-  it("add exactly three signals and change nothing else: scores, first-buy flags, badges and clusters are as before", () => {
+describe("the four aged filings", () => {
+  it("add exactly four signals and change nothing else: scores, first-buy flags, badges and clusters are as before", () => {
     const a = byAccession(withAged);
     const b = byAccession(without);
-    expect(a.size).toBe(b.size + 3);
+    expect(a.size).toBe(b.size + AGED.length);
     for (const acc of AGED) expect(a.has(acc)).toBe(true);
     for (const [acc, row] of b) expect(a.get(acc), acc).toEqual(row);
     const clusters = (db: ReturnType<typeof seed>) =>
@@ -53,8 +55,8 @@ describe("the three aged filings", () => {
     expect(sampleBuyAnchors(TODAY, DEFAULT_FIXTURES)).toEqual(sampleBuyAnchors(TODAY, tmp));
   });
 
-  it("are filed 100-140 days before the seed date, on weekdays, at three different ages", () => {
-    const rows = withAged.prepare("SELECT f.accession_no AS acc, f.filed_at FROM filing f WHERE f.accession_no IN (?, ?, ?) ORDER BY f.accession_no").all(...AGED) as { acc: string; filed_at: string }[];
+  it("are filed 100-140 days before the seed date, on weekdays, at three or more different ages", () => {
+    const rows = withAged.prepare("SELECT f.accession_no AS acc, f.filed_at FROM filing f WHERE f.accession_no IN (?, ?, ?, ?) ORDER BY f.accession_no").all(...AGED) as { acc: string; filed_at: string }[];
     const ages = rows.map((r) => daysBetween(r.filed_at, TODAY));
     expect(ages[0]).toBeGreaterThanOrEqual(105);
     expect(ages[0]).toBeLessThanOrEqual(111);
@@ -62,13 +64,29 @@ describe("the three aged filings", () => {
       expect(age).toBeGreaterThanOrEqual(100);
       expect(age).toBeLessThanOrEqual(140);
     }
-    expect(new Set(ages).size).toBe(3);
+    expect(new Set(ages).size).toBeGreaterThanOrEqual(3);
     for (const r of rows) expect([0, 6]).not.toContain(new Date(`${r.filed_at}T00:00:00Z`).getUTCDay());
   });
 
   it("are historical: nothing would be sent for them", () => {
-    const sent = withAged.prepare("SELECT count(*) FROM notification_log n JOIN signal s ON s.id = n.signal_id JOIN filing f ON f.id = s.filing_id WHERE f.accession_no IN (?, ?, ?)").pluck().get(...AGED);
+    const sent = withAged.prepare("SELECT count(*) FROM notification_log n JOIN signal s ON s.id = n.signal_id JOIN filing f ON f.id = s.filing_id WHERE f.accession_no IN (?, ?, ?, ?)").pluck().get(...AGED);
     expect(sent).toBe(0);
+  });
+});
+
+describe("the fourth aged filing (JNPR)", () => {
+  it("has no other signal at its issuer within 45 days of its filing date, in either direction", () => {
+    const [jn] = withAged.prepare("SELECT f.filed_at, s.issuer_cik AS cik FROM filing f JOIN signal s ON s.filing_id = f.id WHERE f.accession_no = ?").all(AGED[3]) as { filed_at: string; cik: string }[];
+    expect(jn).toBeDefined();
+    const others = withAged
+      .prepare("SELECT f.filed_at FROM signal s JOIN filing f ON f.id = s.filing_id WHERE s.issuer_cik = ? AND f.accession_no != ?")
+      .all(jn.cik, AGED[3]) as { filed_at: string }[];
+    for (const o of others) expect(Math.abs(daysBetween(o.filed_at, jn.filed_at)), o.filed_at).toBeGreaterThan(45);
+  });
+
+  it("is a different issuer from the other aged filings, so no aged pair can form a cluster", () => {
+    const ciks = withAged.prepare(`SELECT s.issuer_cik FROM signal s JOIN filing f ON f.id = s.filing_id WHERE f.accession_no IN (?, ?, ?, ?)`).pluck().all(...AGED);
+    expect(new Set(ciks).size).toBe(AGED.length);
   });
 });
 
@@ -113,7 +131,7 @@ describe("returns on the sample", () => {
 
   it("covers the oldest base date with a margin: the series start at least 10 trading days before it and run past every price date", async () => {
     const all = await rows();
-    for (const t of ["SPY", "ACMR", "BFLD", "DNMF"]) {
+    for (const t of ["SPY", "ACMR", "BFLD", "DNMF", "JNPR"]) {
       const bars = await prices.dailyCloses(t, "2000-01-01", "2100-01-01");
       for (const r of all.filter((x) => AGED.includes(x.acc) && x.base_date)) {
         const i = bars.findIndex((b) => b.date === r.base_date);
@@ -121,5 +139,13 @@ describe("returns on the sample", () => {
         expect(bars.at(-1)!.date >= r.price_date!, `${t} ${r.price_date}`).toBe(true);
       }
     }
+  });
+
+  it("gives the Score check All row at least 10 ok signals at 30 days, so it shows numbers", async () => {
+    await rows();
+    const all = scoreCheck(allLiveSignals(withAged)).find((g) => g.label === "All")!;
+    expect(all.cells[30].n).toBeGreaterThanOrEqual(10);
+    expect(all.cells[30].tooFew).toBe(false);
+    expect(all.cells[30].median).not.toBeNull();
   });
 });
