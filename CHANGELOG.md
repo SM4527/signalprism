@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+Prepared as 0.5.0 (version bump, heading and tag come with the release commit).
+
+Returns after filing: the 30- and 90-day **price return** after each filing against SPY, shown, never scored, never in pushes.
+
+- Migrations 0019 (`signal_return`) and 0020 (`returns_run`, the run log and run lock). A daily fill job at 05:30 ET under the scheduler lock, and `npm run fill:returns` (`--dry-run`, `--limit`, `--max-new-tickers`, `--ticker`, `--recompute`). It reuses the price provider, `price_bar` cache and the Tiingo guards and leaves 100 monthly unique tickers unused. Settings: `RETURN_HORIZONS` (30,90), `RETURN_BENCHMARK` (SPY), `RETURNS_JOB_BUDGET_MS`.
+- Signals: optional "30d vs SPY" / "90d vs SPY" columns (off by default). Ticker page: a returns line per signal. Status: counts, last fill run, SPY's latest bar and a Score check (median excess and share beating SPY by score band, cluster and role; fewer than 10 signals shows "too few").
+- API: `returns` on `/api/mcp/signals` and `/api/mcp/ticker/[symbol]` (plan section 8, camelCase), `returns` counts on `/api/mcp/status`. **Requires prism-mcp 0.7.4+**: a pending horizon before the first close after the filing has `baseDate` and `targetDate` null, which earlier versions reject. `tests/fixtures/mcp` carries the new fields.
+- Stored and printed error classes now use `error.name`, so a production build no longer stores `facts:u` or `price::not_found`; Status tidies old stored values.
+- Sample stack: a fourth aged synthetic filing (JNPR) so the Score check shows numbers; `npm run shots` now sets `SHOTS=1`, and two new screenshots.
+
 ## [0.4.1] - 2026-12-05
 
 Script fixes and a "via funds" marker on the Watchlist.

@@ -77,6 +77,10 @@ test("the Status page shows the returns counts, the last run, SPY's latest bar a
   const card = page.getByTestId("score-check");
   await expect(card).toBeVisible();
   await expect(card.getByTestId("score-check-row")).toHaveCount(8);
+  // The fourth aged sample filing lifts the All row to n >= 10 at 30 days: numbers, not "too few".
+  const all = card.getByTestId("score-check-row").filter({ hasText: /^All/ });
+  await expect(all).toContainText(/[+-]\d+\.\d pp/);
+  await expect(all).toContainText(/\d+% \(\d+\/\d+\)/);
   await expect(card.getByTestId("too-few").first()).toHaveText("too few");
   await expect(card.getByTestId("too-few").first()).toHaveAttribute("colspan", "2");
   await expect(card.getByTestId("score-check-head-30")).toBeVisible();

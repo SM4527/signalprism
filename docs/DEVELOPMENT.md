@@ -20,7 +20,7 @@ git config core.hooksPath scripts/hooks
 
 ## Screenshots
 
-`SHOTS=1 npm run shots` regenerates `docs/screenshots/` from the sample stack on `127.0.0.1:8500`. It needs the sample stack running and Playwright Chromium (`npx playwright install chromium`).
+`npm run shots` (it sets `SHOTS=1`; the spec is skipped otherwise) regenerates `docs/screenshots/` from the sample stack on `127.0.0.1:8500`. It needs the sample stack running and Playwright Chromium (`npx playwright install chromium`).
 
 ## Demo GIF
 

@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "e2e": "playwright test",
-    "shots": "playwright test e2e/screenshots.spec.ts",
+    "shots": "SHOTS=1 playwright test e2e/screenshots.spec.ts",
     "demo": "node scripts/record-demo.mts",
     "privacy": "bash scripts/privacy-scan.sh",
     "privacy-scan": "bash scripts/privacy-scan.sh",
