@@ -51,3 +51,4 @@ Real public filings, one line per file, then synthetic files (`synthetic_*.xml`:
 - `synthetic_round_trip_ceo.xml` - a CEO buys 30,000 and sells 30,000 the same day: flagged too (the rule ignores role).
 - `synthetic_round_trip_threshold.xml` - a CEO buys 10,000 and sells exactly 9,000 the same day: sold equals 0.9 x bought, so a round trip (the ratio is inclusive).
 - `synthetic_round_trip_no_price.xml` - a 10% owner buys 40,000 and sells 40,000 the same day, the S line without a price: still a round trip (shares decide).
+- `synthetic_returns_acmr.xml`, `synthetic_returns_bfld.xml`, `synthetic_returns_dnmf.xml` - one officer P purchase each by a made-up insider at an existing sample issuer; the sample manifest files them 105, 112 and 133 days (plus up to 6) before the seed date (`ageDays`) so returns after filing show `ok` at both horizons. New people, so no existing score, cluster or first-buy flag changes.

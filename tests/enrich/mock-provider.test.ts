@@ -67,7 +67,8 @@ describe("price fixtures", () => {
   it("cover the sample watch list's made-up tickers only", () => {
     const sample = JSON.parse(readFileSync(join(process.cwd(), "tests", "fixtures", "sample", "company_tickers.json"), "utf8"));
     const known = new Set(Object.values<{ ticker: string }>(sample).map((c) => c.ticker));
-    const files = readdirSync(PRICES).filter((f) => f.endsWith(".json") && !f.startsWith("synthetic_"));
+    // SPY.json is the synthetic benchmark series for returns after filing, not a watch-list company.
+    const files = readdirSync(PRICES).filter((f) => f.endsWith(".json") && !f.startsWith("synthetic_") && f !== "SPY.json");
     expect(files.length).toBe(10);
     for (const f of files) expect(known.has(f.replace(".json", "")), f).toBe(true);
   });

@@ -17,6 +17,7 @@
     "watch:remove": "node scripts/watch-remove.ts",
     "poll:now": "node scripts/poll-now.ts",
     "enrich:missing": "node scripts/enrich-missing.ts",
+    "fill:returns": "node scripts/fill-returns.ts",
     "trim:facts": "node scripts/trim-companyfacts.ts"
   },
   "dependencies": {

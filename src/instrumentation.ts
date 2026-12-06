@@ -29,6 +29,11 @@ export async function register() {
     const filled = enricher ? await enricher.fillMissing(new Date()) : 0;
     if (filled > 0) console.log(`[startup] enriched ${filled} seeded signals`);
     seedSamplePollRuns(db, new Date());
+    // Returns after filing from the mock price series: the sample's one fill, since it has no scheduler.
+    const { buildPriceProvider } = await import("@/lib/enrich/providers");
+    const { seedSampleReturns } = await import("@/lib/returns/seed");
+    const prices = buildPriceProvider(config, new Date(), db).provider;
+    if (prices) await seedSampleReturns(db, prices, new Date(), config.RETURN_HORIZONS, config.RETURN_BENCHMARK);
     // The sample stack has no scheduler: log the would-be messages once, here.
     const { deliverOnce } = await import("@/lib/notify/runtime");
     await deliverOnce(db, config);

@@ -46,6 +46,17 @@ const base = z.object({
     PRICE_PROVIDER: z.string().optional(),
     /** Read only by a live price provider and never logged or stored. */
     PRICE_API_KEY: z.string().optional(),
+    /** Returns after filing (v0.5.0): horizons in calendar days after the base date; only 30 and 90 are tested and shown. */
+    RETURN_HORIZONS: z
+      .string()
+      .default("30,90")
+      .transform((v) => v.split(",").map((x) => x.trim()))
+      .refine((a) => a.length > 0 && a.every((x) => /^[1-9]\d{0,3}$/.test(x)), { message: "RETURN_HORIZONS must be comma-separated whole days, e.g. 30,90" })
+      .transform((a) => [...new Set(a.map(Number))].sort((x, y) => x - y)),
+    /** The benchmark ticker for returns; priced through the same provider as the stocks. */
+    RETURN_BENCHMARK: z.string().default("SPY").transform((v) => v.trim().toUpperCase()),
+    /** Time budget of one daily returns run (05:30 ET), checked between tickers. */
+    RETURNS_JOB_BUDGET_MS: z.coerce.number().int().min(1000).default(120_000),
     RETENTION_POLL_RUN_DAYS: z.coerce.number().int().min(1).default(90),
     RETENTION_NOTIFICATION_DAYS: z.coerce.number().int().min(1).default(365),
     RETENTION_AUDIT_DAYS: z.coerce.number().int().min(1).default(1095),

@@ -12,7 +12,7 @@ describe("seedSample", () => {
   seedSample(db, TODAY);
 
   it("ingests every fixture, with parse errors counted", () => {
-    expect(db.prepare("SELECT count(*) FROM filing").pluck().get()).toBe(35);
+    expect(db.prepare("SELECT count(*) FROM filing").pluck().get()).toBe(38);
     expect(db.prepare("SELECT count(*) FROM filing WHERE parse_error IS NOT NULL").pluck().get()).toBe(2);
   });
 
