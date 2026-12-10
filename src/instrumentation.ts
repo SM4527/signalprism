@@ -11,7 +11,7 @@ export async function register() {
   const db = getDb(config.DB_PATH);
   // Only an empty mock database is marked as a sample build; a mock-mode file with filings in it is left unmarked.
   if (config.DATA_MODE === "mock" && db.prepare("SELECT count(*) FROM filing").pluck().get() === 0) markSampleDb(db);
-  seedDefaults(db, config.PUSH_PORTFOLIO_HINT, config.INVESTOR_F4_MIN_VALUE);
+  seedDefaults(db, config.PUSH_PORTFOLIO_HINT, config.INVESTOR_F4_MIN_VALUE, config.INVESTOR_13G_MODE);
   const { reclassifyPlanBuys } = await import("@/lib/signals/reclassify");
   const reclassified = reclassifyPlanBuys(db, new Date().toISOString().slice(0, 10));
   if (reclassified > 0) console.log(`[startup] reclassified plan buys in ${reclassified} filings`);
@@ -24,13 +24,14 @@ export async function register() {
     const { ensureTickerMap } = await import("@/lib/watchlist/ensure-ticker-map");
     await ensureTickerMap(db, config, new Date());
     seedInvestors(db, readInvestorSeed(), new Date());
-    const { seedSampleEnriched, seedSample, seedSamplePollRuns, seedSampleInvestorFilings } = await import("@/lib/seed-sample");
+    const { seedSampleEnriched, seedSample, seedSamplePollRuns, seedSampleInvestorFilings, seedSampleStakeFilings } = await import("@/lib/seed-sample");
     const { buildEnricher } = await import("@/lib/enrich/providers");
     const today = new Date().toISOString().slice(0, 10);
     const enricher = buildEnricher(db, config, null, config.SEC_DATA_URL);
     if (enricher) await seedSampleEnriched(db, today, enricher);
     else seedSample(db, today);
     await seedSampleInvestorFilings(db, today, null);
+    seedSampleStakeFilings(db, today);
     // A sample database from before enrichment existed heals itself: enrich the signals that have no row.
     const filled = enricher ? await enricher.fillMissing(new Date()) : 0;
     if (filled > 0) console.log(`[startup] enriched ${filled} seeded signals`);

@@ -39,6 +39,8 @@ const base = z.object({
       .default("1000000")
       .refine((v) => /^\d+(\.\d+)?$/.test(v.trim()), { message: "INVESTOR_F4_MIN_VALUE must be a non-negative decimal" })
       .transform((v) => v.trim()),
+    /** Seeds the followed-investor 13G / 13G/A mode on first start (nothing, a digest entry, or a push); later changes live in `notification_config`. */
+    INVESTOR_13G_MODE: z.enum(["off", "digest", "push"]).default("digest"),
     /** A signal whose filing is older than this many days at ingest is historical and never alerted. */
     ALERT_MAX_AGE_DAYS: z.coerce.number().int().min(0).default(3),
     /** Price and valuation snapshot per signal (PLAN 20). Never a reason to refuse to start. */

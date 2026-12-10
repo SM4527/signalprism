@@ -177,3 +177,55 @@ export function formatDigest(titles: string[]): Alert {
     priority: 0,
   };
 }
+
+export interface StakeAlertInput {
+  investor: string;
+  /** `SCHEDULE 13D`, `SCHEDULE 13D/A`, `SCHEDULE 13G` or `SCHEDULE 13G/A`. */
+  formType: string;
+  ticker: string | null;
+  issuerName: string | null;
+  /** Percentage strings, e.g. `9.8`. `prevPct` null: no previous structured filing (or it was legacy). */
+  stakePct: string;
+  prevPct: string | null;
+  /** Shares of the reporting person with the highest percent. */
+  shares: string | null;
+  /** Reporting person names. */
+  persons: string[];
+  eventDate: string | null;
+  filedAt: string;
+  /** About 200 characters of Item 4 (13D only), else null. */
+  item4: string | null;
+  heldVia: "direct" | "funds" | null;
+  url: string;
+  priority: 0 | 1;
+}
+
+const ITEM4_BODY_CHARS = 200;
+
+/**
+ * `Icahn · new 13D · ACME · 9.8%`, `Pershing Square · 13D/A · ACME · 9.8% → 12.1%`, `Abrams Capital · 13G · ACME · 5.4%`.
+ * An amendment without a previous % says "previous % not available". Portfolio info follows the hint, booleans only.
+ */
+export function formatStakeAlert(s: StakeAlertInput, hint: PortfolioHint): Alert {
+  const name = s.ticker ?? s.issuerName ?? "Unknown";
+  const star = hint === "flag" && s.heldVia ? " ★" : "";
+  const amended = s.formType.endsWith("/A");
+  const label = amended ? s.formType.replace("SCHEDULE ", "") : s.formType === "SCHEDULE 13D" ? "new 13D" : "13G";
+  const pct = amended && s.prevPct !== null ? `${s.prevPct}% → ${s.stakePct}%` : `${s.stakePct}%`;
+  const title = [s.investor, label, `${name}${star}`, pct].join(" · ");
+  const shown = s.persons.slice(0, 3).join(", ") + (s.persons.length > 3 ? ` +${s.persons.length - 3} more` : "");
+  const lines = [
+    shown,
+    `${s.issuerName ?? name}${s.ticker ? ` (${s.ticker})` : ""}`,
+    `Stake ${s.stakePct}%${amended ? (s.prevPct !== null ? ` (previous ${s.prevPct}%)` : " (previous % not available)") : ""}${s.shares ? ` · ${formatShares(s.shares)} sh` : ""}`,
+    `${s.eventDate ? `Event ${s.eventDate}, ` : ""}filed ${s.filedAt}`,
+    s.item4 ? `Item 4: ${s.item4.slice(0, ITEM4_BODY_CHARS)}` : null,
+    hint === "detail" && s.heldVia ? heldText(s.heldVia) : null,
+  ];
+  return {
+    title: clip(title, LIMITS.title),
+    body: clip(lines.filter(Boolean).join("\n"), LIMITS.message),
+    url: clip(s.url, LIMITS.url),
+    priority: s.priority,
+  };
+}

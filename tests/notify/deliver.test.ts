@@ -271,3 +271,42 @@ describe("followed-investor rows", () => {
     expect(status(db).map((s) => [s.status, s.digest])).toEqual([["sent", 0], ["held", 1]]); // the second waits for the summary
   });
 });
+
+describe("followed-investor stake rows (13D/13G)", () => {
+  /** A stake row as `ingestStakeFiling` writes it: kind 'stake', digest = 1 for a digest entry. */
+  function holdStake(db: Db, o: { title: string; digest?: 0 | 1; priority?: 0 | 1; createdAt?: string }): number {
+    const payload = { title: o.title, body: "body", url: "https://www.sec.gov/x", priority: o.priority ?? 0 };
+    return db
+      .prepare(
+        `INSERT INTO notification_log (kind, dedup_key, status, priority, digest, payload_json, created_at)
+         VALUES ('stake', ?, 'held', ?, ?, ?, ?)`,
+      )
+      .run(`inv:stake:${++seq}`, o.priority ?? 0, o.digest ?? 0, JSON.stringify(payload), o.createdAt ?? "2026-11-26T15:00:00Z").lastInsertRowid as number;
+  }
+
+  it("a digest entry waits for the summary even with the global digest toggle off, and goes out inside it", async () => {
+    const db = setup({ digest: 0 });
+    holdStake(db, { title: "Abrams · 13G · ACME · 5.4%", digest: 1 });
+    holdStake(db, { title: "Icahn · new 13D · ACME · 9.8%", priority: 1 });
+    const r = await run(db, NOON_ET); // created 10:00 ET yesterday: the 08:00 ET summary is due
+    expect(r).toEqual({ sent: 2, logged: 0, failed: 0 }); // the 13D, then the summary of the one digest entry
+    expect(fake.requests.map((q) => q.form?.title)).toEqual(["Icahn · new 13D · ACME · 9.8%", expect.stringContaining("digest")]);
+    expect(status(db).map((s) => s.status)).toEqual(["sent", "sent", "sent"]);
+  });
+
+  it("a digest entry is not sent before the summary time", async () => {
+    const db = setup({ digest: 0 });
+    holdStake(db, { title: "Abrams · 13G · ACME · 5.4%", digest: 1, createdAt: NOON_ET });
+    expect((await run(db, "2026-11-27T18:00:00Z")).sent).toBe(0);
+    expect(status(db)[0]).toMatchObject({ status: "held", digest: 1 });
+  });
+
+  it("a stake push is held in quiet hours and counts against the daily cap", async () => {
+    const db = setup({ daily_cap: 1, quiet_start: "22:00", quiet_end: "07:00" });
+    holdStake(db, { title: "Icahn · new 13D · ACME · 9.8%", priority: 1 });
+    expect((await run(db, "2026-11-27T04:00:00Z")).sent).toBe(0); // 23:00 ET
+    holdStake(db, { title: "Pershing · 13D/A · BETA · 6% → 8%" });
+    expect((await run(db, NOON_ET)).sent).toBe(1);
+    expect(status(db).map((s) => [s.status, s.digest])).toEqual([["sent", 0], ["held", 1]]);
+  });
+});

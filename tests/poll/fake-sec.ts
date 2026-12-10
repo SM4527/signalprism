@@ -90,7 +90,13 @@ export class FakeSec {
     try {
       return file ? readFileSync(file, "utf8") : undefined;
     } catch {
-      return undefined;
+      // Archives also hold Schedule 13D/13G documents (M10).
+      if (!path.startsWith("/Archives/") || !safeName) return undefined;
+      try {
+        return readFileSync(join(FIXTURES, "sched13", safeName), "utf8");
+      } catch {
+        return undefined;
+      }
     }
   }
 

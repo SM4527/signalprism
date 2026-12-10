@@ -35,14 +35,14 @@ export function form4Entries(body: string, since: string): Form4Entry[] {
   });
 }
 
-/** Forms a followed investor files that 10a only records (13D/13G/13F); 10b and 10c fetch and parse them. */
+/** Forms a followed investor files that are recorded in `filer_filing_deferred`: 13D/13G (10b fetches them) and 13F (10c). */
 const DEFERRED_FORM = /^(SCHEDULE 13[DG](\/A)?|SC 13[DG](\/A)?|13F-HR(\/A)?)$/;
 
 export interface FilerEntries {
   /** Form 4 and 4/A entries in the window, same shape as a company's. */
   form4: Form4Entry[];
   /** 13D/13G/13F entries in the window: accession, form and date only. */
-  deferred: { accession: string; form: string; filedAt: string }[];
+  deferred: { accession: string; form: string; filedAt: string; doc: string | null }[];
 }
 
 /**
@@ -59,7 +59,10 @@ export function filerEntries(body: string, since: string): FilerEntries {
     if (form === "4" || form === "4/A") {
       const doc = r.primaryDocument[i].split("/").pop() ?? "";
       out.form4.push({ accession, filedAt, doc: doc.endsWith(".xml") ? doc : null });
-    } else if (DEFERRED_FORM.test(form)) out.deferred.push({ accession, form, filedAt });
+    } else if (DEFERRED_FORM.test(form)) {
+      const doc = r.primaryDocument[i].split("/").pop() ?? "";
+      out.deferred.push({ accession, form, filedAt, doc: doc.endsWith(".xml") ? doc : null });
+    }
   });
   return out;
 }

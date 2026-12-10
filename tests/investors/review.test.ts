@@ -10,6 +10,7 @@ import { pollAll } from "@/lib/poll/poll-all";
 import { allLiveSignals } from "@/lib/queries/signals";
 import { loadReturnCandidates } from "@/lib/returns/eligibility";
 import { readInvestorSeed, seedInvestors } from "@/lib/investors/seed";
+import { ingestStakeFiling } from "@/lib/investors/stake-ingest";
 import { seedSample, seedSampleInvestorFilings } from "@/lib/seed-sample";
 import { storeTickerMap } from "@/lib/sec/ticker-map";
 import { upsertCompany } from "@/lib/store/companies";
@@ -76,6 +77,14 @@ describe("the API sees only source='watchlist'", () => {
         ["synthetic_investor_excluded.xml", "I-3"], ["synthetic_investor_joint.xml", "I-4"], ["synthetic_investor_director.xml", "I-5"],
       ] as const) ingestInvestor(db, file, acc, "2026-11-25");
       ingestInvestor(db, "synthetic_malformed.xml", "I-BAD", "2026-11-25");
+      // 13D/13G (10b): live and historical stakes, a legacy filing and a malformed one add no API output either.
+      const stake = (acc: string, form: string, file: string | null, historical: boolean) =>
+        ingestStakeFiling(db, { accession: acc, filerCik: ACTIVIST_CIK, investorId: investorId(db), formType: form, filedAt: "2026-11-25", xml: file ? readFileSync(join(process.cwd(), "tests", "fixtures", "sched13", file), "utf8") : null, historical }, NOW);
+      stake("K-1", "SCHEDULE 13D", "synthetic_13d_new.xml", false);
+      stake("K-2", "SCHEDULE 13G/A", "synthetic_13g_a.xml", false);
+      stake("K-3", "SCHEDULE 13D/A", "synthetic_13d_a_below5.xml", true);
+      stake("K-4", "SC 13D", null, true);
+      stake("K-5", "SCHEDULE 13D", "synthetic_13d_malformed.xml", true);
     }
     return db;
   }
@@ -97,7 +106,7 @@ describe("the API sees only source='watchlist'", () => {
   it("/clusters and /status are identical (parse errors count filings only)", () => {
     expect(buildClusters(B, { days: 400 }, NOW)).toEqual(buildClusters(A, { days: 400 }, NOW));
     expect(buildStatus(B, "mock", NOW)).toEqual(buildStatus(A, "mock", NOW));
-    expect(B.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(1);
+    expect(B.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(2); // the Form 4 and the 13D
   });
 
   it("a signal stored as 'investor' keeps that source if its issuer is watched later (not relabelled, still not served)", () => {

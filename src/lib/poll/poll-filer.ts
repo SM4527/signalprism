@@ -1,9 +1,11 @@
 import type Database from "better-sqlite3";
 import { ingestFiling } from "../ingest.ts";
+import { ingestStakeFiling } from "../investors/stake-ingest.ts";
 import { parseForm4 } from "../sec/form4-parser.ts";
 import { SecPaused, type SecClient } from "../sec/client.ts";
 import { filerEntries, form4Url, submissionsUrl } from "../sec/submissions.ts";
-import { monthsBefore } from "../signals/dates.ts";
+import { isLegacyStakeForm, isStakeForm } from "../sec/sched13-parser.ts";
+import { addDays, monthsBefore } from "../signals/dates.ts";
 import { saveFilerParseError } from "../store/filings.ts";
 import { HISTORY_MONTHS, MAX_FETCH_FAILURES, type PollCounts, type PollOptions, type SecUrls } from "./poll-company.ts";
 
@@ -19,8 +21,8 @@ function setFilerCursor(db: Database.Database, cik: string, now: string, lastAcc
 /**
  * Poll one followed filer CIK: one submissions request, then the XML of each unseen Form 4 or 4/A in the last 13 months,
  * oldest first. Unseen = not stored as a filing, not a recorded filer parse error, not already failed for good.
- * 13D/13G/13F accessions are only recorded in `filer_filing_deferred` (10b/10c pick them up). An idle cycle is
- * the one request. Everything ingested before `backfill_done` is historical and never pushes. SecPaused propagates.
+ * 13D/13G/13F accessions are recorded in `filer_filing_deferred`; the 13D/13G ones are then fetched and stored
+ * (`pollStakes`), the 13F ones wait for 10c. An idle cycle is the one request. Everything ingested before `backfill_done` is historical and never pushes. SecPaused propagates.
  */
 export async function pollFiler(
   db: Database.Database,
@@ -36,6 +38,7 @@ export async function pollFiler(
   const backfill = !db.prepare("SELECT backfill_done FROM filer_cursor WHERE filer_cik = ?").pluck().get(filerCik);
   const since = monthsBefore(stamp.slice(0, 10), HISTORY_MONTHS);
   let entries;
+  let stakes: StakeEntry[] = [];
   try {
     const found = filerEntries(await client.get(submissionsUrl(urls.dataUrl, filerCik)), since);
     const seenFiling = db.prepare("SELECT 1 FROM filing WHERE accession_no = ?");
@@ -46,6 +49,7 @@ export async function pollFiler(
     db.transaction(() => {
       for (const d of found.deferred) record.run(d.accession, filerCik, investorId, d.form, d.filedAt, stamp);
     })();
+    stakes = found.deferred.filter((d) => isStakeForm(d.form) || isLegacyStakeForm(d.form));
     entries = found.form4
       .filter((e) => !seenFiling.get(e.accession) && !seenError.get(e.accession))
       .sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession));
@@ -104,8 +108,71 @@ export async function pollFiler(
     counts.signalsNew += result.signalIds.length;
     lastAccession = entry.accession;
   }
-  setFilerCursor(db, filerCik, stamp, lastAccession, lastError, true);
+  const stakeError = await pollStakes(db, client, urls, filerCik, investorId, stakes, backfill, now, counts);
+  setFilerCursor(db, filerCik, stamp, lastAccession, lastError ?? stakeError, true);
   return counts;
+}
+
+/** A 13D/13G filed more than this many days before it is processed is historical: stored, never alerted. */
+export const STAKE_ALERT_MAX_AGE_DAYS = 7;
+
+type StakeEntry = { accession: string; form: string; filedAt: string; doc: string | null };
+
+/**
+ * The 13D/13G filings on a filer's list that are not stored yet, oldest first (so the stake chain and `prev_stake_pct`
+ * are right). A legacy `SC 13D/13G` is stored from the list alone, with no request. An XML filing is fetched; a fetch
+ * that keeps failing becomes a `filer_parse_error` like a Form 4. Historical = the filer's backfill, a filing older than
+ * seven days at processing, or one whose earlier fetch failed in a backfill. SecPaused propagates.
+ */
+async function pollStakes(
+  db: Database.Database,
+  client: SecClient,
+  urls: SecUrls,
+  filerCik: string,
+  investorId: number,
+  entries: StakeEntry[],
+  backfill: boolean,
+  now: Date,
+  counts: PollCounts,
+): Promise<string | null> {
+  const stamp = now.toISOString();
+  const cutoff = addDays(stamp.slice(0, 10), -STAKE_ALERT_MAX_AGE_DAYS);
+  const stored = db.prepare("SELECT 1 FROM stake_filing WHERE accession_no = ?");
+  const failed = db.prepare("SELECT 1 FROM filer_parse_error WHERE accession_no = ?");
+  const todo = entries
+    .filter((e) => !stored.get(e.accession) && !failed.get(e.accession))
+    .sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession));
+  let lastError: string | null = null;
+  for (const e of todo) {
+    let xml: string | null = null;
+    if (!isLegacyStakeForm(e.form)) {
+      try {
+        if (!e.doc) throw new Error("no XML document");
+        xml = await client.get(form4Url(urls.archivesUrl, filerCik, e.accession, e.doc));
+      } catch (err) {
+        if (err instanceof SecPaused) throw err;
+        counts.errors++;
+        lastError = `fetch: ${(err as Error).name}`;
+        const failures = db
+          .prepare(
+            `INSERT INTO fetch_failure (accession_no, failures, historical, updated_at) VALUES (?, 1, ?, ?)
+             ON CONFLICT (accession_no) DO UPDATE SET failures = failures + 1, historical = max(historical, excluded.historical),
+               updated_at = excluded.updated_at
+             RETURNING failures`,
+          )
+          .pluck()
+          .get(e.accession, +(backfill || e.filedAt < cutoff), stamp) as number;
+        if (failures >= MAX_FETCH_FAILURES) saveFilerParseError(db, e.accession, filerCik, e.filedAt, "fetch_failed");
+        continue;
+      }
+    }
+    const historical =
+      backfill || e.filedAt < cutoff || db.prepare("SELECT historical FROM fetch_failure WHERE accession_no = ?").pluck().get(e.accession) === 1;
+    const result = ingestStakeFiling(db, { accession: e.accession, filerCik, investorId, formType: e.form, filedAt: e.filedAt, xml, historical }, now);
+    // A parse error is recorded in `filer_parse_error` and shown on Status; like a Form 4 one it is not a poll error.
+    if (result.status === "stored") counts.filingsNew++;
+  }
+  return lastError;
 }
 
 /** Every enabled investor's filer CIKs, in a stable order. */

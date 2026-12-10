@@ -8,6 +8,7 @@ import { buildSignals } from "./signals/signal-builder.ts";
 import { normalizeTicker } from "./sec/ticker.ts";
 import { addDays } from "./signals/dates.ts";
 import { upsertCompany } from "./store/companies.ts";
+import { ingestStakeFiling } from "./investors/stake-ingest.ts";
 
 export const DEFAULT_FIXTURES = join(process.cwd(), "tests", "fixtures");
 const DAY_MS = 86_400_000;
@@ -168,4 +169,36 @@ export function seedSamplePollRuns(db: Database.Database, now: Date): void {
     insert.run(ago(121), ago(120), 20, 0, 0, 1);
     insert.run(ago(21), ago(20), 20, 0, 0, 0);
   })();
+}
+
+const US_DATE = /\d{2}\/\d{2}\/\d{4}/g;
+const ACTIVIST_FILER = "0009999001";
+
+/**
+ * The sample stack's followed-investor 13D/13G filings (M10, 10b): `tests/fixtures/sample/stake-manifest.json`, filed
+ * `filedAgoDays` before `today` (the event date is the day before the filing), ingested oldest first through the same
+ * code as a filer-list filing. Only the entries marked `live` can alert (the new 13D and the below-5% 13D/A push; the
+ * 0.3 pp 13D/A and the 13G/A are digest entries); the rest are historical, as after a backfill. A filing without a file is a
+ * legacy list entry. The alerts are stamped the day before `today`, so their digest summary is already due. Needs the
+ * investors seeded first. Does nothing when stake filings already exist. Returns the filings ingested.
+ */
+export function seedSampleStakeFilings(db: Database.Database, today: string, fixtures = DEFAULT_FIXTURES): number {
+  if (db.prepare("SELECT count(*) FROM stake_filing").pluck().get() !== 0) return 0;
+  const investorId = db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(ACTIVIST_FILER) as number | undefined;
+  if (investorId === undefined) return 0;
+  const entries: { file?: string; accession: string; form: string; filedAgoDays: number; live?: boolean }[] = JSON.parse(
+    readFileSync(join(fixtures, "sample", "stake-manifest.json"), "utf8"),
+  );
+  const now = new Date(`${addDays(today, -1)}T15:00:00Z`);
+  const [m, d, y] = [(x: string) => x.slice(5, 7), (x: string) => x.slice(8, 10), (x: string) => x.slice(0, 4)];
+  const items = entries.map((e) => {
+    const filedAt = addDays(today, -e.filedAgoDays);
+    const event = addDays(filedAt, -1);
+    const xml = e.file ? readFileSync(join(fixtures, "sched13", e.file), "utf8").replace(US_DATE, `${m(event)}/${d(event)}/${y(event)}`) : null;
+    return { e, filedAt, xml };
+  });
+  for (const { e, filedAt, xml } of items.sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.e.accession.localeCompare(b.e.accession))) {
+    ingestStakeFiling(db, { accession: e.accession, filerCik: ACTIVIST_FILER, investorId, formType: e.form, filedAt, xml, historical: !e.live }, now);
+  }
+  return entries.length;
 }

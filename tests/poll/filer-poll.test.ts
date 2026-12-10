@@ -42,22 +42,24 @@ async function poll(db: ReturnType<typeof setupInvestorDb>, client: ReturnType<t
 const archives = () => fake.paths("/Archives").map((p) => p.split("/").pop());
 
 describe("filer polling", () => {
-  it("first poll: one list request, then the Form 4s of the window oldest first; 13D/13G/13F only recorded", async () => {
+  it("first poll: one list request, then the Form 4s of the window oldest first, then the 13D/13G; 13F only recorded", async () => {
     const db = setup();
     const { client } = testClient();
     const counts = await poll(db, client);
-    expect(counts).toEqual({ filingsNew: 4, signalsNew: 4, errors: 0 });
+    expect(counts).toEqual({ filingsNew: 6, signalsNew: 4, errors: 0 }); // 4 Form 4s, the 13D/A, the legacy SC 13G
     expect(archives()).toEqual([
       "synthetic_investor_buy_large.xml",
       "synthetic_investor_buy_small.xml",
       "synthetic_investor_excluded.xml",
       "synthetic_investor_buy_large_4a.xml",
+      "synthetic_13d_a_plus2.xml",
     ]);
     expect(fake.paths(LIST)).toHaveLength(1);
     expect(fake.paths("older.xml")).toEqual([]); // outside the 13-month window
     expect(db.prepare("SELECT form_type FROM filer_filing_deferred ORDER BY form_type").pluck().all()).toEqual(["13F-HR", "SC 13G", "SCHEDULE 13D/A"]);
     expect(db.prepare("SELECT backfill_done, last_error FROM filer_cursor WHERE filer_cik = ?").get(ACTIVIST_CIK)).toEqual({ backfill_done: 1, last_error: null });
-    expect(fake.paths("sc13g")).toEqual([]); // deferred filings are never fetched
+    expect(fake.paths("sc13g")).toEqual([]); // a legacy filing is stored from the list, never fetched
+    expect(fake.paths("primary_doc")).toEqual([]); // the 13F stays deferred
   });
 
   it("backfill never pushes, even for a buy above the threshold", async () => {
@@ -99,7 +101,7 @@ describe("filer polling", () => {
     // The issuer path stored it first.
     ingestFiling(db, { accession: "0009990099-26-000002", filedAt: "2026-11-19", issuerCik: "0009700001", xml: fixtureXml("synthetic_investor_buy_large.xml"), historical: true }, { now: NOW });
     const counts = await poll(db, client);
-    expect(counts.filingsNew).toBe(3);
+    expect(counts.filingsNew).toBe(5);
     expect(archives()).not.toContain("synthetic_investor_buy_large.xml");
     expect(db.prepare("SELECT count(*) FROM filing WHERE accession_no = '0009990099-26-000002'").pluck().get()).toBe(1);
     expect(db.prepare("SELECT count(*) FROM signal s JOIN filing f ON f.id = s.filing_id WHERE f.accession_no = '0009990099-26-000002'").pluck().get()).toBe(1);
@@ -131,7 +133,7 @@ describe("filer polling", () => {
     fake.rules = [{ match: LIST, status: 503, times: 1 }];
     const { client, waits } = testClient();
     const counts = await poll(db, client);
-    expect(counts.filingsNew).toBe(4);
+    expect(counts.filingsNew).toBe(6);
     expect(waits.length).toBeGreaterThan(0);
   });
 

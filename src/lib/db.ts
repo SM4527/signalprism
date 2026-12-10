@@ -39,7 +39,7 @@ export function migrate(db: Database.Database): void {
 }
 
 /** Tables whose foreign keys are verified right after a migration that rebuilds them. */
-const CHECKED_AFTER: Record<string, string[]> = { "0021_investors.sql": ["notification_log"] };
+const CHECKED_AFTER: Record<string, string[]> = { "0021_investors.sql": ["notification_log"], "0022_stakes.sql": ["notification_log"] };
 
 /** Latest applied migration file name, used as the schema version. */
 export function schemaVersion(db: Database.Database): string {
