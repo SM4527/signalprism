@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { SecPaused, type SecClient } from "../sec/client.ts";
+import { followedFilers, pollFiler } from "./poll-filer.ts";
 import { pollCompany, type PollCounts, type PollOptions, type SecUrls } from "./poll-company.ts";
 
 export interface PollStatus {
@@ -60,9 +61,28 @@ export async function pollAll(
       }
     }
   }
+  // poll_run (and so the API's last_poll) keeps the watch-list counts only; investor filings are added to the return value.
+  const watch = { ...total };
+  // Followed investors: after the companies, same tick, same run, same client and pause.
+  if (!backoffUntil) {
+    for (const f of followedFilers(db)) {
+      try {
+        const c = await pollFiler(db, client, urls, f.filerCik, f.investorId, now, budgeted);
+        total.filingsNew += c.filingsNew;
+        total.signalsNew += c.signalsNew;
+        total.errors += c.errors;
+      } catch (e) {
+        total.errors++;
+        if (e instanceof SecPaused) {
+          backoffUntil = new Date(e.until).toISOString();
+          break;
+        }
+      }
+    }
+  }
   db.prepare(
     `UPDATE poll_run SET finished_at = ?, requests = ?, filings_new = ?, signals_new = ?, errors = ?, backoff_until = ?
      WHERE id = ?`,
-  ).run(new Date().toISOString(), client.requests - startRequests, total.filingsNew, total.signalsNew, total.errors, backoffUntil, run);
+  ).run(new Date().toISOString(), client.requests - startRequests, watch.filingsNew, watch.signalsNew, total.errors, backoffUntil, run);
   return total;
 }

@@ -35,6 +35,35 @@ export function form4Entries(body: string, since: string): Form4Entry[] {
   });
 }
 
+/** Forms a followed investor files that 10a only records (13D/13G/13F); 10b and 10c fetch and parse them. */
+const DEFERRED_FORM = /^(SCHEDULE 13[DG](\/A)?|SC 13[DG](\/A)?|13F-HR(\/A)?)$/;
+
+export interface FilerEntries {
+  /** Form 4 and 4/A entries in the window, same shape as a company's. */
+  form4: Form4Entry[];
+  /** 13D/13G/13F entries in the window: accession, form and date only. */
+  deferred: { accession: string; form: string; filedAt: string }[];
+}
+
+/**
+ * What a followed filer's own submissions list holds that M10 wants, filed on or after `since`. Everything else on the
+ * list (proxy material, 425, 13F-NT, Form 3...) is ignored. Throws on a surprise shape.
+ */
+export function filerEntries(body: string, since: string): FilerEntries {
+  const r = schema.parse(JSON.parse(body)).filings.recent;
+  const out: FilerEntries = { form4: [], deferred: [] };
+  r.accessionNumber.forEach((accession, i) => {
+    const filedAt = r.filingDate[i];
+    const form = r.form[i];
+    if (filedAt < since) return;
+    if (form === "4" || form === "4/A") {
+      const doc = r.primaryDocument[i].split("/").pop() ?? "";
+      out.form4.push({ accession, filedAt, doc: doc.endsWith(".xml") ? doc : null });
+    } else if (DEFERRED_FORM.test(form)) out.deferred.push({ accession, form, filedAt });
+  });
+  return out;
+}
+
 const PERIODIC = /^10-[KQ](\/A)?$/;
 
 /** The newest 10-Q, 10-K or amendment accession in a submissions body (latest filing date, then accession), or null. */

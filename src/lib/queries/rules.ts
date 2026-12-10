@@ -3,6 +3,8 @@ import type Database from "better-sqlite3";
 export interface NotificationConfig {
   pushoverEnabled: boolean;
   portfolioHint: string;
+  /** Followed-investor Form 4 buys at or above this many USD push (decimal string). */
+  investorF4MinValue: string;
   quietStart: string | null;
   quietEnd: string | null;
   digest: boolean;
@@ -19,6 +21,7 @@ export function loadNotificationConfig(db: Database.Database): NotificationConfi
   return {
     pushoverEnabled: !!r.pushover_enabled,
     portfolioHint: r.portfolio_hint as string,
+    investorF4MinValue: r.investor_f4_min_value as string,
     quietStart: r.quiet_start as string | null,
     quietEnd: r.quiet_end as string | null,
     digest: !!r.digest,

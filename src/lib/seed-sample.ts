@@ -121,6 +121,40 @@ function sampleInputs(db: Database.Database, today: string, fixtures: string): I
 }
 
 /**
+ * The sample stack's followed-investor Form 4s (M10): `tests/fixtures/sample/investor-manifest.json`, shifted by the same
+ * whole weeks as the main sample so the dates sit together. They go through the same ingest as a filer-list Form 4, so the
+ * investor is matched from the filing's owners; their issuers are followed, never on the watch list. Needs the investors
+ * seeded first. Does nothing when a followed-investor signal already exists. Returns the filings ingested.
+ */
+export async function seedSampleInvestorFilings(db: Database.Database, today: string, enricher: Enricher | null = null, fixtures = DEFAULT_FIXTURES): Promise<number> {
+  if (db.prepare("SELECT count(*) FROM signal WHERE investor_id IS NOT NULL").pluck().get() !== 0) return 0;
+  const shift = weekShiftDays(
+    (JSON.parse(readFileSync(join(fixtures, "sample", "manifest.json"), "utf8")) as Entry[])
+      .filter((e) => !e.ageDays)
+      .map((e) => ({ period: periodOf(readFileSync(join(fixtures, "form4", e.file), "utf8")), after: e.filedAfterDays ?? 1 })),
+    today,
+  );
+  const entries: (Entry & { live?: boolean; recent?: boolean })[] = JSON.parse(readFileSync(join(fixtures, "sample", "investor-manifest.json"), "utf8"));
+  const inputs: IngestInput[] = entries.map((e) => {
+    const raw = readFileSync(join(fixtures, "form4", e.file), "utf8");
+    // `recent` entries (the large buy and its 4/A) are placed so the buy is two days old: the live one stays inside the
+    // alert age window whatever the day of the week. Others keep the common shift.
+    const own = e.recent ? Math.round((Date.parse(addDays(today, -2)) - Date.parse("2026-11-18")) / 86_400_000) : shift;
+    const xml = raw.replace(DATE, (d) => addDays(d, own));
+    const period = periodOf(xml);
+    // Only the entries marked `live` are live; the rest are historical (as after a backfill). The sample's would-be pushes
+    // are the large buy and its 4/A (value doubled, so it pushes again).
+    return { accession: e.accession, issuerCik: "0009999001", filedAt: period ? addDays(period, e.filedAfterDays ?? 1) : today, xml, fromFilerCik: "0009999001", historical: !e.live };
+  });
+  const now = new Date(`${today}T12:00:00Z`);
+  for (const input of [...inputs].sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession))) {
+    const enrich = enricher ? await enricher.prepare({ filedAt: input.filedAt, xml: input.xml, now }) : undefined;
+    ingestFiling(db, input, { enrich, now });
+  }
+  return inputs.length;
+}
+
+/**
  * Mock mode never polls, so the sample's poll history is rebuilt on every startup relative to `now`:
  * an earlier run with one failed company, then a clean run (inserted last, so it is the latest).
  */

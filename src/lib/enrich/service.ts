@@ -303,7 +303,7 @@ export class Enricher {
       .prepare(
         `SELECT s.id, s.issuer_cik AS cik, f.filed_at, coalesce(c.ticker, f.ticker) AS ticker
          FROM signal s JOIN filing f ON f.id = s.filing_id LEFT JOIN company c ON c.cik = s.issuer_cik
-         WHERE s.superseded_by_filing_id IS NULL AND s.plan_kind IS NULL
+         WHERE s.superseded_by_filing_id IS NULL AND s.plan_kind IS NULL AND s.source = 'watchlist'
            AND NOT EXISTS (SELECT 1 FROM enrichment e WHERE e.signal_id = s.id)
          ORDER BY f.filed_at ${o.newestFirst ? "DESC" : "ASC"}, s.id ${o.newestFirst ? "DESC" : "ASC"}${o.limit === undefined ? "" : " LIMIT ?"}`,
       )

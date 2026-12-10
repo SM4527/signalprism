@@ -33,6 +33,12 @@ const base = z.object({
     PUSHOVER_URL: z.string().default(DEFAULT_PUSHOVER_URL),
     /** Seeds the Rules page setting on first start. */
     PUSH_PORTFOLIO_HINT: z.enum(["off", "flag", "detail"]).default("off"),
+    /** Seeds the followed-investor Form 4 threshold (USD) on first start; later changes live in `notification_config`. */
+    INVESTOR_F4_MIN_VALUE: z
+      .string()
+      .default("1000000")
+      .refine((v) => /^\d+(\.\d+)?$/.test(v.trim()), { message: "INVESTOR_F4_MIN_VALUE must be a non-negative decimal" })
+      .transform((v) => v.trim()),
     /** A signal whose filing is older than this many days at ingest is historical and never alerted. */
     ALERT_MAX_AGE_DAYS: z.coerce.number().int().min(0).default(3),
     /** Price and valuation snapshot per signal (PLAN 20). Never a reason to refuse to start. */

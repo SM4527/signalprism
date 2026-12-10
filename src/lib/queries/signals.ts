@@ -25,10 +25,12 @@ export interface SignalFilters {
   /** Hide round trips (a buy offset by a same-day sale). On by default. */
   hideRoundTrips: boolean;
   sort: "filed" | "score";
+  /** `watchlist`: only signals with source 'watchlist' (what the API serves until the investor screens); `all` adds followed investors' signals. */
+  sources: "watchlist" | "all";
 }
 
 export const DEFAULT_FILTERS: SignalFilters = {
-  days: DEFAULT_DAYS, minScore: 0, role: null, heldOnly: false, watchedOnly: true, matchesRule: false, hidePlan: true, hideRoundTrips: true, sort: "filed",
+  days: DEFAULT_DAYS, minScore: 0, role: null, heldOnly: false, watchedOnly: true, matchesRule: false, hidePlan: true, hideRoundTrips: true, sort: "filed", sources: "all",
 };
 
 export interface SignalListRow {
@@ -189,7 +191,7 @@ export function groupJoint(rows: SignalListRow[]): SignalListRow[] {
  * score), at most 200 rows. Filters apply to the grouped row (its highest role and score).
  */
 export function listSignals(db: Database.Database, f: SignalFilters, today: string): SignalListRow[] {
-  const watched = f.watchedOnly ? "AND c.active = 1" : "";
+  const watched = `${f.watchedOnly ? "AND c.active = 1" : ""} ${f.sources === "watchlist" ? "AND s.source = 'watchlist'" : ""}`;
   const rows = groupJoint(load(db, `AND f.filed_at >= ? ${watched}`, [addDays(today, -f.days)], NEWEST_FIRST))
     .filter((r) => r.score >= f.minScore)
     .filter((r) => !f.role || r.role === f.role)
@@ -203,12 +205,13 @@ export function listSignals(db: Database.Database, f: SignalFilters, today: stri
 
 /** Every live signal, joint filers grouped, newest filed first: the Score check reads scores, clusters and roles from here. */
 export function allLiveSignals(db: Database.Database): SignalListRow[] {
-  return groupJoint(load(db, "", [], NEWEST_FIRST));
+  // A followed investor's signals are not insider signals: they are not part of the Score check.
+  return groupJoint(load(db, "AND s.source = 'watchlist'", [], NEWEST_FIRST));
 }
 
 /** Every live signal of one company, joint filers grouped, newest filed first. */
-export function signalsForIssuer(db: Database.Database, issuerCik: string): SignalListRow[] {
-  return groupJoint(load(db, "AND s.issuer_cik = ?", [issuerCik], NEWEST_FIRST));
+export function signalsForIssuer(db: Database.Database, issuerCik: string, sources: "watchlist" | "all" = "all"): SignalListRow[] {
+  return groupJoint(load(db, `AND s.issuer_cik = ? ${sources === "watchlist" ? "AND s.source = 'watchlist'" : ""}`, [issuerCik], NEWEST_FIRST));
 }
 
 export interface AuditLine {
@@ -288,5 +291,6 @@ export function parseFilters(q: Record<string, string | string[] | undefined>): 
     // Unlike hideplan, hidden by default and shown only when rt=1 is sent ("Show round trips").
     hideRoundTrips: one("rt") !== "1",
     sort: one("sort") === "score" ? "score" : "filed",
+    sources: "all",
   };
 }

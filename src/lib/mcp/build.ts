@@ -117,7 +117,7 @@ const clusterItem = (c: ClusterDetail): ClusterItem => ({
 });
 
 export function buildSignals(db: Database.Database, q: z.infer<typeof SignalsQuery>, now: Date): SignalsResponse {
-  const filters = { ...DEFAULT_FILTERS, days: q.days, minScore: q.minScore, role: q.role ?? null, heldOnly: q.heldOnly, watchedOnly: q.watchedOnly, hidePlan: !q.includePlan, hideRoundTrips: !q.includeRoundTrips };
+  const filters = { ...DEFAULT_FILTERS, days: q.days, minScore: q.minScore, role: q.role ?? null, heldOnly: q.heldOnly, watchedOnly: q.watchedOnly, hidePlan: !q.includePlan, hideRoundTrips: !q.includeRoundTrips, sources: "watchlist" as const };
   const rows = listSignals(db, filters, etToday(now));
   return SignalsResponse.parse({
     as_of: etNow(now),
@@ -140,8 +140,11 @@ export function buildClusters(db: Database.Database, q: z.infer<typeof ClustersQ
 export function buildTicker(db: Database.Database, symbol: string, now: Date): TickerResponse | null {
   const company = resolveCompany(db, symbol);
   if (!company) return null;
+  // Until the investor screens (10e) the API knows only the watch list: an issuer that is only followed does not exist here.
+  const active = db.prepare("SELECT active FROM company WHERE cik = ?").pluck().get(company.cik) === 1;
+  if (!active && !db.prepare("SELECT 1 FROM signal WHERE issuer_cik = ? AND source = 'watchlist'").get(company.cik)) return null;
   const since = monthsBefore(etToday(now), 12);
-  const signals = signalsForIssuer(db, company.cik).filter((s) => s.filedAt >= since);
+  const signals = signalsForIssuer(db, company.cik, "watchlist").filter((s) => s.filedAt >= since);
   return TickerResponse.parse({
     as_of: etNow(now),
     ticker: company.ticker,
@@ -175,7 +178,7 @@ export function buildStatus(
     },
     last_success_at: lastSuccessAt && formatEt(lastSuccessAt),
     paused_until: pausedUntil && formatEt(pausedUntil),
-    parse_errors: parseErrors(db, 1_000_000).length,
+    parse_errors: parseErrors(db, 1_000_000, false).length,
     folioprismExposure,
     returns: (({ lastFinishedAt, ...counts }) => ({ lastFillAt: lastFinishedAt && formatEt(lastFinishedAt), ...counts }))(returnsApiStatus(db)),
   });

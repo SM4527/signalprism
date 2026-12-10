@@ -81,6 +81,52 @@ export function formatSignalAlert(s: SignalAlertInput, hint: PortfolioHint): Ale
   };
 }
 
+export interface InvestorAlertInput {
+  investor: string;
+  ticker: string | null;
+  issuerName: string | null;
+  owners: string[];
+  role: Role;
+  titleRaw: string | null;
+  shares: string;
+  avgPrice: string;
+  value: string;
+  pctIncrease: string | null;
+  newPosition: boolean;
+  txnDate: string;
+  filedAt: string;
+  /** Business days between the trade and the filing when it was late (more than 2), else null. */
+  lateDays: number | null;
+  heldVia: "direct" | "funds" | null;
+  badges: string[];
+  url: string;
+}
+
+/** `Icahn · buys ACME · $4.2M · Form 4`; the role goes in the title unless the investor is a plain 10% owner. Normal priority. */
+export function formatInvestorAlert(s: InvestorAlertInput, hint: PortfolioHint): Alert {
+  const name = s.ticker ?? s.issuerName ?? "Unknown";
+  const star = hint === "flag" && s.heldVia ? " ★" : "";
+  const buys = s.role === "HOLDER_10PCT" ? "buys" : `${ROLE_LABEL[s.role]} buys`;
+  const title = [s.investor, `${buys} ${name}${star}`, formatUsd(s.value), "Form 4"].join(" · ");
+  const increase = formatIncrease(s.pctIncrease, s.newPosition);
+  const who = `${s.owners.join(", ")}${s.titleRaw ? ` (${s.titleRaw})` : ""}`;
+  const lines = [
+    who,
+    `Role: ${ROLE_LABEL[s.role]}`,
+    `${formatShares(s.shares)} sh at $${s.avgPrice} = ${formatUsd(s.value)}${increase === "—" ? "" : ` · ${increase}`}`,
+    `Bought ${s.txnDate}, filed ${s.filedAt}`,
+    s.lateDays !== null ? `Late (${s.lateDays} business days)` : null,
+    s.badges.length ? s.badges.join(", ") : null,
+    hint === "detail" && s.heldVia ? heldText(s.heldVia) : null,
+  ];
+  return {
+    title: clip(title, LIMITS.title),
+    body: clip(lines.filter(Boolean).join("\n"), LIMITS.message),
+    url: clip(s.url, LIMITS.url),
+    priority: 0,
+  };
+}
+
 export interface ClusterAlertInput {
   ticker: string | null;
   issuerName: string | null;

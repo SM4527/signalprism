@@ -260,3 +260,14 @@ describe("delivery is at-least-once", () => {
     expect(status(db).map((r) => r.status)).toEqual(["sent", "held"]);
   });
 });
+
+describe("followed-investor rows", () => {
+  it("are sent like signals and share the daily cap with them", async () => {
+    const db = setup({ daily_cap: 1 });
+    hold(db, { kind: "investor", title: "Inv · buys ACME · $2M · Form 4" });
+    hold(db, { kind: "signal" });
+    const r = await run(db, NOON_ET);
+    expect(r.sent).toBe(1);
+    expect(status(db).map((s) => [s.status, s.digest])).toEqual([["sent", 0], ["held", 1]]); // the second waits for the summary
+  });
+});

@@ -106,3 +106,42 @@ Plan: `.notes/RETURNS_PLAN.md`. Work one step at a time (4a–4d), plan mode fir
 - Never run `fill-returns.ts` against the personal stack; the user does that (plan step 4f).
 
 **Release v0.5.0:** README gets a short "Returns after filing" section with the price-return and small-sample notes and the disclaimer. Screenshots from the sample stack only.
+
+## Followed investors (M10)
+
+Plan: `.notes/INVESTORS_PLAN.md` (revision 3). Work one step at a time (10a–10e), plan mode first, stop for review after each. Branch `m10-investors`.
+
+**What it is:** follow a short list of big investors by filer CIK (Pershing Square, Carl Icahn, TCI Fund Management, Abrams Capital): Schedule 13D/13G stakes, their Form 4 trades as 10% owners, and their latest 13F holdings. Alerts for 13D stakes and Form 4 buys, 13Gs per a global setting, and a +1 superinvestor badge on insider signals.
+
+**Not in M10 (plan section 15; don't build unless asked):** 13F quarter diffs and summary alerts, merging 13F-HR/A NEW HOLDINGS, per-investor alert settings, PrismBrief changes.
+
+**Source:** SEC EDGAR only (`submissions` JSON per filer CIK, filing index, 13D/13G XML, 13F primary doc and information table, `company_tickers.json`). Never OpenFIGI, Dataroma, WhaleWisdom or any other site. Same `SEC_USER_AGENT`, shared 8 req/s limiter, backoff and 403 pause.
+
+**Rules:**
+- Filer polling runs in the same poll tick, after company polling, under the lock row. `filer_cursor` per filer CIK; an idle cycle is one request per filer.
+- Dedup by accession number across issuer and filer paths; store a filing once.
+- A filing belongs to an investor when its filer CIK or any reporting-person CIK is in `investor_filer`. Joint groups count once.
+- Backfill (12 months of 13D/13G and Form 4, the latest 13F and any RESTATEMENT of it) is ingested oldest first and **never pushes**.
+- 13D/13G: parse only the XML form types (`SCHEDULE 13D`, `SCHEDULE 13D/A`, `SCHEDULE 13G`, `SCHEDULE 13G/A`). Take element names from the SEC spec/XSD in `.notes/` and the fixtures; if the spec is missing, stop and ask. Legacy `SC 13D`/`SC 13G`: metadata and link only, `is_legacy = 1`, never alerted.
+- Stake % = highest percent of class among the investor's reporting persons on that filing. Stake change compares with the previous structured filing for the same investor and issuer.
+- 13F: periods ending 2022-12-31 or later only; `value` in whole dollars (verify against the fixture). Holdings = `SH` rows without `putCall`, aggregated per CUSIP; put/call and PRN rows skipped. The latest of the original and any RESTATEMENT counts for a period; NEW HOLDINGS is stored with `applied = 0`, never merged. Only the latest period drives the badge and the Investor page. No quarter diffs.
+- CUSIP resolution order: 13D/13G filings → manual → exact normalized-name match (single match only, unconfirmed). Never guess when ambiguous; leave it unresolved.
+- **No per-investor alert settings:** investors have only `enabled`. Global settings: `INVESTOR_13G_MODE` (`off`/`digest`/`push`, default `digest`), `INVESTOR_F4_MIN_VALUE` (default $1M), the 13D/A threshold (1.0 pp, or dropping below 5%).
+- **Excluded issuers (`investor_excluded_issuer`):** seeded by ticker or CUSIP and resolved to issuer CIK; an entry that doesn't resolve goes to `investor_exclusion_unresolved` and is shown, never silently dropped. Excluded filings are still ingested and shown, but never trigger Form 4 alerts and never give the badge. One helper, `isExcluded(investorId, issuerCik)`. An exclusion applies only to that investor.
+- Form 4s from followed investors use the existing parser and rules for P lines (Table I, code P, price, 10b5-1 unchecked, round-trip filtering). Issuers not on the watch list get `active = 0`, `in_followed = 1`; signals carry `source = 'investor'`. Clusters stay watch-list only. Sells are shown, never alerted.
+- Superinvestor badge: +1 once, for new signals only, when an enabled investor (issuer not excluded for it) held the issuer in a 13F whose period ended within 135 days before `signal.txn_date`, or had an open 13D/13G stake (≥ 5%) on that date. Weight in the score config file. Never rescore stored signals. Add a superinvestor group to the Score check card.
+- Alerts use the existing rule/notification machinery: quiet hours, held queue, digest, shared daily cap, dedup, `PUSH_PORTFOLIO_HINT`, Pushover limits (title ≤ 250, body ≤ 1024, URL ≤ 512). 13F filings never alert.
+- All shares, values and percentages via `decimal.js`, stored as TEXT. Percentages as percentage strings.
+- Zod on every field; a surprise is `parse_error` on that filing and the poll continues.
+
+**Fixtures:** only four real ones (one filer submissions JSON, one `SCHEDULE 13D`, one `SCHEDULE 13G`, one 13F-HR with primary doc and information table) plus the spec, all saved by the user. Every other case in plan section 12 is a `synthetic_*` fixture you write, with made-up issuers, people and CIKs matching the `sample-activist` investor in `config/investors.sample.json`, each noted in the folder's `NOTES.md`.
+
+**Privacy:**
+- The investor list is public, but overlap with the user's holdings is personal: only boolean `onWatchlist`/`heldVia` in API and UI, never dollar holdings.
+- `config/investors.sample.json` is for the sample stack only; the personal stack's investors are configured on the Investors screen and live in the personal DB. Never read the personal stack's investor list.
+- Never choose fixtures or examples from the user's holdings, never ask what they hold.
+- Sample stack: seeded from `config/investors.sample.json` and fixtures; never calls sec.gov or Pushover.
+
+**API:** new fields and endpoints exactly as in plan section 11, with snapshot tests. Any shape change needs a prism-mcp acceptance release first, so stop and tell the user before changing it.
+
+**Release:** README gets a short "Followed investors" section (sources, 13F lag and US-only coverage, CUSIP review, exclusions, disclaimer). Screenshots from the sample stack only.

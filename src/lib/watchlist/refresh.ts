@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { Config } from "../config.ts";
+import { relabelWatchedIssuers } from "../investors/relabel.ts";
 import { recomputeIssuer } from "../signals/recompute.ts";
 import { upsertCompany } from "../store/companies.ts";
 import { ensureTickerMap } from "./ensure-ticker-map.ts";
@@ -66,6 +67,8 @@ export async function refreshFromFolioPrism(db: Database.Database, config: Confi
         if (cik) upsertCompany(db, { cik, ticker, name: nameOf(db, cik), source }, at.slice(0, 10));
       }
       db.prepare("UPDATE company SET active = (in_direct OR in_funds OR in_manual)").run();
+      // Followed-investor signals at issuers that just became watched join the watch list (leaving it changes nothing).
+      relabelWatchedIssuers(db, at.slice(0, 10));
       for (const [cik, f] of flags(db)) {
         const b = before.get(cik);
         if (!b || b.in_direct !== f.in_direct || b.in_funds !== f.in_funds) recomputeIssuer(db, cik, at.slice(0, 10));

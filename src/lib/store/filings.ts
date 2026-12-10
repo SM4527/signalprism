@@ -24,6 +24,17 @@ export function saveParseError(
   ).run(accession, issuerCik, filedAt, error);
 }
 
+/**
+ * A Form 4 from a filer's list that could not be fetched or parsed. `filing.issuer_cik` is NOT NULL and the issuer is
+ * unknown before parsing, so it goes to its own table. The accession counts as seen and is never retried.
+ */
+export function saveFilerParseError(db: Database.Database, accession: string, filerCik: string, filedAt: string, error: string): void {
+  const investorId = (db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(filerCik) as number | undefined) ?? null;
+  db.prepare("INSERT OR IGNORE INTO filer_parse_error (accession_no, filer_cik, investor_id, filed_at, error) VALUES (?, ?, ?, ?, ?)").run(
+    accession, filerCik, investorId, filedAt, error,
+  );
+}
+
 /** Store a parsed filing with its owners and every line (audit). Idempotent on accession. */
 export function saveFiling(
   db: Database.Database,

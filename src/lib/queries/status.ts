@@ -35,11 +35,14 @@ export function recentPollRuns(db: Database.Database, limit = 10): PollRunRow[] 
   }));
 }
 
-export function parseErrors(db: Database.Database, limit = 50): ParseErrorRow[] {
+export function parseErrors(db: Database.Database, limit = 50, includeFiler = true): ParseErrorRow[] {
+  // Filer-path failures have no issuer yet: their filer CIK is shown in the same column.
   const rows = db
     .prepare(
-      `SELECT accession_no, issuer_cik, filed_at, parse_error FROM filing
-       WHERE parse_error IS NOT NULL ORDER BY filed_at DESC, id DESC LIMIT ?`,
+      `SELECT accession_no, issuer_cik, filed_at, parse_error FROM (
+         SELECT accession_no, issuer_cik, filed_at, parse_error, id FROM filing WHERE parse_error IS NOT NULL
+         ${includeFiler ? "UNION ALL\n         SELECT accession_no, filer_cik, filed_at, error, 0 FROM filer_parse_error" : ""}
+       ) ORDER BY filed_at DESC, id DESC LIMIT ?`,
     )
     .all(limit) as { accession_no: string; issuer_cik: string; filed_at: string; parse_error: string }[];
   return rows.map((r) => ({ accession: r.accession_no, issuerCik: r.issuer_cik, filedAt: r.filed_at, error: r.parse_error }));
