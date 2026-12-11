@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Enricher } from "./enrich/service.ts";
 import { ingestBatch, ingestFiling, type IngestInput } from "./ingest.ts";
@@ -8,6 +8,7 @@ import { buildSignals } from "./signals/signal-builder.ts";
 import { normalizeTicker } from "./sec/ticker.ts";
 import { addDays } from "./signals/dates.ts";
 import { upsertCompany } from "./store/companies.ts";
+import { ingestF13Filing } from "./investors/f13-ingest.ts";
 import { ingestStakeFiling } from "./investors/stake-ingest.ts";
 
 export const DEFAULT_FIXTURES = join(process.cwd(), "tests", "fixtures");
@@ -179,7 +180,7 @@ const ACTIVIST_FILER = "0009999001";
  * `filedAgoDays` before `today` (the event date is the day before the filing), ingested oldest first through the same
  * code as a filer-list filing. Only the entries marked `live` can alert (the new 13D and the below-5% 13D/A push; the
  * 0.3 pp 13D/A and the 13G/A are digest entries); the rest are historical, as after a backfill. A filing without a file is a
- * legacy list entry. The alerts are stamped the day before `today`, so their digest summary is already due. Needs the
+ * legacy list entry. The immediate alerts are stamped the day before `today`; the digest rows two days before, so their summary is due at any startup hour. Needs the
  * investors seeded first. Does nothing when stake filings already exist. Returns the filings ingested.
  */
 export function seedSampleStakeFilings(db: Database.Database, today: string, fixtures = DEFAULT_FIXTURES): number {
@@ -199,6 +200,42 @@ export function seedSampleStakeFilings(db: Database.Database, today: string, fix
   });
   for (const { e, filedAt, xml } of items.sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.e.accession.localeCompare(b.e.accession))) {
     ingestStakeFiling(db, { accession: e.accession, filerCik: ACTIVIST_FILER, investorId, formType: e.form, filedAt, xml, historical: !e.live }, now);
+  }
+  // The digest is due after the first 08:00 ET following its rows' creation. Stamped two days back (15:00Z is 10:00 ET),
+  // that is yesterday 08:00 ET, already past at any startup hour of `today` (UTC), so the sample always logs the digest.
+  db.prepare("UPDATE notification_log SET created_at = ? WHERE kind = 'stake' AND status = 'held' AND digest = 1").run(`${addDays(today, -2)}T15:00:00.000Z`);
+  return entries.length;
+}
+
+const DASH_DATE = /\d{2}-\d{2}-\d{4}/g;
+
+/**
+ * The sample stack's followed-investor 13F filings (M10, 10c): `tests/fixtures/sample/f13-manifest.json`, the synthetic
+ * `tests/fixtures/f13/synthetic_*` folders with their period set `periodAgoDays` before `today` and filed `filedAgoDays`
+ * before it, ingested oldest first through the same code as a filer-list filing (so the older period is pruned, the
+ * RESTATEMENT replaces the period, NEW HOLDINGS is stored unapplied, the malformed ones are parse errors). A 13F never
+ * alerts. Run it after the 13D/13G seed (the 13dg CUSIP row) and before any insider signal is ingested: the badge is
+ * decided when a signal is created. Needs the investors seeded first. Does nothing when 13F filings already exist.
+ */
+export function seedSampleF13Filings(db: Database.Database, today: string, fixtures = DEFAULT_FIXTURES): number {
+  if (db.prepare("SELECT count(*) FROM f13_filing").pluck().get() !== 0) return 0;
+  const investorId = db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(ACTIVIST_FILER) as number | undefined;
+  if (investorId === undefined) return 0;
+  const entries: { dir: string; accession: string; form: string; periodAgoDays: number; filedAgoDays: number }[] = JSON.parse(
+    readFileSync(join(fixtures, "sample", "f13-manifest.json"), "utf8"),
+  );
+  const now = new Date(`${today}T12:00:00Z`);
+  const dash = (iso: string) => `${iso.slice(5, 7)}-${iso.slice(8, 10)}-${iso.slice(0, 4)}`;
+  const items = entries.map((e) => {
+    const period = dash(addDays(today, -e.periodAgoDays));
+    const read = (f: string) => {
+      const path = join(fixtures, "f13", e.dir, f);
+      return existsSync(path) ? readFileSync(path, "utf8").replace(DASH_DATE, period) : null;
+    };
+    return { e, filedAt: addDays(today, -e.filedAgoDays), primaryXml: read("primary_doc.xml")!, infoTableXml: read("infotable.xml") };
+  });
+  for (const { e, filedAt, primaryXml, infoTableXml } of items.sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.e.accession.localeCompare(b.e.accession))) {
+    ingestF13Filing(db, { accession: e.accession, filerCik: ACTIVIST_FILER, investorId, filedAt, primaryXml, infoTableXml }, now);
   }
   return entries.length;
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { openDb } from "@/lib/db";
 import { ingestFiling, type IngestInput } from "@/lib/ingest";
 import { seedInvestors, type InvestorSeed } from "@/lib/investors/seed";
@@ -43,3 +45,8 @@ export const notifications = (db: Db) =>
   db.prepare("SELECT kind, rule_id, signal_id, dedup_key, status, priority, payload_json FROM notification_log ORDER BY id").all() as {
     kind: string; rule_id: number | null; signal_id: number | null; dedup_key: string; status: string; priority: number; payload_json: string;
   }[];
+
+/** A 13F fixture document (`primary_doc.xml` or `infotable.xml`) from `tests/fixtures/f13/<dir>/`. */
+export function f13Xml(dir: string, file: "primary_doc.xml" | "infotable.xml"): string {
+  return readFileSync(join(process.cwd(), "tests", "fixtures", "f13", dir, file), "utf8");
+}

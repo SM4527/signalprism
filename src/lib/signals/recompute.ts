@@ -4,6 +4,7 @@ import { monthsBefore } from "./dates.ts";
 import { syncHeldVia } from "./held.ts";
 import { countsAsEarlierBuy } from "./plan.ts";
 import { isLive, loadIssuerRows, personKey, type SignalRow } from "./issuer-rows.ts";
+import { basisText, type SuperinvestorBasis } from "../investors/superinvestor.ts";
 import { scoreSignal } from "./score.ts";
 import { recomputeSupersession } from "./supersede.ts";
 
@@ -54,6 +55,7 @@ export function recomputeIssuer(db: Database.Database, issuerCik: string, anchor
       inCluster: inCluster.has(r.id),
       firstBuy: isFirstBuy(r, live),
       roundTrip: !!r.round_trip,
+      superinvestor: r.superinvestor_json ? basisText(JSON.parse(r.superinvestor_json) as SuperinvestorBasis[]) : null,
     });
     update.run(score, JSON.stringify(parts), r.id);
   }

@@ -9,6 +9,8 @@ export const MIN_N = 10;
 export interface CheckRow {
   score: number;
   inCluster: boolean;
+  /** The signal carries the stored superinvestor badge (new signals only, so older ones count as "not"). */
+  superinvestor: boolean;
   role: Role;
   returns: ReturnsView | null;
 }
@@ -34,6 +36,8 @@ const GROUPS: { label: string; test: (r: CheckRow) => boolean }[] = [
   { label: "Score ≤ 5", test: (r) => r.score <= 5 },
   { label: "In a cluster", test: (r) => r.inCluster },
   { label: "Not in a cluster", test: (r) => !r.inCluster },
+  { label: "Superinvestor-held", test: (r) => r.superinvestor },
+  { label: "Not superinvestor-held", test: (r) => !r.superinvestor },
   { label: "CEO or CFO", test: (r) => r.role === "CEO" || r.role === "CFO" },
   { label: "Other roles", test: (r) => r.role !== "CEO" && r.role !== "CFO" },
   { label: "All", test: () => true },

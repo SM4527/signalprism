@@ -78,4 +78,21 @@ describe("the sample stack's 13D/13G", () => {
     expect(text).not.toContain("6% → 8%"); // the +2 pp 13D/A is historical
     expect(db.prepare("SELECT status, count(*) AS n FROM notification_log WHERE kind = 'stake' GROUP BY status").all()).toEqual([{ status: "logged", n: 4 }]);
   });
+
+  // The digest is due after the first 08:00 ET following the rows' creation, so it must not depend on when the sample starts.
+  it.each([
+    ["00:30Z, 19:30 ET the evening before (after 19:00 ET)", "2026-12-10T00:30:00Z"],
+    ["04:00Z, 23:00 ET the evening before (after 19:00 ET)", "2026-12-10T04:00:00Z"],
+    ["10:00Z, 05:00 ET (before 08:00 ET)", "2026-12-10T10:00:00Z"],
+    ["12:59Z, 07:59 ET (before 08:00 ET)", "2026-12-10T12:59:00Z"],
+    ["23:30Z, 18:30 ET (after the digest time)", "2026-12-10T23:30:00Z"],
+  ])("the sample logs the digest of two alerts at startup %s", async (_label, at) => {
+    const db = await sampleDb();
+    seedSampleStakeFilings(db, TODAY);
+    const logged: string[] = [];
+    await deliverPending({ db, now: () => new Date(at), sender: null, logContent: (m) => logged.push(m) });
+    expect(logged.filter((m) => m.includes("SignalPrism digest · 2 alerts"))).toHaveLength(1);
+    expect(db.prepare("SELECT count(*) FROM notification_log WHERE kind = 'stake' AND status = 'held'").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT count(*) FROM notification_log WHERE kind = 'stake' AND digested_in IS NOT NULL").pluck().get()).toBe(2);
+  });
 });

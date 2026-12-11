@@ -13,6 +13,8 @@ export interface ScoreInput {
   inCluster: boolean;
   firstBuy: boolean;
   roundTrip?: boolean;
+  /** Investors and basis of the stored badge (`Pershing Square, 13F 2026-03-31`), or null: decided when the signal was created. */
+  superinvestor?: string | null;
 }
 
 export interface ScorePart {
@@ -64,6 +66,7 @@ export function scoreSignal(s: ScoreInput): Score {
   if (s.late) add("filed late", SCORE.late);
   if (s.planSuspected) add("10b5-1 suspected", SCORE.planSuspected);
   if (s.roundTrip) add("round trip", SCORE.roundTrip);
+  if (s.superinvestor) add(`Superinvestor-held (${s.superinvestor})`, SCORE.superinvestor);
 
   return { score: parts.reduce((n, p) => n + p.points, 0), parts };
 }

@@ -11,13 +11,15 @@ import { allLiveSignals } from "@/lib/queries/signals";
 import { loadReturnCandidates } from "@/lib/returns/eligibility";
 import { readInvestorSeed, seedInvestors } from "@/lib/investors/seed";
 import { ingestStakeFiling } from "@/lib/investors/stake-ingest";
+import { ingestF13Filing } from "@/lib/investors/f13-ingest";
+import { setManualCusip } from "@/lib/investors/cusip";
 import { seedSample, seedSampleInvestorFilings } from "@/lib/seed-sample";
 import { storeTickerMap } from "@/lib/sec/ticker-map";
 import { upsertCompany } from "@/lib/store/companies";
 import { fixtureXml } from "../sec/fixtures";
 import { FakeSec, NOW_ISO, testClient } from "../poll/fake-sec";
 import { FIXTURES } from "../signals/helpers";
-import { ACTIVIST_CIK, SMPLX_CIK, ingestInvestor, investorId, notifications, setupInvestorDb, type Db } from "./helpers";
+import { ACTIVIST_CIK, SMPLX_CIK, f13Xml, ingestInvestor, investorId, notifications, setupInvestorDb, type Db } from "./helpers";
 
 const NOW = new Date(NOW_ISO);
 const ACME = "0009000001";
@@ -70,6 +72,13 @@ describe("the API sees only source='watchlist'", () => {
   function build(withInvestor: boolean) {
     const db = setupInvestorDb();
     for (const cik of [ACME, "0009000006"]) upsertCompany(db, { cik, ticker: cik === ACME ? "ACMR" : "FLCN", name: null, source: "in_manual" }, "2026-11-01");
+    if (withInvestor) {
+      // 10c: a 13F of the followed investor that holds ACME, filed before the watch-list signals arrive: new signals at ACME
+      // get the +1 badge and nothing else about the API output changes.
+      storeTickerMap(db, JSON.stringify({ "0": { cik_str: 9000001, ticker: "ACMR", title: "Acme Robotics Corp" } }), NOW);
+      setManualCusip(db, "096710107", "ACMR", NOW);
+      ingestF13Filing(db, { accession: "F-1", filerCik: ACTIVIST_CIK, investorId: investorId(db), filedAt: "2026-10-15", primaryXml: f13Xml("synthetic_hr_mixed", "primary_doc.xml"), infoTableXml: f13Xml("synthetic_hr_mixed", "infotable.xml") }, NOW);
+    }
     ingestBatch(db, FIXTURES, { now: NOW });
     if (withInvestor) {
       for (const [file, acc] of [
@@ -91,20 +100,53 @@ describe("the API sees only source='watchlist'", () => {
   const A = build(false);
   const B = build(true);
 
+  const BADGE = /^Superinvestor-held \(/;
+  type Part = { label: string; points: number };
+  /** The output with each badged signal's `score` and `score_parts` as they would be without the badge; counts them. */
+  function unbadged(v: unknown, seen = { n: 0 }): unknown {
+    if (Array.isArray(v)) return v.map((x) => unbadged(x, seen));
+    if (v === null || typeof v !== "object") return v;
+    const o = v as Record<string, unknown>;
+    const parts = o.score_parts;
+    const badge = Array.isArray(parts) ? (parts as Part[]).filter((p) => BADGE.test(p.label)) : [];
+    if (badge.length > 0) {
+      expect(badge).toHaveLength(1);
+      expect(badge[0].points).toBe(1);
+      seen.n++;
+      return { ...Object.fromEntries(Object.entries(o).map(([k, x]) => [k, unbadged(x, seen)])), score: (o.score as number) - 1, score_parts: (parts as Part[]).filter((p) => !BADGE.test(p.label)) };
+    }
+    return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, unbadged(x, seen)]));
+  }
+  /** Keys and value types only (arrays: the set of element shapes), so a shape change shows even where values are allowed to differ. */
+  function shape(v: unknown): unknown {
+    if (Array.isArray(v)) return [...new Set(v.map((x) => JSON.stringify(shape(x))))].sort();
+    if (v === null) return "null";
+    if (typeof v === "object") return Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, shape(x)]).sort(([a], [b]) => String(a).localeCompare(String(b))));
+    return typeof v;
+  }
+  /** B (with investor filings and a 13F) against A: same shape, same output, except the +1 badge on badged signals. */
+  function same(b: unknown, a: unknown): number {
+    expect(shape(b)).toEqual(shape(a));
+    const seen = { n: 0 };
+    expect(unbadged(b, seen)).toEqual(a);
+    return seen.n;
+  }
+
   it("/signals is identical with and without investor filings (days=400, plan and round trips included)", () => {
     const q = { days: 400, minScore: 0, heldOnly: false, watchedOnly: false, includePlan: true, includeRoundTrips: true } as const;
     expect(B.prepare("SELECT count(*) FROM signal WHERE source = 'investor'").pluck().get()).toBeGreaterThan(0);
-    expect(buildSignals(B, q, NOW)).toEqual(buildSignals(A, q, NOW));
-    expect(buildSignals(B, { ...q, watchedOnly: true }, NOW)).toEqual(buildSignals(A, { ...q, watchedOnly: true }, NOW));
+    expect(same(buildSignals(B, q, NOW), buildSignals(A, q, NOW))).toBeGreaterThan(0); // the ACME signals carry the badge
+    expect(same(buildSignals(B, { ...q, watchedOnly: true }, NOW), buildSignals(A, { ...q, watchedOnly: true }, NOW))).toBeGreaterThan(0);
+    expect(B.prepare("SELECT count(*) FROM signal WHERE superinvestor_json IS NOT NULL AND source = 'investor'").pluck().get()).toBe(0);
   });
 
   it("/ticker is identical for a watch-list ticker and 404s for a followed-only one", () => {
-    expect(buildTicker(B, "ACMR", NOW)).toEqual(buildTicker(A, "ACMR", NOW));
+    expect(same(buildTicker(B, "ACMR", NOW), buildTicker(A, "ACMR", NOW))).toBeGreaterThan(0);
     for (const sym of ["IRWP", "LRKD", "MRLW", "PNCR", "SMPLX"]) expect(buildTicker(B, sym, NOW), sym).toBeNull();
   });
 
   it("/clusters and /status are identical (parse errors count filings only)", () => {
-    expect(buildClusters(B, { days: 400 }, NOW)).toEqual(buildClusters(A, { days: 400 }, NOW));
+    same(buildClusters(B, { days: 400 }, NOW), buildClusters(A, { days: 400 }, NOW));
     expect(buildStatus(B, "mock", NOW)).toEqual(buildStatus(A, "mock", NOW));
     expect(B.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(2); // the Form 4 and the 13D
   });

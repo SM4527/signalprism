@@ -35,6 +35,8 @@ export const DEFAULT_FILTERS: SignalFilters = {
 
 export interface SignalListRow {
   id: number;
+  /** A stored superinvestor badge (decided when the signal was created). Internal: not part of any API shape. */
+  superinvestor: boolean;
   ticker: string | null;
   issuerName: string | null;
   issuerCik: string;
@@ -80,7 +82,7 @@ const SELECT = `
          o.officer_title_raw AS title_raw,
          s.shares, s.value, s.avg_price, s.pct_increase, s.new_position, s.txn_date, f.filed_at, f.form_type,
          f.accession_no, s.score, s.score_parts_json, s.late, s.indirect, s.non_common, s.plan_suspected, s.plan_kind, s.round_trip, s.sold_same_day_shares,
-         s.held_via, s.footnotes_json,
+         s.held_via, s.footnotes_json, s.superinvestor_json,
          EXISTS (SELECT 1 FROM cluster_member m WHERE m.signal_id = s.id) AS in_cluster
   FROM signal s
   JOIN reporting_owner o ON o.id = s.owner_id
@@ -119,6 +121,7 @@ function toRow(r: Record<string, string | number | null>, matches: boolean): Sig
     soldSameDayShares: r.sold_same_day_shares as string,
     heldVia: r.held_via as SignalListRow["heldVia"],
     inCluster: !!r.in_cluster,
+    superinvestor: r.superinvestor_json !== null,
     footnotes: r.footnotes_json ? (JSON.parse(r.footnotes_json as string) as string[]) : [],
     matchesRule: matches,
     enrichment: null,

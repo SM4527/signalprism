@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { parseForm4 } from "./sec/form4-parser.ts";
 import { recomputeIssuer } from "./signals/recompute.ts";
 import { persistSignals } from "./signals/persist.ts";
+import { stampSuperinvestor } from "./investors/superinvestor.ts";
 import { buildSignals } from "./signals/signal-builder.ts";
 import { repushOnAmendment } from "./signals/supersede.ts";
 import { saveFilerParseError, saveFiling, saveParseError } from "./store/filings.ts";
@@ -83,6 +84,7 @@ export function ingestFiling(db: Database.Database, input: IngestInput, ctx: Ing
       markFollowedIssuer(db, { cik: form.issuerCik, ticker, name: form.issuerName }, (ctx.now ?? new Date()).toISOString());
     }
     const signalIds = persistSignals(db, saved.filingId, form.issuerCik, saved.ownerIds, signals, isHistorical(input, ctx), origin);
+    stampSuperinvestor(db, signalIds);
     const anchor = signals.map((s) => s.txnDate).sort().at(-1) ?? form.periodOfReport ?? input.filedAt;
     const { replaced, rows } = recomputeIssuer(db, form.issuerCik, anchor);
     const repushIds = signalIds.filter((id) => {

@@ -7,6 +7,8 @@ const schema = z.object({
       filingDate: z.array(z.string()),
       form: z.array(z.string()),
       primaryDocument: z.array(z.string()),
+      /** The period of a periodic report (a 13F's quarter end); empty or absent for most forms. */
+      reportDate: z.array(z.string()).optional(),
     }),
   }),
 });
@@ -35,14 +37,14 @@ export function form4Entries(body: string, since: string): Form4Entry[] {
   });
 }
 
-/** Forms a followed investor files that are recorded in `filer_filing_deferred`: 13D/13G (10b fetches them) and 13F (10c). */
+/** Forms a followed investor files that are recorded in `filer_filing_deferred`: 13D/13G (10b fetches them) and 13F (10c fetches the newest period only). */
 const DEFERRED_FORM = /^(SCHEDULE 13[DG](\/A)?|SC 13[DG](\/A)?|13F-HR(\/A)?)$/;
 
 export interface FilerEntries {
   /** Form 4 and 4/A entries in the window, same shape as a company's. */
   form4: Form4Entry[];
   /** 13D/13G/13F entries in the window: accession, form and date only. */
-  deferred: { accession: string; form: string; filedAt: string; doc: string | null }[];
+  deferred: { accession: string; form: string; filedAt: string; doc: string | null; reportDate: string | null }[];
 }
 
 /**
@@ -61,7 +63,7 @@ export function filerEntries(body: string, since: string): FilerEntries {
       out.form4.push({ accession, filedAt, doc: doc.endsWith(".xml") ? doc : null });
     } else if (DEFERRED_FORM.test(form)) {
       const doc = r.primaryDocument[i].split("/").pop() ?? "";
-      out.deferred.push({ accession, form, filedAt, doc: doc.endsWith(".xml") ? doc : null });
+      out.deferred.push({ accession, form, filedAt, doc: doc.endsWith(".xml") ? doc : null, reportDate: r.reportDate?.[i] || null });
     }
   });
   return out;

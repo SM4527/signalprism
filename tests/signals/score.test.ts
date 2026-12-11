@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scoreSignal, type ScoreInput } from "@/lib/signals/score";
+import { SCORE } from "@/lib/signals/score-config";
 import { openDb } from "@/lib/db";
 import { ingestFiling } from "@/lib/ingest";
 import { fixtureXml } from "../sec/fixtures";
@@ -9,6 +10,18 @@ const base: ScoreInput = {
   planSuspected: false, heldVia: null, inCluster: false, firstBuy: false,
 };
 const score = (o: Partial<ScoreInput>) => scoreSignal({ ...base, ...o }).score;
+
+describe("the superinvestor badge", () => {
+  it("adds the configured weight once, named by the stored basis; no basis adds nothing", () => {
+    const without = scoreSignal({ ...base, role: "CEO" });
+    const withBadge = scoreSignal({ ...base, role: "CEO", superinvestor: "Pershing Square, 13F 2026-03-31" });
+    expect(SCORE.superinvestor).toBe(1);
+    expect(withBadge.score).toBe(without.score + SCORE.superinvestor);
+    expect(withBadge.parts.at(-1)).toEqual({ label: "Superinvestor-held (Pershing Square, 13F 2026-03-31)", points: 1 });
+    expect(scoreSignal({ ...base, role: "CEO", superinvestor: null })).toEqual(without);
+    expect(scoreSignal({ ...base, role: "CEO" })).toEqual(without);
+  });
+});
 
 describe("scoreSignal", () => {
   it("scores the role", () => {
