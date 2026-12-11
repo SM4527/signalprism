@@ -35,6 +35,26 @@ export function recentPollRuns(db: Database.Database, limit = 10): PollRunRow[] 
   }));
 }
 
+export interface FilerParseErrorRow {
+  accession: string;
+  filerCik: string;
+  investor: string | null;
+  filedAt: string;
+  error: string;
+}
+
+/** Filings of followed investors' filers that could not be fetched or parsed (Form 4, 13D/13G, 13F); never retried. */
+export function filerParseErrors(db: Database.Database, limit = 50): FilerParseErrorRow[] {
+  return (
+    db
+      .prepare(
+        `SELECT e.accession_no, e.filer_cik, i.display_name, e.filed_at, e.error
+         FROM filer_parse_error e LEFT JOIN investor i ON i.id = e.investor_id ORDER BY e.filed_at DESC, e.accession_no DESC LIMIT ?`,
+      )
+      .all(limit) as { accession_no: string; filer_cik: string; display_name: string | null; filed_at: string; error: string }[]
+  ).map((r) => ({ accession: r.accession_no, filerCik: r.filer_cik, investor: r.display_name, filedAt: r.filed_at, error: r.error }));
+}
+
 export function parseErrors(db: Database.Database, limit = 50, includeFiler = true): ParseErrorRow[] {
   // Filer-path failures have no issuer yet: their filer CIK is shown in the same column.
   const rows = db

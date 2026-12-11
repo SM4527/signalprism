@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ClustersResponse, SignalsResponse, StatusResponse, TickerResponse } from "@/lib/mcp/schemas";
+import { ClustersResponse, InvestorResponse, InvestorsResponse, SignalsResponse, StatusResponse, TickerResponse } from "@/lib/mcp/schemas";
 
 const DIR = join(process.cwd(), "tests", "fixtures", "mcp");
 const read = (name: string) => JSON.parse(readFileSync(join(DIR, name), "utf8"));
@@ -15,6 +15,10 @@ describe("captured fixtures match the exported schemas", () => {
     ["clusters.json", ClustersResponse],
     ["ticker-IRBR.json", TickerResponse],
     ["ticker-GSBD.json", TickerResponse],
+    ["investors.json", InvestorsResponse],
+    ["investor-sample-activist.json", InvestorResponse],
+    ["signals-all-sources.json", SignalsResponse],
+    ["ticker-SMPLX.json", TickerResponse],
   ] as const)("%s", (file, schema) => {
     expect(schema.safeParse(read(file)).success).toBe(true);
   });
@@ -44,5 +48,30 @@ describe("the captured fixtures carry the returns cases prism-mcp must parse", (
     const r = read("status.json").returns;
     expect(Object.keys(r)).toEqual(["lastFillAt", "ok30", "ok90", "pending", "unavailable"]);
     expect(r.lastFillAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET$/);
+  });
+});
+
+describe("the captured fixtures carry the followed-investor cases prism-mcp must parse", () => {
+  it("signals-all-sources.json has a badged signal, an investor-source signal and watch-list signals", () => {
+    const s = read("signals-all-sources.json").signals as { source: string; investor_id: number | null; superinvestor: { investors: string[]; basis: string } | null }[];
+    expect(s.some((x) => x.source === "investor" && x.investor_id !== null)).toBe(true);
+    expect(s.some((x) => x.source === "watchlist" && x.investor_id === null)).toBe(true);
+    expect(s.some((x) => x.superinvestor !== null && /^(13F \d{4}-\d{2}-\d{2}|13D)$/.test(x.superinvestor.basis))).toBe(true);
+  });
+  it("the default signal and ticker fixtures are watch-list signals (a Superinvestor badge is allowed), with filters.source = watchlist", () => {
+    for (const x of read("signals.json").signals) expect(x).toMatchObject({ source: "watchlist", investor_id: null });
+    expect(read("ticker-IRBR.json").investors).toBeNull();
+    expect(read("signals.json").filters.source).toBe("watchlist");
+  });
+  it("ticker-SMPLX.json marks the excluded pair; status.json carries the investors counts", () => {
+    expect(read("ticker-SMPLX.json").investors.some((i: { excluded: boolean }) => i.excluded)).toBe(true);
+    expect(Object.keys(read("status.json").investors)).toEqual(["followed", "lastPollAt", "unresolvedCusips", "unresolvedExclusions", "parseErrors"]);
+  });
+  it("investor-sample-activist.json has stakes, trades, holdings and excluded issuers", () => {
+    const r = read("investor-sample-activist.json");
+    expect(r.stakes.length).toBeGreaterThan(0);
+    expect(r.trades.length).toBeGreaterThan(0);
+    expect(r.f13.holdings.length).toBeGreaterThan(0);
+    expect(r.excludedIssuers.length).toBeGreaterThan(0);
   });
 });

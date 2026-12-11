@@ -101,3 +101,24 @@ export function saveNotifications(db: Database.Database, form: FormData): string
   ).run(+n.pushoverEnabled, n.portfolioHint, n.quietStart || null, n.quietEnd || null, +n.digest, n.digestTime, n.dailyCap);
   return "Notification settings saved.";
 }
+
+const investorAlertSchema = z.object({
+  investorF4MinValue: money,
+  investor13daMinPp: percent,
+  investor13gMode: z.enum(["off", "digest", "push"]),
+});
+
+/** Validate and store the global investor alert settings (no per-investor settings exist). */
+export function saveInvestorAlerts(db: Database.Database, form: FormData): string {
+  const parsed = investorAlertSchema.safeParse({
+    investorF4MinValue: text(form, "investorF4MinValue"),
+    investor13daMinPp: text(form, "investor13daMinPp"),
+    investor13gMode: text(form, "investor13gMode"),
+  });
+  if (!parsed.success) fail(parsed.error);
+  const n = parsed.data;
+  db.prepare("UPDATE notification_config SET investor_f4_min_value = ?, investor_13da_min_pp = ?, investor_13g_mode = ? WHERE id = 1").run(
+    n.investorF4MinValue, n.investor13daMinPp, n.investor13gMode,
+  );
+  return "Investor alert settings saved.";
+}

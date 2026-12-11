@@ -69,6 +69,16 @@ export const ReturnsItem = z.strictObject({
   horizons: z.array(ReturnsHorizonItem),
 });
 
+/**
+ * Followed-investor additions (SignalPrism 0.6.0). Top-level keys follow the casing of the object they join (signal items are
+ * snake_case, status is camelCase); nested objects and the new endpoints are camelCase. Only the booleans/labels
+ * `onWatchlist` and `heldVia` describe the user's portfolio, never amounts. Investor positions are public filing data.
+ */
+export const SuperinvestorItem = z.strictObject({
+  investors: z.array(z.string()).describe("Display names of the followed investors behind the badge, sorted"),
+  basis: z.string().describe('"13F 2026-09-30" (period end of the latest 13F, when any investor qualifies by 13F) or "13D" (open 13D/13G stake only)'),
+});
+
 export const SignalItem = z.strictObject({
   ticker: z.string().nullable(),
   company: z.string().nullable(),
@@ -96,6 +106,9 @@ export const SignalItem = z.strictObject({
   sec_url: z.string().describe("Link to the filing index on SEC EDGAR"),
   enrichment: EnrichmentItem.nullable().describe("Price and valuation snapshot taken when the signal was stored; null when absent"),
   returns: ReturnsItem.nullable().describe("Past price returns after the filing; null for plan buys, round trips and superseded signals"),
+  source: z.enum(["watchlist", "investor"]).describe("watchlist: an insider of a watch-list company; investor: a followed investor's own Form 4 buy"),
+  investor_id: z.number().int().nullable().describe("Followed investor behind an investor-source signal; null otherwise"),
+  superinvestor: SuperinvestorItem.nullable().describe("Superinvestor-held badge decided when the signal was created; null without one"),
 });
 
 export const SignalsResponse = z.strictObject({
@@ -105,9 +118,10 @@ export const SignalsResponse = z.strictObject({
     min_score: z.number().int(),
     role: role.nullable(),
     held_only: z.boolean(),
-    watched_only: z.boolean().describe("Only companies currently active on the watch list; on by default, off adds signals of removed companies"),
+    watched_only: z.boolean().describe("Only companies currently active on the watch list; on by default, off adds signals of removed companies; applies only when source is watchlist"),
     include_plan: z.boolean().describe("Include plan buys (10b5-1, ESPP, DRIP, 401(k)); off by default"),
     include_round_trips: z.boolean().describe("Include round trips (a purchase offset by a same-day sale); off by default"),
+    source: z.enum(["watchlist", "investor", "all"]).describe("Which signals: the watch list (default), followed investors' own buys, or both"),
   }),
   count: z.number().int(),
   truncated: z.boolean().describe("True when the 200-row cap was reached, so older or lower rows may be missing"),
@@ -139,6 +153,110 @@ export const ClustersResponse = z.strictObject({
   clusters: z.array(ClusterItem),
 });
 
+export const IssuerItem = z.strictObject({
+  cik: z.string().nullable(),
+  ticker: z.string().nullable(),
+  name: z.string().nullable(),
+  onWatchlist: z.boolean().describe("The company is on the watch list (boolean only)"),
+  heldVia: heldVia,
+});
+
+export const StakeItem = z.strictObject({
+  accession: z.string(),
+  formType: z.string().describe('"SCHEDULE 13D", "SCHEDULE 13D/A", "SCHEDULE 13G", "SCHEDULE 13G/A" or a legacy "SC 13D"/"SC 13G" form'),
+  issuer: IssuerItem,
+  stakePct: z.string().nullable().describe("Highest percent of class among the investor's reporting persons, percent as decimal string; null for a legacy filing"),
+  prevStakePct: z.string().nullable().describe("Percent of the investor's previous structured filing for the same issuer; null when none"),
+  eventDate: etDate("Date of the event that required the filing").nullable(),
+  filedAt: etDate("SEC filing date"),
+  isLegacy: z.boolean().describe("Legacy SC 13D/13G: link only, never alerted"),
+  excluded: z.boolean().describe("The issuer is excluded for this investor: shown, never alerted, never a badge"),
+  secUrl: z.string(),
+});
+
+export const TradeItem = z.strictObject({
+  accession: z.string(),
+  issuer: IssuerItem,
+  ownerName: z.string(),
+  side: z.enum(["buy", "sell"]),
+  txnDate: etDate("Transaction date").nullable(),
+  filedAt: etDate("SEC filing date"),
+  shares: z.string(),
+  price: usd("Price per share"),
+  valueUsd: usd("Shares x price"),
+  plan10b51: z.boolean(),
+  excluded: z.boolean(),
+  secUrl: z.string(),
+});
+
+export const HoldingItem = z.strictObject({
+  cusip: z.string(),
+  nameOfIssuer: z.string(),
+  issuer: IssuerItem.describe("Resolved company; cik, ticker and onWatchlist are null/false when the CUSIP is unresolved"),
+  shares: z.string(),
+  valueUsd: usd("Reported value"),
+  pctOfPortfolio: z.string().describe("Percent of the reported 13F portfolio, 4 decimals"),
+  excluded: z.boolean(),
+});
+
+const FilerItem = z.strictObject({ cik: z.string(), label: z.string().nullable() });
+
+export const InvestorSummaryItem = z.strictObject({
+  slug: z.string(),
+  displayName: z.string(),
+  style: z.string().nullable(),
+  enabled: z.boolean(),
+  filers: z.array(FilerItem),
+  latest13f: z.strictObject({ period: etDate("Period of report"), filedAt: etDate("Filed") }).nullable(),
+  openStakes: z.number().int().describe("Issuers where the last structured 13D/13G filing is at least 5% of the class"),
+  lastActivity: etDate("Newest stake, Form 4 or 13F filing").nullable(),
+  recent: z.strictObject({ stakes: z.array(StakeItem), trades: z.array(TradeItem) }).describe("Filed within the requested days"),
+});
+
+export const InvestorsResponse = z.strictObject({
+  asOf: asOf,
+  days: z.number().int(),
+  investors: z.array(InvestorSummaryItem),
+});
+
+export const InvestorResponse = z.strictObject({
+  asOf: asOf,
+  slug: z.string(),
+  displayName: z.string(),
+  style: z.string().nullable(),
+  enabled: z.boolean(),
+  filers: z.array(FilerItem),
+  stakes: z.array(StakeItem).describe("Newest first, at most 200"),
+  trades: z.array(TradeItem).describe("Form 4 buys and sells, newest first, at most 100; sells are never alerted"),
+  f13: z
+    .strictObject({
+      period: etDate("Period of report of the latest 13F"),
+      filedAt: etDate("Filed"),
+      totalValueUsd: usd("Reported portfolio value"),
+      holdingCount: z.number().int(),
+      holdings: z.array(HoldingItem).describe("Top 50 by value"),
+      newHoldingsPending: z.boolean().describe("A 13F-HR/A NEW HOLDINGS for the period is stored but not merged"),
+    })
+    .nullable()
+    .describe("A 13F is a past position up to 45 days old, not a recommendation"),
+  excludedIssuers: z.array(z.strictObject({ issuer: IssuerItem, addedBy: z.enum(["ticker", "cusip", "manual"]), sourceValue: z.string().nullable() })),
+  unresolvedExclusions: z.array(z.string()).describe("Exclusions that did not resolve to a company yet"),
+});
+
+export const BigInvestorItem = z.strictObject({
+  slug: z.string(),
+  displayName: z.string(),
+  excluded: z.boolean().describe("The issuer is excluded for this investor (stored and shown, never alerted, never a badge)"),
+  stake: z
+    .strictObject({
+      formType: z.string(), stakePct: z.string(), prevStakePct: z.string().nullable(), filedAt: etDate("Filed"), eventDate: etDate("Event").nullable(), secUrl: z.string(),
+    })
+    .nullable()
+    .describe("Open stake: last structured 13D/13G filing at or above 5%"),
+  f13: z.strictObject({ period: etDate("Period of report"), shares: z.string(), valueUsd: usd("Reported value") }).nullable().describe("Holding in the latest 13F"),
+  trades: z.array(TradeItem),
+});
+
 export const TickerResponse = z.strictObject({
   as_of: asOf,
   ticker: z.string(),
@@ -149,6 +267,7 @@ export const TickerResponse = z.strictObject({
   round_trip_count: z.number().int().describe("How many of the signals are round trips (kept here, flagged)"),
   signals: z.array(SignalItem).describe("Includes plan buys, flagged by a plan:<kind> badge"),
   clusters: z.array(ClusterItem),
+  investors: z.array(BigInvestorItem).nullable().describe("Big investors card: enabled followed investors with a stake, a 13F holding or Form 4 trades here; null when none"),
 });
 
 export const StatusResponse = z.strictObject({
@@ -179,8 +298,23 @@ export const StatusResponse = z.strictObject({
       unavailable: z.number().int().describe("Horizon rows with no return and a reason, 30 and 90 days together"),
     })
     .describe("Returns after filing: counts of horizon rows, never the numbers"),
+  investors: z
+    .strictObject({
+      followed: z.number().int().describe("Enabled followed investors"),
+      lastPollAt: etTime("Last filer poll").nullable(),
+      unresolvedCusips: z.number().int(),
+      unresolvedExclusions: z.number().int(),
+      parseErrors: z.number().int().describe("Filer filings stored as a parse error"),
+    })
+    .describe("Followed investors: counts only"),
 });
 
+export type InvestorsResponse = z.infer<typeof InvestorsResponse>;
+export type InvestorResponse = z.infer<typeof InvestorResponse>;
+export type BigInvestorItem = z.infer<typeof BigInvestorItem>;
+export type StakeItem = z.infer<typeof StakeItem>;
+export type TradeItem = z.infer<typeof TradeItem>;
+export type IssuerItem = z.infer<typeof IssuerItem>;
 export type EnrichmentItem = z.infer<typeof EnrichmentItem>;
 export type ReturnsItem = z.infer<typeof ReturnsItem>;
 export type SignalItem = z.infer<typeof SignalItem>;

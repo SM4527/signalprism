@@ -17,7 +17,7 @@ describe("GET /api/mcp/signals", () => {
     expect(status).toBe(200);
     const parsed = SignalsResponse.parse(body);
     expect(parsed.as_of).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET$/);
-    expect(parsed.filters).toEqual({ days: 30, min_score: 0, role: null, held_only: false, watched_only: true, include_plan: false, include_round_trips: false });
+    expect(parsed.filters).toEqual({ days: 30, min_score: 0, role: null, held_only: false, watched_only: true, include_plan: false, include_round_trips: false, source: "watchlist" });
     expect(parsed.count).toBe(parsed.signals.length);
     expect(parsed.count).toBeGreaterThan(0);
   });

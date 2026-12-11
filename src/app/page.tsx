@@ -59,6 +59,14 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
           </select>
         </label>
         <label className="flex items-center gap-1">
+          Source
+          <select name="source" defaultValue={filters.sources} className={field} aria-label="Source">
+            <option value="watchlist">Watch list</option>
+            <option value="investor">Investors</option>
+            <option value="all">All</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-1">
           Sort
           <select name="sort" defaultValue={filters.sort} className={field}>
             <option value="filed">Newest filed</option>
@@ -69,8 +77,18 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
           <input name="held" type="checkbox" value="1" defaultChecked={filters.heldOnly} /> Held now
         </label>
         <label className="flex items-center gap-1">
-          <input name="watched" type="hidden" value="0" />
-          <input name="watched" type="checkbox" value="1" defaultChecked={filters.watchedOnly} /> Watched only
+          {filters.sources === "watchlist" ? (
+            <>
+              <input name="watched" type="hidden" value="0" />
+              <input name="watched" type="checkbox" value="1" defaultChecked={filters.watchedOnly} /> Watched only
+            </>
+          ) : (
+            <span title="Applies to the watch-list source only; it is ignored for Investors and All" data-testid="watched-disabled">
+              {/* Disabled boxes are not submitted: keep the setting so it is still there when Source goes back to the watch list. */}
+              <input name="watched" type="hidden" value={filters.watchedOnly ? "1" : "0"} />
+              <input type="checkbox" disabled defaultChecked={filters.watchedOnly} aria-label="Watched only" /> Watched only
+            </span>
+          )}
         </label>
         <label className="flex items-center gap-1">
           <input name="rule" type="checkbox" value="1" defaultChecked={filters.matchesRule} /> Matches default rule

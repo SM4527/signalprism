@@ -44,6 +44,12 @@ fetch "clusters?days=400" clusters.json
 # (price provider has no data: unavailable, not_found). Both must exist on the sample stack.
 tickers="IRBR GSBD"
 for t in $tickers; do fetch "ticker/$t" "ticker-$t.json"; done
+# Followed investors (SignalPrism 0.6.0): the sample-activist investor, every source on signals, and SMPLX, an issuer the
+# investor excludes and that is not on the watch list (served only with source=all).
+fetch "investors?days=400" investors.json
+fetch "investor/sample-activist" investor-sample-activist.json
+fetch "signals?days=400&source=all" signals-all-sources.json
+fetch "ticker/SMPLX?source=all" ticker-SMPLX.json
 
 for f in "$tmp"/*.json; do mv -f "$f" "$out/$(basename "$f")"; done
-echo "captured status, signals, clusters, ticker-IRBR, ticker-GSBD"
+echo "captured status, signals, clusters, ticker-IRBR, ticker-GSBD, investors, investor-sample-activist, signals-all-sources, ticker-SMPLX"

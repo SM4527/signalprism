@@ -95,7 +95,7 @@ describe("parseFilters", () => {
   });
   it("reads valid values", () => {
     expect(parseFilters({ days: "90", min: "4", role: "CFO", held: "1", rule: "1", sort: "score", hideplan: ["0", "1"] })).toEqual({
-      days: 90, minScore: 4, role: "CFO", heldOnly: true, watchedOnly: true, matchesRule: true, hidePlan: true, hideRoundTrips: true, sort: "score", sources: "all",
+      days: 90, minScore: 4, role: "CFO", heldOnly: true, watchedOnly: true, matchesRule: true, hidePlan: true, hideRoundTrips: true, sort: "score", sources: "watchlist",
     });
   });
 

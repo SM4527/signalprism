@@ -70,7 +70,7 @@ describe("the sample stack's 13F", () => {
     const without = await sampleDb(false);
     const withF13 = await sampleDb();
     expect(allLiveSignals(without).some((s) => s.superinvestor)).toBe(false);
-    const strip = (db: typeof without) => allLiveSignals(db).map((s) => ({ ...s, id: 0, superinvestor: false, score: 0, parts: [] }));
+    const strip = (db: typeof without) => allLiveSignals(db).map((s) => ({ ...s, id: 0, superinvestor: false, superinvestorBasis: null, score: 0, parts: [] }));
     expect(strip(withF13)).toEqual(strip(without));
   });
 

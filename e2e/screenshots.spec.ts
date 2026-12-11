@@ -16,15 +16,27 @@ const pages = [
   { name: "watchlist", path: "/watchlist", fullPage: true },
   { name: "rules", path: "/rules" },
   { name: "status", path: "/status" },
+  // Followed investors (0.6.0): the tab, one Investor page, the ticker card and Signals with the Superinvestor badge.
+  { name: "investors", path: "/investors", fullPage: true },
+  { name: "investor", path: "/investors/sample-activist", fullPage: true },
+  { name: "big-investors", path: "/ticker/BFLD", target: "big-investors", notExcluded: true },
+  // Watch list, score 8 and up, best first: four signals, and the badged BFLD one is the fourth, so it is in frame.
+  { name: "signals-superinvestor", path: "/?days=365&min=8&sort=score&source=watchlist", rows: 4, badgeTicker: "BFLD" },
 ];
 
-type Shot = { name: string; path: string; fullPage?: boolean; target?: string; cookie?: string; rows?: number; returnsCells?: boolean; within?: string };
+type Shot = { badgeTicker?: string; notExcluded?: boolean; name: string; path: string; fullPage?: boolean; target?: string; cookie?: string; rows?: number; returnsCells?: boolean; within?: string };
 
-for (const { name, path, fullPage, target, cookie, rows, returnsCells, within } of pages as Shot[]) {
+for (const { name, path, fullPage, target, cookie, rows, returnsCells, within, badgeTicker, notExcluded } of pages as Shot[]) {
   test(`screenshot ${name}`, async ({ page, context }) => {
     if (cookie) await context.addCookies([{ name: "sp_cols", value: cookie, url: "http://127.0.0.1:8500" }]);
     await page.goto(path);
     await expect(page.getByText("SAMPLE DATA")).toBeVisible();
+    if (badgeTicker) {
+      // The shot must show the Superinvestor badge: its row has to be on the page, and the badge visible, before the shot.
+      const row = page.locator("tbody tr").filter({ hasText: badgeTicker }).filter({ has: page.getByTestId("superinvestor-badge") });
+      await expect(row.first(), `${badgeTicker} row with the Superinvestor badge`).toBeVisible();
+    }
+    if (notExcluded) await expect(page.getByTestId("big-investors"), "a non-excluded holding").not.toContainText("Excluded");
     if (returnsCells) {
       // The shot must show all three kinds of cell, at both horizons.
       for (const id of ["col-ret30", "col-ret90"]) {

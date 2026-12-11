@@ -124,16 +124,24 @@ describe("the API sees only source='watchlist'", () => {
     if (typeof v === "object") return Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, shape(x)]).sort(([a], [b]) => String(a).localeCompare(String(b))));
     return typeof v;
   }
-  /** B (with investor filings and a 13F) against A: same shape, same output, except the +1 badge on badged signals. */
+  /** The 10e additions that legitimately differ with investor data: the badge detail, the Big investors card, status counts. */
+  function withoutInvestorFields(v: unknown): unknown {
+    if (Array.isArray(v)) return v.map(withoutInvestorFields);
+    if (v === null || typeof v !== "object") return v;
+    return Object.fromEntries(
+      Object.entries(v as object).filter(([k]) => k !== "superinvestor" && k !== "investors").map(([k, x]) => [k, withoutInvestorFields(x)]),
+    );
+  }
+  /** B (with investor filings and a 13F) against A: same shape, same output, except the +1 badge on badged signals and the 10e investor fields. */
   function same(b: unknown, a: unknown): number {
-    expect(shape(b)).toEqual(shape(a));
+    expect(shape(withoutInvestorFields(b))).toEqual(shape(withoutInvestorFields(a)));
     const seen = { n: 0 };
-    expect(unbadged(b, seen)).toEqual(a);
+    expect(withoutInvestorFields(unbadged(b, seen))).toEqual(withoutInvestorFields(a));
     return seen.n;
   }
 
   it("/signals is identical with and without investor filings (days=400, plan and round trips included)", () => {
-    const q = { days: 400, minScore: 0, heldOnly: false, watchedOnly: false, includePlan: true, includeRoundTrips: true } as const;
+    const q = { days: 400, minScore: 0, heldOnly: false, watchedOnly: false, includePlan: true, includeRoundTrips: true, source: "watchlist" } as const;
     expect(B.prepare("SELECT count(*) FROM signal WHERE source = 'investor'").pluck().get()).toBeGreaterThan(0);
     expect(same(buildSignals(B, q, NOW), buildSignals(A, q, NOW))).toBeGreaterThan(0); // the ACME signals carry the badge
     expect(same(buildSignals(B, { ...q, watchedOnly: true }, NOW), buildSignals(A, { ...q, watchedOnly: true }, NOW))).toBeGreaterThan(0);
@@ -147,7 +155,7 @@ describe("the API sees only source='watchlist'", () => {
 
   it("/clusters and /status are identical (parse errors count filings only)", () => {
     same(buildClusters(B, { days: 400 }, NOW), buildClusters(A, { days: 400 }, NOW));
-    expect(buildStatus(B, "mock", NOW)).toEqual(buildStatus(A, "mock", NOW));
+    expect(withoutInvestorFields(buildStatus(B, "mock", NOW))).toEqual(withoutInvestorFields(buildStatus(A, "mock", NOW)));
     expect(B.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(2); // the Form 4 and the 13D
   });
 

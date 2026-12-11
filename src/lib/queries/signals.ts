@@ -1,12 +1,15 @@
 import type Database from "better-sqlite3";
 import { loadEnrichments, type EnrichmentRow } from "../enrich/store.ts";
 import { loadReturns, type ReturnsView } from "../returns/view.ts";
+import type { SuperinvestorBasis } from "../investors/superinvestor.ts";
 import { HOLDING_TABLE } from "../sec/form4-types.ts";
 import { ROLES, type Role } from "../sec/roles.ts";
 import { addDays } from "../signals/dates.ts";
 import type { PlanKind } from "../signals/plan.ts";
 import { evaluateRule, loadRules } from "../signals/rules.ts";
 import type { ScorePart } from "../signals/score.ts";
+
+export type SignalSources = "watchlist" | "investor" | "all";
 
 export const MAX_ROWS = 200;
 export const DEFAULT_DAYS = 30;
@@ -17,7 +20,7 @@ export interface SignalFilters {
   minScore: number;
   role: Role | null;
   heldOnly: boolean;
-  /** Only issuers currently active on the watch list; off shows the history of removed companies too. On by default. */
+  /** Only issuers currently active on the watch list (applies only when `sources` is `watchlist`; with `investor` or `all` it is ignored); off shows the history of removed companies too. On by default. */
   watchedOnly: boolean;
   matchesRule: boolean;
   /** Hide plan buys (10b5-1 box, ESPP, DRIP, 401(k)). On by default. */
@@ -25,18 +28,23 @@ export interface SignalFilters {
   /** Hide round trips (a buy offset by a same-day sale). On by default. */
   hideRoundTrips: boolean;
   sort: "filed" | "score";
-  /** `watchlist`: only signals with source 'watchlist' (what the API serves until the investor screens); `all` adds followed investors' signals. */
-  sources: "watchlist" | "all";
+  /** `watchlist`: only signals with source 'watchlist' (the default); `investor`: only followed investors' signals; `all`: both. */
+  sources: SignalSources;
 }
 
 export const DEFAULT_FILTERS: SignalFilters = {
-  days: DEFAULT_DAYS, minScore: 0, role: null, heldOnly: false, watchedOnly: true, matchesRule: false, hidePlan: true, hideRoundTrips: true, sort: "filed", sources: "all",
+  days: DEFAULT_DAYS, minScore: 0, role: null, heldOnly: false, watchedOnly: true, matchesRule: false, hidePlan: true, hideRoundTrips: true, sort: "filed", sources: "watchlist",
 };
 
 export interface SignalListRow {
   id: number;
   /** A stored superinvestor badge (decided when the signal was created). Internal: not part of any API shape. */
   superinvestor: boolean;
+  /** Who earned the badge and on what basis (decided at creation); null without a badge. */
+  superinvestorBasis: SuperinvestorBasis[] | null;
+  /** `watchlist` (insider signal) or `investor` (a followed investor's own Form 4 buy). */
+  source: "watchlist" | "investor";
+  investorId: number | null;
   ticker: string | null;
   issuerName: string | null;
   issuerCik: string;
@@ -82,7 +90,7 @@ const SELECT = `
          o.officer_title_raw AS title_raw,
          s.shares, s.value, s.avg_price, s.pct_increase, s.new_position, s.txn_date, f.filed_at, f.form_type,
          f.accession_no, s.score, s.score_parts_json, s.late, s.indirect, s.non_common, s.plan_suspected, s.plan_kind, s.round_trip, s.sold_same_day_shares,
-         s.held_via, s.footnotes_json, s.superinvestor_json,
+         s.held_via, s.footnotes_json, s.superinvestor_json, s.source, s.investor_id,
          EXISTS (SELECT 1 FROM cluster_member m WHERE m.signal_id = s.id) AS in_cluster
   FROM signal s
   JOIN reporting_owner o ON o.id = s.owner_id
@@ -122,6 +130,9 @@ function toRow(r: Record<string, string | number | null>, matches: boolean): Sig
     heldVia: r.held_via as SignalListRow["heldVia"],
     inCluster: !!r.in_cluster,
     superinvestor: r.superinvestor_json !== null,
+    superinvestorBasis: r.superinvestor_json ? (JSON.parse(r.superinvestor_json as string) as SuperinvestorBasis[]) : null,
+    source: r.source as "watchlist" | "investor",
+    investorId: r.investor_id as number | null,
     footnotes: r.footnotes_json ? (JSON.parse(r.footnotes_json as string) as string[]) : [],
     matchesRule: matches,
     enrichment: null,
@@ -189,12 +200,14 @@ export function groupJoint(rows: SignalListRow[]): SignalListRow[] {
   });
 }
 
+const sourceClause = (sources: SignalSources) => (sources === "all" ? "" : `AND s.source = '${sources}'`);
+
 /**
  * Live signals filed in the window, joint filers grouped, then filtered; newest filed first (or highest
  * score), at most 200 rows. Filters apply to the grouped row (its highest role and score).
  */
 export function listSignals(db: Database.Database, f: SignalFilters, today: string): SignalListRow[] {
-  const watched = `${f.watchedOnly ? "AND c.active = 1" : ""} ${f.sources === "watchlist" ? "AND s.source = 'watchlist'" : ""}`;
+  const watched = `${f.watchedOnly && f.sources === "watchlist" ? "AND c.active = 1" : ""} ${sourceClause(f.sources)}`;
   const rows = groupJoint(load(db, `AND f.filed_at >= ? ${watched}`, [addDays(today, -f.days)], NEWEST_FIRST))
     .filter((r) => r.score >= f.minScore)
     .filter((r) => !f.role || r.role === f.role)
@@ -213,8 +226,8 @@ export function allLiveSignals(db: Database.Database): SignalListRow[] {
 }
 
 /** Every live signal of one company, joint filers grouped, newest filed first. */
-export function signalsForIssuer(db: Database.Database, issuerCik: string, sources: "watchlist" | "all" = "all"): SignalListRow[] {
-  return groupJoint(load(db, `AND s.issuer_cik = ? ${sources === "watchlist" ? "AND s.source = 'watchlist'" : ""}`, [issuerCik], NEWEST_FIRST));
+export function signalsForIssuer(db: Database.Database, issuerCik: string, sources: SignalSources = "all"): SignalListRow[] {
+  return groupJoint(load(db, `AND s.issuer_cik = ? ${sourceClause(sources)}`, [issuerCik], NEWEST_FIRST));
 }
 
 export interface AuditLine {
@@ -272,6 +285,11 @@ export function auditLines(db: Database.Database, issuerCik: string): AuditLine[
   }));
 }
 
+/** `source` query value; anything else is the default, the watch list. */
+export function parseSources(v: string | undefined | null): SignalSources {
+  return v === "investor" || v === "all" ? v : "watchlist";
+}
+
 /** Parse query-string filters; anything unrecognized falls back to the default. */
 export function parseFilters(q: Record<string, string | string[] | undefined>): SignalFilters {
   const one = (k: string) => (Array.isArray(q[k]) ? q[k][0] : q[k]);
@@ -294,6 +312,6 @@ export function parseFilters(q: Record<string, string | string[] | undefined>): 
     // Unlike hideplan, hidden by default and shown only when rt=1 is sent ("Show round trips").
     hideRoundTrips: one("rt") !== "1",
     sort: one("sort") === "score" ? "score" : "filed",
-    sources: "all",
+    sources: parseSources(one("source")),
   };
 }

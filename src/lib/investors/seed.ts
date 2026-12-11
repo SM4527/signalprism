@@ -59,7 +59,7 @@ const isResolvedOrListed = (db: Database.Database, investorId: number, ticker: s
 
 /**
  * Move each unresolved exclusion that `ticker_map` (company_tickers.json) now knows to `investor_excluded_issuer`
- * (`added_by = 'ticker'`). One that does not resolve stays listed as unresolved, never dropped. Run after seeding and
+ * (`added_by = 'ticker'`); a ticker missing from the map falls back to a followed issuer's own ticker (`company`, from its filing). One that does not resolve stays listed as unresolved, never dropped. Run after seeding and
  * after every ticker-map refresh. Returns the number resolved.
  */
 export function resolveExclusions(db: Database.Database, now: Date): number {
@@ -67,15 +67,25 @@ export function resolveExclusions(db: Database.Database, now: Date): number {
   let resolved = 0;
   db.transaction(() => {
     for (const r of rows) {
-      const cik = db.prepare("SELECT cik FROM ticker_map WHERE ticker = ?").pluck().get(r.source_value) as string | undefined;
+      let cik = db.prepare("SELECT cik FROM ticker_map WHERE ticker = ?").pluck().get(r.source_value) as string | undefined;
+      let by = "ticker";
+      // A followed issuer the SEC ticker list does not know (or no longer lists) still has the ticker from its own filing.
+      cik ??= db.prepare("SELECT cik FROM company WHERE ticker = ? AND ticker != cik AND in_followed = 1").pluck().get(r.source_value) as string | undefined;
+      if (!cik && looksLikeCusip(r.source_value)) {
+        cik = db.prepare("SELECT issuer_cik FROM cusip_map WHERE cusip6 = ?").pluck().get(r.source_value.slice(0, 6)) as string | undefined;
+        by = "cusip";
+      }
       if (!cik) continue;
       db.prepare(
         `INSERT OR IGNORE INTO investor_excluded_issuer (investor_id, issuer_cik, added_by, source_value, created_at)
-         VALUES (?, ?, 'ticker', ?, ?)`,
-      ).run(r.investor_id, cik, r.source_value, now.toISOString());
+         VALUES (?, ?, ?, ?, ?)`,
+      ).run(r.investor_id, cik, by, r.source_value, now.toISOString());
       db.prepare("DELETE FROM investor_exclusion_unresolved WHERE investor_id = ? AND source_value = ?").run(r.investor_id, r.source_value);
       resolved++;
     }
   })();
   return resolved;
 }
+
+/** A 6- or 9-character CUSIP: letters and digits with at least one digit (a ticker is letters, at most 5 or so). */
+export const looksLikeCusip = (v: string): boolean => /^[0-9A-Z]{6}([0-9A-Z]{3})?$/.test(v) && /\d/.test(v);

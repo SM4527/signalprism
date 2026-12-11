@@ -8,11 +8,12 @@ import { formatEt } from "@/lib/format";
 import { getPollStatus } from "@/lib/poll/poll-all";
 import { nextMonthlyReset } from "@/lib/notify/reset";
 import { senderFor } from "@/lib/notify/runtime";
+import { filerPolls, investorStatus, newFilingCounts } from "@/lib/queries/investors";
 import { loadNotificationConfig } from "@/lib/queries/rules";
 import { scoreCheck } from "@/lib/returns/score-check";
 import { allLiveSignals } from "@/lib/queries/signals";
 import {
-  enrichmentStatus, returnsStatus, notificationCounts, parseErrors, parseWarnings, pendingFetchFailures, recentNotifications, recentPollRuns, tickerMapInfo,
+  filerParseErrors, enrichmentStatus, returnsStatus, notificationCounts, parseErrors, parseWarnings, pendingFetchFailures, recentNotifications, recentPollRuns, tickerMapInfo,
 } from "@/lib/queries/status";
 import { exposureStatus } from "@/lib/watchlist/exposure";
 import { lastRefresh } from "@/lib/watchlist/refresh";
@@ -55,7 +56,8 @@ export default function StatusPage() {
   const db = getDb(config.DB_PATH);
   const { lastRun, pausedUntil } = getPollStatus(db, new Date());
   const runs = recentPollRuns(db);
-  const errors = parseErrors(db);
+  const errors = parseErrors(db, 50, false);
+  const filerErrors = filerParseErrors(db);
   const warnings = parseWarnings(db);
   const tickerMap = tickerMapInfo(db);
   const notifications = recentNotifications(db);
@@ -72,6 +74,9 @@ export default function StatusPage() {
     ? (db.prepare("SELECT until_utc FROM price_cooldown WHERE provider = ? AND until_utc > ?").pluck().get(providerName, now.toISOString()) as string | undefined)
     : undefined;
   const returns = returnsStatus(db, config.RETURN_BENCHMARK);
+  const inv = investorStatus(db);
+  const filers = filerPolls(db);
+  const newInv = newFilingCounts(db, new Date(now.getTime() - 7 * 86_400_000));
   const checkGroups = scoreCheck(allLiveSignals(db), config.RETURN_HORIZONS);
   const pushoverText =
     config.DATA_MODE === "mock"
@@ -130,11 +135,25 @@ export default function StatusPage() {
 
       <section>
         <h2 className="mb-1 font-semibold">Parse errors ({errors.length})</h2>
+        <p className="text-xs text-muted-foreground">Form 4 filings of watch-list companies that could not be read.</p>
         {errors.length === 0 && <p className="text-sm text-muted-foreground">None.</p>}
         <ul className="space-y-1 text-sm" data-testid="parse-errors">
           {errors.map((e) => (
             <li key={e.accession} className="font-mono">
               {e.filedAt} {e.accession} <span className="text-muted-foreground">{e.error}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-1 font-semibold">Filer parse errors ({filerErrors.length})</h2>
+        <p className="text-xs text-muted-foreground">Filings from followed investors&apos; filers (Form 4, 13D/13G, 13F) that could not be fetched or read; each is recorded once and not retried.</p>
+        {filerErrors.length === 0 && <p className="text-sm text-muted-foreground">None.</p>}
+        <ul className="space-y-1 text-sm" data-testid="filer-parse-errors">
+          {filerErrors.map((e) => (
+            <li key={e.accession} className="font-mono">
+              {e.filedAt} {e.accession} <span className="font-sans">{e.investor ?? e.filerCik}</span> <span className="text-muted-foreground">{e.error}</span>
             </li>
           ))}
         </ul>
@@ -213,6 +232,35 @@ export default function StatusPage() {
             : "none yet"}
         </p>
         <ScoreCheckCard groups={checkGroups} benchmark={config.RETURN_BENCHMARK} />
+      </section>
+
+      <section data-testid="investors-status" className="space-y-2">
+        <h2 className="mb-1 font-semibold">Followed investors</h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat k="Followed (enabled)" v={<span data-testid="investors-followed">{inv.followed}</span>} />
+          <Stat k="New 13D/13G, 7 days" v={<span data-testid="investors-new-stakes">{newInv.stakes}</span>} />
+          <Stat k="New 13F, 7 days" v={<span data-testid="investors-new-13f">{newInv.f13}</span>} />
+          <Stat k="Filer parse errors" v={<span data-testid="investors-parse-errors">{inv.parseErrors}</span>} />
+          <Stat k="Unresolved CUSIPs" v={<span data-testid="investors-unresolved-cusips">{inv.unresolvedCusips}</span>} />
+          <Stat k="Unresolved exclusions" v={<span data-testid="investors-unresolved-exclusions">{inv.unresolvedExclusions}</span>} />
+        </div>
+        <table className="w-full text-sm" data-testid="filer-polls">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr><th className="pr-3">Filer</th><th className="pr-3">Investor</th><th className="pr-3">Last polled</th><th className="pr-3">Backfill</th><th>Last error</th></tr>
+          </thead>
+          <tbody>
+            {filers.map((f) => (
+              <tr key={f.filerCik} className="border-t border-border">
+                <td className="pr-3 font-mono text-xs">{f.filerCik} <span className="font-sans text-muted-foreground">{f.label}</span></td>
+                <td className="pr-3">{f.investor}</td>
+                <td className="pr-3 font-mono">{f.lastPolledAt ? formatEt(f.lastPolledAt) : "never"}</td>
+                <td className="pr-3">{f.backfillDone ? "done" : "pending"}</td>
+                <td className="text-muted-foreground">{f.lastError ?? ""}</td>
+              </tr>
+            ))}
+            {filers.length === 0 && <tr><td colSpan={5} className="py-1 text-muted-foreground">No followed investors.</td></tr>}
+          </tbody>
+        </table>
       </section>
 
       <section>

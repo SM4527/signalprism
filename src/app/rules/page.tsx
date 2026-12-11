@@ -100,6 +100,30 @@ export default async function RulesPage({ searchParams }: PageProps<"/rules">) {
         </form>
       )}
 
+      {n && (
+        <form action="/api/investor-alerts/save" method="post" data-testid="investor-alerts-form">
+          <h2 className="mb-1 font-semibold">Investor alerts</h2>
+          <p className="mb-1 text-xs text-muted-foreground">
+            Global: every enabled followed investor uses these. 13F filings never alert. A new 13D always pushes; backfilled and historical filings never do.
+          </p>
+          <Line label="Form 4 buy of at least ($)">
+            <input name="investorF4MinValue" defaultValue={n.investorF4MinValue} inputMode="decimal" className={`${field} w-32`} aria-label="Investor Form 4 minimum value" />
+          </Line>
+          <Line label="13D/A pushes at a change of (pp)">
+            <input name="investor13daMinPp" defaultValue={n.investor13daMinPp} inputMode="decimal" className={`${field} w-24`} aria-label="13D/A minimum change in percentage points" />
+            <span className="text-xs text-muted-foreground">or a drop below 5%; smaller changes go to the digest</span>
+          </Line>
+          <Line label="13G / 13G/A">
+            <select name="investor13gMode" defaultValue={n.investor13gMode} className={field} aria-label="13G mode">
+              <option value="off">off</option>
+              <option value="digest">digest</option>
+              <option value="push">push</option>
+            </select>
+          </Line>
+          <div className="pt-2"><button type="submit" className={button}>Save investor alerts</button></div>
+        </form>
+      )}
+
       <section>
         <h2 className="mb-1 font-semibold">Test push</h2>
         <p className="mb-2 text-xs text-muted-foreground">

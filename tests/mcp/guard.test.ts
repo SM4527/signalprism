@@ -5,13 +5,15 @@ import { GET as clusters } from "@/app/api/mcp/clusters/route";
 import { GET as signals } from "@/app/api/mcp/signals/route";
 import { GET as status } from "@/app/api/mcp/status/route";
 import { GET as ticker } from "@/app/api/mcp/ticker/[symbol]/route";
+import { GET as investors } from "@/app/api/mcp/investors/route";
+import { GET as investor } from "@/app/api/mcp/investor/[slug]/route";
 import { req, seedRouteDb } from "./helpers";
 
-const ROUTES = ["status", "signals", "clusters", "ticker/[symbol]"];
+const ROUTES = ["status", "signals", "clusters", "ticker/[symbol]", "investors", "investor/[slug]"];
 const call = (name: string, headers: Record<string, string>) => {
-  const path = `/api/mcp/${name.replace("[symbol]", "ACME")}`;
-  const params = { params: Promise.resolve({ symbol: "ACME" }) };
-  const handler = { status, signals, clusters, "ticker/[symbol]": ticker }[name]!;
+  const path = `/api/mcp/${name.replace("[symbol]", "ACME").replace("[slug]", "sample-activist")}`;
+  const params = { params: Promise.resolve({ symbol: "ACME", slug: "sample-activist" }) };
+  const handler = { status, signals, clusters, "ticker/[symbol]": ticker, investors, "investor/[slug]": investor }[name]!;
   return handler(req(path, headers), params);
 };
 
