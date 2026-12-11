@@ -1,0 +1,58 @@
+{
+  "cik": "0009999001",
+  "name": "Sample Activist LP (synthetic)",
+  "entityType": "other",
+  "filings": {
+    "recent": {
+      "accessionNumber": [
+        "0009990099-26-000007",
+        "0009990099-26-000006",
+        "0009990099-26-000005",
+        "0009990099-26-000004",
+        "0009990099-26-000003",
+        "0009990099-26-000002",
+        "0009990099-26-000001",
+        "0009990099-26-000000",
+        "0009990099-26-000009",
+        "0009990099-26-000008"
+      ],
+      "filingDate": [
+        "2026-11-26",
+        "2026-11-25",
+        "2026-11-24",
+        "2026-11-20",
+        "2026-11-19",
+        "2026-11-19",
+        "2026-11-14",
+        "2026-02-02",
+        "2025-06-02",
+        "2024-02-01"
+      ],
+      "form": [
+        "4/A",
+        "SCHEDULE 13D/A",
+        "4",
+        "DFAN14A",
+        "4",
+        "4",
+        "13F-HR",
+        "SC 13G",
+        "SC 13D",
+        "4"
+      ],
+      "primaryDocument": [
+        "xslF345X05/synthetic_investor_buy_large_4a.xml",
+        "xslSCHEDULE_13D_X01/synthetic_13d_a_plus2.xml",
+        "xslF345X05/synthetic_investor_excluded.xml",
+        "dfan14a.htm",
+        "xslF345X05/synthetic_investor_buy_small.xml",
+        "xslF345X05/synthetic_investor_buy_large.xml",
+        "xslForm13F_X02/primary_doc.xml",
+        "sc13g.txt",
+        "sc13d.txt",
+        "xslF345X03/older.xml"
+      ]
+    },
+    "files": []
+  }
+}

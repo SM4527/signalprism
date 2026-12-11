@@ -2,10 +2,13 @@ import type Database from "better-sqlite3";
 import { parseForm4 } from "./sec/form4-parser.ts";
 import { recomputeIssuer } from "./signals/recompute.ts";
 import { persistSignals } from "./signals/persist.ts";
+import { stampSuperinvestor } from "./investors/superinvestor.ts";
 import { buildSignals } from "./signals/signal-builder.ts";
 import { repushOnAmendment } from "./signals/supersede.ts";
-import { saveFiling, saveParseError } from "./store/filings.ts";
+import { saveFilerParseError, saveFiling, saveParseError } from "./store/filings.ts";
 import { formatEt } from "./format.ts";
+import { markFollowedIssuer, matchInvestors } from "./investors/match.ts";
+import { normalizeTicker } from "./sec/ticker.ts";
 import { evaluateAlerts } from "./notify/evaluate.ts";
 import { addDays } from "./signals/dates.ts";
 import type { SignalRow } from "./signals/issuer-rows.ts";
@@ -19,6 +22,8 @@ export interface IngestInput {
   xml: string;
   /** Set during a company's first poll: its signals are historical whatever the filing date. */
   historical?: boolean;
+  /** Set when the filing came from a followed filer's list: `issuerCik` is then the filer's CIK, not an issuer. */
+  fromFilerCik?: string;
 }
 
 export interface IngestContext {
@@ -57,7 +62,8 @@ export function ingestFiling(db: Database.Database, input: IngestInput, ctx: Ing
     }
     const parsed = parseForm4(input.xml);
     if (!parsed.ok) {
-      saveParseError(db, input.accession, input.issuerCik, input.filedAt, parsed.error);
+      if (input.fromFilerCik) saveFilerParseError(db, input.accession, input.fromFilerCik, input.filedAt, parsed.error);
+      else saveParseError(db, input.accession, input.issuerCik, input.filedAt, parsed.error);
       return { status: "parse_error", ...none };
     }
     const form = parsed.form4;
@@ -65,7 +71,20 @@ export function ingestFiling(db: Database.Database, input: IngestInput, ctx: Ing
     const signals = buildSignals(form, input.filedAt);
     if (signals.length === 0 && form.formType !== "4/A") return { status: "ok", ...none };
 
-    const signalIds = persistSignals(db, saved.filingId, form.issuerCik, saved.ownerIds, signals, isHistorical(input, ctx));
+    // A filing from a followed investor (any reporting owner in investor_filer) is matched here, whichever path found it.
+    const investorIds = matchInvestors(db, form.owners);
+    const watched = db.prepare("SELECT active FROM company WHERE cik = ?").pluck().get(form.issuerCik) === 1;
+    const origin = signals.map((_, i) => ({
+      investorId: investorIds[i] ?? null,
+      source: investorIds[i] != null && !watched ? ("investor" as const) : ("watchlist" as const),
+    }));
+    if (origin.some((o) => o.investorId !== null)) {
+      const mapped = db.prepare("SELECT ticker FROM ticker_map WHERE cik = ? ORDER BY ticker LIMIT 1").pluck().get(form.issuerCik) as string | undefined;
+      const ticker = normalizeTicker(form.tickerRaw, form.issuerCik) ?? mapped ?? null;
+      markFollowedIssuer(db, { cik: form.issuerCik, ticker, name: form.issuerName }, (ctx.now ?? new Date()).toISOString());
+    }
+    const signalIds = persistSignals(db, saved.filingId, form.issuerCik, saved.ownerIds, signals, isHistorical(input, ctx), origin);
+    stampSuperinvestor(db, signalIds);
     const anchor = signals.map((s) => s.txnDate).sort().at(-1) ?? form.periodOfReport ?? input.filedAt;
     const { replaced, rows } = recomputeIssuer(db, form.issuerCik, anchor);
     const repushIds = signalIds.filter((id) => {

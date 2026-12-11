@@ -21,7 +21,9 @@ const ELIGIBLE = new Set(["CEO", "CFO", "COO", "PRESIDENT", "OTHER_OFFICER", "DI
  * signal and takes every signal within 30 days of it; the next signal starts a new window. A window is a
  * cluster when it has 2+ distinct insiders and at least one officer.
  */
-export function detectClusters(rows: SignalRow[]): ClusterCandidate[] {
+export function detectClusters(allRows: SignalRow[]): ClusterCandidate[] {
+  // Clusters stay watch-list only: a followed investor's trade at an issuer that is not watched never joins one.
+  const rows = allRows.filter((r) => r.source !== "investor");
   const insiderOf = insiderComponents(rows);
   const eligible = rows
     .filter((r) => isLive(r) && ELIGIBLE.has(r.role) && !r.plan_kind && !r.round_trip)

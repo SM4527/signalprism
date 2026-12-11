@@ -51,5 +51,10 @@ test("the other screens load", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Rules" })).toBeVisible();
   await expect(page.getByTestId("rule-form").first().getByLabel("CEO")).toBeChecked();
   await page.goto("/status");
+  // Two kinds, both listed and labelled: Form 4 filings of watch-list companies, and filings of followed investors' filers.
   await expect(page.getByRole("heading", { name: "Parse errors (2)" })).toBeVisible();
+  await expect(page.getByTestId("parse-errors").locator("li")).toHaveCount(2);
+  await expect(page.getByRole("heading", { name: "Filer parse errors (3)" })).toBeVisible();
+  await expect(page.getByTestId("filer-parse-errors").locator("li")).toHaveCount(3);
+  await expect(page.getByTestId("filer-parse-errors")).toContainText("Sample Activist LP (synthetic)");
 });

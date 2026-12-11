@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { relabelWatchedIssuers } from "../investors/relabel.ts";
 import { normalizeTicker } from "../sec/ticker.ts";
 import { upsertCompany } from "../store/companies.ts";
 
@@ -25,6 +26,8 @@ export function addTickers(db: Database.Database, tickers: string[], today: stri
       db.prepare("UPDATE company SET active = 1 WHERE cik = ?").run(row.cik);
       result.done.push(ticker);
     }
+    // A followed investor's earlier signals at a newly watched issuer join the watch list (one direction only).
+    relabelWatchedIssuers(db, today);
   })();
   return result;
 }

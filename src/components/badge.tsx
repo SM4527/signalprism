@@ -12,6 +12,10 @@ export function Badge({ tone, children }: { tone: keyof typeof TONE; children: R
   return <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-medium leading-4 ${TONE[tone]}`}>{children}</span>;
 }
 
+/** Tooltip text: each investor with its basis (13F period or open 13D/13G stake). */
+export const superinvestorTitle = (basis: NonNullable<SignalListRow["superinvestorBasis"]>) =>
+  basis.map((b) => `${b.investor}: ${b.basis.join(" + ")}`).join("\n");
+
 /** All badges of one signal: Cluster, New position, Late, Indirect, Non-common, and the rest. */
 export function SignalBadges({ s }: { s: SignalListRow }) {
   return (
@@ -27,6 +31,12 @@ export function SignalBadges({ s }: { s: SignalListRow }) {
       {s.roundTrip && (
         <span title={`Sold ${s.soldSameDayShares} shares the same day: market-making or a hedge, not conviction`}>
           <Badge tone="muted">Round trip</Badge>
+        </span>
+      )}
+      {s.source === "investor" && <Badge tone="info">Investor buy</Badge>}
+      {s.superinvestorBasis && (
+        <span data-testid="superinvestor-badge" title={superinvestorTitle(s.superinvestorBasis)}>
+          <Badge tone="good">Superinvestor</Badge>
         </span>
       )}
       {s.planSuspected &&<Badge tone="warn">10b5-1 suspected</Badge>}

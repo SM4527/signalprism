@@ -30,7 +30,7 @@ export interface DeliverResult {
 
 interface Row {
   id: number;
-  kind: "signal" | "cluster" | "digest" | "test";
+  kind: "signal" | "cluster" | "investor" | "stake" | "digest" | "test";
   signal_id: number | null;
   priority: 0 | 1;
   attempts: number;
@@ -85,7 +85,7 @@ const summaryTime = (c: NotificationConfig) => (c.digest ? c.digestTime : c.quie
 function markForDigest(db: Database.Database, c: NotificationConfig): void {
   if (!c.digest) return;
   db.prepare(
-    "UPDATE notification_log SET digest = 1 WHERE status = 'held' AND digest = 0 AND digested_in IS NULL AND kind IN ('signal', 'cluster') AND priority = 0",
+    "UPDATE notification_log SET digest = 1 WHERE status = 'held' AND digest = 0 AND digested_in IS NULL AND kind IN ('signal', 'cluster', 'investor', 'stake') AND priority = 0",
   ).run();
 }
 
@@ -95,7 +95,7 @@ function compileDigest(db: Database.Database, c: NotificationConfig, now: Date):
   const clock = etTime(now.toISOString());
   const due = (
     db
-      .prepare("SELECT id, created_at, payload_json FROM notification_log WHERE status = 'held' AND digest = 1 AND digested_in IS NULL AND kind IN ('signal', 'cluster') ORDER BY id")
+      .prepare("SELECT id, created_at, payload_json FROM notification_log WHERE status = 'held' AND digest = 1 AND digested_in IS NULL AND kind IN ('signal', 'cluster', 'investor', 'stake') ORDER BY id")
       .all() as { id: number; created_at: string; payload_json: string }[]
   ).filter((r) => dueAfter(r.created_at, at, clock));
   if (due.length === 0) return;
@@ -117,7 +117,7 @@ function sentTodayCount(db: Database.Database, today: string, now: Date): number
   const since = new Date(now.getTime() - 36 * 3_600_000).toISOString();
   return (
     db
-      .prepare("SELECT sent_at FROM notification_log WHERE status IN ('sent', 'logged') AND kind IN ('signal', 'cluster') AND digested_in IS NULL AND sent_at >= ?")
+      .prepare("SELECT sent_at FROM notification_log WHERE status IN ('sent', 'logged') AND kind IN ('signal', 'cluster', 'investor', 'stake') AND digested_in IS NULL AND sent_at >= ?")
       .pluck()
       .all(since) as string[]
   ).filter((at) => etTime(at).date === today).length;
@@ -152,7 +152,7 @@ export async function deliverPending(deps: DeliverDeps): Promise<DeliverResult> 
 
   for (const row of rows) {
     if (deps.canSend && !deps.canSend()) break;
-    const individual = row.kind === "signal" || row.kind === "cluster";
+    const individual = row.kind === "signal" || row.kind === "cluster" || row.kind === "investor" || row.kind === "stake";
     if (individual && room <= 0) {
       // Over the daily cap: wait for the summary.
       db.prepare("UPDATE notification_log SET digest = 1 WHERE id = ?").run(row.id);

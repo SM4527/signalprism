@@ -10,7 +10,9 @@ import { loadIssuerRows, type SignalRow } from "../signals/issuer-rows.ts";
 import type { PlanKind } from "../signals/plan.ts";
 import { evaluateRule, loadRules, type AlertRule } from "../signals/rules.ts";
 import type { ScorePart } from "../signals/score.ts";
-import { formatClusterAlert, formatSignalAlert, type Alert, type PortfolioHint } from "./format.ts";
+import { isExcluded } from "../investors/excluded.ts";
+import Decimal from "decimal.js";
+import { formatClusterAlert, formatInvestorAlert, formatSignalAlert, type Alert, type PortfolioHint } from "./format.ts";
 import { valuationLine, withValuationLine } from "./valuation-line.ts";
 
 /** A cluster pushes only when it holds an insider not seen in a cluster notification for the issuer in this many days. */
@@ -51,6 +53,8 @@ interface Full {
   score_parts_json: string | null;
   held_via: "direct" | "funds" | null;
   historical: number;
+  lag_days: number;
+  investor_id: number | null;
   superseded_by_filing_id: number | null;
   accession_no: string;
   filed_at: string;
@@ -76,9 +80,9 @@ const jointKey = (filingId: number, group: string) => `${filingId}|${group}`;
 
 /** True when the replaced original already has a signal notification. */
 function wasAlerted(db: Database.Database, old: SignalRow): boolean {
-  const pattern = old.joint_group_id ? `sig:%:${jointKey(old.filing_id, old.joint_group_id)}` : null;
+  const pattern = old.joint_group_id ? `%:${jointKey(old.filing_id, old.joint_group_id)}` : null;
   return !!db
-    .prepare("SELECT 1 FROM notification_log WHERE kind = 'signal' AND (signal_id = ? OR dedup_key LIKE ?)")
+    .prepare("SELECT 1 FROM notification_log WHERE kind IN ('signal', 'investor') AND (signal_id = ? OR dedup_key LIKE ?)")
     .get(old.id, pattern ?? "no match");
 }
 
@@ -99,9 +103,12 @@ const payload = (a: Alert) => JSON.stringify({ title: a.title, body: a.body, url
  */
 export function evaluateAlerts(db: Database.Database, input: EvaluateInput): number {
   const rules = loadRules(db).filter((r) => r.enabled);
-  if (rules.length === 0) return 0;
-  const hint = (loadNotificationConfig(db)?.portfolioHint ?? "off") as PortfolioHint;
-  return signalAlerts(db, input, rules, hint) + clusterAlerts(db, input, rules, hint);
+  const config = loadNotificationConfig(db);
+  const hint = (config?.portfolioHint ?? "off") as PortfolioHint;
+  // The followed-investor rule goes first: a signal it claims pushes once, with its title, and never again by an alert rule.
+  const investor = investorAlerts(db, input, hint, config?.investorF4MinValue ?? "1000000");
+  if (rules.length === 0) return investor.inserted;
+  return investor.inserted + signalAlerts(db, input, rules, hint, investor.claimed) + clusterAlerts(db, input, rules, hint);
 }
 
 /** The valuation line of a signal's snapshot, or null: never a reason to fail the alert. */
@@ -114,9 +121,72 @@ function valuationLineFor(db: Database.Database, signalId: number): string | nul
   }
 }
 
-function signalAlerts(db: Database.Database, input: EvaluateInput, rules: AlertRule[], hint: PortfolioHint): number {
-  const put = insert(db);
+/** Same grouping and head choice as `signalAlerts`: a joint group is one alert, headed by its highest role. */
+const liveGroups = (db: Database.Database, input: EvaluateInput) => {
   const live = input.newSignalIds.map((id) => loadFull(db, id)).filter((r) => !r.historical && r.superseded_by_filing_id === null);
+  return Map.groupBy(live, (r) => (r.joint_group_id ? jointKey(r.filing_id, r.joint_group_id) : `${r.id}`));
+};
+
+/**
+ * The followed-investor Form 4 rule: a live signal of an enabled investor, issuer not excluded (`isExcluded`), not a plan
+ * buy, round trip or non-common security, with value at or above `INVESTOR_F4_MIN_VALUE`. No role gate and no lateness
+ * filter (a late buy says so in the body). One push per signal or joint group; a 4/A pushes again only when the value
+ * moved enough. `claimed` holds the investor's own signals this rule decided about: pushed, or silenced because the
+ * issuer is excluded for that investor. Those never alert through an alert rule either. Other signals, and those of a
+ * disabled investor, are untouched. A signal below the threshold is not
+ * claimed, so an alert rule may still match it.
+ */
+function investorAlerts(db: Database.Database, input: EvaluateInput, hint: PortfolioHint, minValue: string): { inserted: number; claimed: Set<number> } {
+  const put = insert(db);
+  const claimed = new Set<number>();
+  let inserted = 0;
+  for (const members of liveGroups(db, input).values()) {
+    const head = members.reduce((a, b) => (ROLES.indexOf(b.role) < ROLES.indexOf(a.role) ? b : a));
+    const investorId = members.find((m) => m.investor_id !== null)?.investor_id ?? null;
+    if (investorId === null) continue;
+    const investor = db.prepare("SELECT display_name, enabled FROM investor WHERE id = ?").get(investorId) as { display_name: string; enabled: number } | undefined;
+    // A disabled (or unknown) investor is as if not followed: its signals go through the alert rules like any other.
+    if (!investor || !investor.enabled) continue;
+    // Only this investor's own signals are ever claimed: the issuer's CEO at the same issuer alerts as before.
+    const own = members.filter((m) => m.investor_id === investorId);
+    if (isExcluded(db, investorId, head.issuer_cik)) {
+      for (const m of own) claimed.add(m.id);
+      continue;
+    }
+    if (head.plan_kind || head.round_trip || head.non_common || new Decimal(head.value).lt(minValue)) continue;
+    for (const m of own) claimed.add(m.id);
+
+    const old = members.map((m) => input.replaced.get(m.id)).find((o) => o !== undefined);
+    if (old && wasAlerted(db, old) && !members.some((m) => input.repushIds.includes(m.id))) continue;
+
+    const badges = [
+      head.indirect ? "Indirect" : null,
+      head.plan_suspected ? "10b5-1 suspected" : null,
+      head.form_type === "4/A" ? "Amended" : null,
+    ].filter((b): b is string => b !== null);
+    const alert = formatInvestorAlert(
+      {
+        investor: investor.display_name, ticker: head.ticker, issuerName: head.issuer_name,
+        owners: peopleFirst([...new Set(members.map((m) => m.owner_name))]), role: head.role, titleRaw: head.title_raw,
+        shares: head.shares, avgPrice: head.avg_price, value: head.value, pctIncrease: head.pct_increase,
+        newPosition: !!head.new_position, txnDate: head.txn_date, filedAt: head.filed_at,
+        lateDays: head.late ? head.lag_days : null, heldVia: head.held_via, badges,
+        url: filingIndexUrl(head.issuer_cik, head.accession_no),
+      },
+      hint,
+    );
+    const key = head.joint_group_id ? `inv:f4:${jointKey(head.filing_id, head.joint_group_id)}` : `inv:f4:${head.id}`;
+    inserted += put.run("investor", null, head.id, null, head.issuer_cik, null, key, alert.priority, payload(alert), input.now.toISOString()).changes;
+  }
+  return { inserted, claimed };
+}
+
+function signalAlerts(db: Database.Database, input: EvaluateInput, rules: AlertRule[], hint: PortfolioHint, claimed: Set<number>): number {
+  const put = insert(db);
+  const live = input.newSignalIds
+    .filter((id) => !claimed.has(id))
+    .map((id) => loadFull(db, id))
+    .filter((r) => !r.historical && r.superseded_by_filing_id === null);
   const groups = Map.groupBy(live, (r) => (r.joint_group_id ? jointKey(r.filing_id, r.joint_group_id) : `${r.id}`));
   let inserted = 0;
 

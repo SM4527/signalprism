@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { join, resolve, relative } from "node:path";
+import { join, resolve, sep } from "node:path";
 import type { AddressInfo } from "node:net";
 import { SecClient } from "@/lib/sec/client";
 import { RateLimiter } from "@/lib/sec/limiter";
@@ -8,6 +8,35 @@ import { FixtureFactsSource } from "@/lib/enrich/facts-source";
 import { toRawCompanyFacts } from "../enrich/raw";
 
 const FIXTURES = join(process.cwd(), "tests", "fixtures");
+
+/** Decoded file name of a request path, or null if the path tries to climb or is malformed. */
+export function fixtureName(path: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path.split("?")[0] ?? "");
+  } catch {
+    return null;
+  }
+  if (decoded.includes("\0") || decoded.includes("\\")) return null;
+  const parts = decoded.split("/");
+  if (parts.some((p) => p === "..")) return null;
+  const name = parts.pop();
+  return name && name !== "." ? name : null;
+}
+
+/** Read `name` from `root`; undefined unless the resolved (and real) path stays inside `root`. */
+export function readUnder(root: string, name: string): string | undefined {
+  try {
+    const base = realpathSync(resolve(root));
+    const target = resolve(base, name);
+    if (!target.startsWith(base + sep)) return undefined;
+    const real = realpathSync(target);
+    if (!real.startsWith(base + sep)) return undefined;
+    return readFileSync(real, "utf8");
+  } catch {
+    return undefined;
+  }
+}
 
 /** Answer `status` to the next `times` requests whose path contains `match`. */
 export interface Rule {
@@ -47,7 +76,8 @@ export class FakeSec {
   constructor() {
     this.server = createServer((req, res) => {
       const path = req.url ?? "";
-      this.requests.push({ path, userAgent: req.headers["user-agent"] });      const rule = this.rules.find((r) => r.times > 0 && path.includes(r.match));
+      this.requests.push({ path, userAgent: req.headers["user-agent"] });
+      const rule = this.rules.find((r) => r.times > 0 && path.includes(r.match));
       if (rule) {
         rule.times--;
         res.writeHead(rule.status, rule.headers).end();
@@ -71,27 +101,18 @@ export class FakeSec {
 
   private fixture(path: string): string | undefined {
     if (path.startsWith("/api/xbrl/")) return this.companyFacts(path);
-    const name = path.split("/").pop();
-    const safeName =
-      name && name !== "." && name !== ".." && /^[A-Za-z0-9._-]+$/.test(name) ? name : null;
-    const baseDir = path.startsWith("/submissions/")
-      ? join(FIXTURES, "submissions")
-      : path.startsWith("/Archives/")
-        ? join(FIXTURES, "form4")
-        : null;
-    const candidate = safeName && baseDir ? resolve(baseDir, safeName) : null;
-    const rel = candidate && baseDir ? relative(baseDir, candidate) : null;
-    const file =
-      candidate && rel !== null && rel !== "" && !rel.startsWith("..") && !rel.startsWith("/")
-        ? candidate
-        : null;
     if (path === "/files/company_tickers.json") return JSON.stringify(TICKERS);
     if (path === "/files/company_tickers_exchange.json") return JSON.stringify(TICKERS_EXCHANGE);
-    try {
-      return file ? readFileSync(file, "utf8") : undefined;
-    } catch {
-      return undefined;
+    const name = fixtureName(path);
+    if (name === null) return undefined;
+    if (path.startsWith("/submissions/")) return readUnder(join(FIXTURES, "submissions"), name);
+    if (path.startsWith("/Archives/")) {
+      // Archives hold Form 4 XML and, since M10, Schedule 13D/13G documents.
+      return (
+        readUnder(join(FIXTURES, "form4"), name) ?? readUnder(join(FIXTURES, "sched13"), name)
+      );
     }
+    return undefined;
   }
 
   async start(): Promise<void> {

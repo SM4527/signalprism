@@ -52,3 +52,13 @@ Real public filings, one line per file, then synthetic files (`synthetic_*.xml`:
 - `synthetic_round_trip_threshold.xml` - a CEO buys 10,000 and sells exactly 9,000 the same day: sold equals 0.9 x bought, so a round trip (the ratio is inclusive).
 - `synthetic_round_trip_no_price.xml` - a 10% owner buys 40,000 and sells 40,000 the same day, the S line without a price: still a round trip (shares decide).
 - `synthetic_returns_acmr.xml`, `synthetic_returns_bfld.xml`, `synthetic_returns_dnmf.xml`, `synthetic_returns_jnpr.xml` - one officer P purchase each by a made-up insider at an existing sample issuer (JNPR has no other signal, so the fourth joins no cluster and moves no first-buy flag; it makes the sample Score check "All" row reach n = 10 at 30 days); the sample manifest files them 105, 112, 133 and 105 days (plus up to 6) before the seed date (`ageDays`) so returns after filing show `ok` at both horizons. New people, so no existing score, cluster or first-buy flag changes.
+
+## Synthetic: followed investor (M10, filer `sample-activist`, CIK 0009999001)
+
+- `synthetic_investor_buy_large.xml` - Sample Activist LP, 10% owner, P of 400,000 sh at $4.50 = $1.8M at Ironwood Packaging (IRWP); not on the watch list.
+- `synthetic_investor_buy_large_4a.xml` - the 4/A of the file above: 800,000 sh (value doubles, over the 20% repush line).
+- `synthetic_investor_buy_small.xml` - same investor, P of $400K at Larkspur Dental (LRKD): below the $1M investor threshold.
+- `synthetic_investor_excluded.xml` - same investor, P of $3M at Simplex Holdings (SMPLX), an excluded issuer for it.
+- `synthetic_investor_joint.xml` - Sample Activist LP and Sample Activist GP LLC (joint filers), P of $1.8M at Marlow Textiles (MRLW): one push.
+- `synthetic_investor_director.xml` - the investor as a director (not 10% owner), P of $1.5M at Pinecrest Biologics (PNCR): matches the director rule and the investor rule.
+- `synthetic_investor_late.xml` - P of $1.5M at Quarrystone Materials (QRYS) filed 5 business days after the trade (late).

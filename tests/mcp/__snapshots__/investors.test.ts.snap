@@ -1,0 +1,308 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`/api/mcp/signals source and the added fields > shape snapshot (a badged signal and an investor signal) 1`] = `
+{
+  "filters": {
+    "days": "number",
+    "held_only": "boolean",
+    "include_plan": "boolean",
+    "include_round_trips": "boolean",
+    "min_score": "number",
+    "role": "null",
+    "source": "string",
+    "watched_only": "boolean",
+  },
+  "signals": [
+    {
+      "avg_price": "string",
+      "badges": [
+        "string",
+      ],
+      "company": "string",
+      "filed_at": "string",
+      "form_type": "string",
+      "held_via": "null",
+      "insiders": [
+        "string",
+      ],
+      "investor_id": "number",
+      "new_position": "boolean",
+      "pct_increase": "string",
+      "role": "string",
+      "round_trip": "boolean",
+      "rule_match": "boolean",
+      "score": "number",
+      "score_parts": [
+        {
+          "label": "string",
+          "points": "number",
+        },
+      ],
+      "sec_url": "string",
+      "shares": "string",
+      "sold_same_day_shares": "string",
+      "source": "string",
+      "superinvestor": "null",
+      "ticker": "string",
+      "title_raw": "null",
+      "txn_date": "string",
+      "value_usd": "string",
+    },
+    {
+      "avg_price": "string",
+      "badges": [],
+      "company": "string",
+      "filed_at": "string",
+      "form_type": "string",
+      "held_via": "null",
+      "insiders": [
+        "string",
+      ],
+      "investor_id": "null",
+      "new_position": "boolean",
+      "pct_increase": "null",
+      "role": "string",
+      "round_trip": "boolean",
+      "rule_match": "boolean",
+      "score": "number",
+      "score_parts": [
+        {
+          "label": "string",
+          "points": "number",
+        },
+      ],
+      "sec_url": "string",
+      "shares": "string",
+      "sold_same_day_shares": "string",
+      "source": "string",
+      "superinvestor": {
+        "basis": "string",
+        "investors": [
+          "string",
+        ],
+      },
+      "ticker": "string",
+      "title_raw": "string",
+      "txn_date": "string",
+      "value_usd": "string",
+    },
+  ],
+}
+`;
+
+exports[`/api/mcp/status investors > counts only, camelCase, lastPollAt in the as_of format or null 1`] = `
+{
+  "followed": "number",
+  "lastPollAt": "null",
+  "parseErrors": "number",
+  "unresolvedCusips": "number",
+  "unresolvedExclusions": "number",
+}
+`;
+
+exports[`/api/mcp/ticker: investors and followed-only issuers > shape snapshot 1`] = `
+{
+  "investors": [
+    {
+      "displayName": "string",
+      "excluded": "boolean",
+      "f13": {
+        "period": "string",
+        "shares": "string",
+        "valueUsd": "string",
+      },
+      "slug": "string",
+      "stake": "null",
+      "trades": [
+        {
+          "accession": "string",
+          "excluded": "boolean",
+          "filedAt": "string",
+          "issuer": {
+            "cik": "string",
+            "heldVia": "null",
+            "name": "string",
+            "onWatchlist": "boolean",
+            "ticker": "string",
+          },
+          "ownerName": "string",
+          "plan10b51": "boolean",
+          "price": "string",
+          "secUrl": "string",
+          "shares": "string",
+          "side": "string",
+          "txnDate": "string",
+          "valueUsd": "string",
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`GET /api/mcp/investor/[slug] > shape snapshot 1`] = `
+{
+  "asOf": "string",
+  "displayName": "string",
+  "enabled": "boolean",
+  "excludedIssuers": [
+    {
+      "addedBy": "string",
+      "issuer": {
+        "cik": "string",
+        "heldVia": "null",
+        "name": "string",
+        "onWatchlist": "boolean",
+        "ticker": "string",
+      },
+      "sourceValue": "string",
+    },
+  ],
+  "f13": {
+    "filedAt": "string",
+    "holdingCount": "number",
+    "holdings": [
+      {
+        "cusip": "string",
+        "excluded": "boolean",
+        "issuer": {
+          "cik": "string",
+          "heldVia": "null",
+          "name": "string",
+          "onWatchlist": "boolean",
+          "ticker": "null",
+        },
+        "nameOfIssuer": "string",
+        "pctOfPortfolio": "string",
+        "shares": "string",
+        "valueUsd": "string",
+      },
+    ],
+    "newHoldingsPending": "boolean",
+    "period": "string",
+    "totalValueUsd": "string",
+  },
+  "filers": [
+    {
+      "cik": "string",
+      "label": "string",
+    },
+  ],
+  "slug": "string",
+  "stakes": [
+    {
+      "accession": "string",
+      "eventDate": "string",
+      "excluded": "boolean",
+      "filedAt": "string",
+      "formType": "string",
+      "isLegacy": "boolean",
+      "issuer": {
+        "cik": "string",
+        "heldVia": "null",
+        "name": "string",
+        "onWatchlist": "boolean",
+        "ticker": "null",
+      },
+      "prevStakePct": "string",
+      "secUrl": "string",
+      "stakePct": "string",
+    },
+  ],
+  "style": "string",
+  "trades": [
+    {
+      "accession": "string",
+      "excluded": "boolean",
+      "filedAt": "string",
+      "issuer": {
+        "cik": "string",
+        "heldVia": "null",
+        "name": "string",
+        "onWatchlist": "boolean",
+        "ticker": "string",
+      },
+      "ownerName": "string",
+      "plan10b51": "boolean",
+      "price": "string",
+      "secUrl": "string",
+      "shares": "string",
+      "side": "string",
+      "txnDate": "string",
+      "valueUsd": "string",
+    },
+  ],
+  "unresolvedExclusions": [],
+}
+`;
+
+exports[`GET /api/mcp/investors > shape snapshot 1`] = `
+{
+  "asOf": "string",
+  "days": "number",
+  "investors": [
+    {
+      "displayName": "string",
+      "enabled": "boolean",
+      "filers": [
+        {
+          "cik": "string",
+          "label": "string",
+        },
+      ],
+      "lastActivity": "string",
+      "latest13f": {
+        "filedAt": "string",
+        "period": "string",
+      },
+      "openStakes": "number",
+      "recent": {
+        "stakes": [
+          {
+            "accession": "string",
+            "eventDate": "string",
+            "excluded": "boolean",
+            "filedAt": "string",
+            "formType": "string",
+            "isLegacy": "boolean",
+            "issuer": {
+              "cik": "string",
+              "heldVia": "null",
+              "name": "string",
+              "onWatchlist": "boolean",
+              "ticker": "null",
+            },
+            "prevStakePct": "string",
+            "secUrl": "string",
+            "stakePct": "string",
+          },
+        ],
+        "trades": [
+          {
+            "accession": "string",
+            "excluded": "boolean",
+            "filedAt": "string",
+            "issuer": {
+              "cik": "string",
+              "heldVia": "null",
+              "name": "string",
+              "onWatchlist": "boolean",
+              "ticker": "string",
+            },
+            "ownerName": "string",
+            "plan10b51": "boolean",
+            "price": "string",
+            "secUrl": "string",
+            "shares": "string",
+            "side": "string",
+            "txnDate": "string",
+            "valueUsd": "string",
+          },
+        ],
+      },
+      "slug": "string",
+      "style": "string",
+    },
+  ],
+}
+`;

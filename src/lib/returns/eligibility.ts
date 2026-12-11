@@ -63,6 +63,7 @@ export function loadReturnCandidates(db: Database.Database, today: string): Retu
               s.round_trip, s.plan_kind, coalesce(c.ticker, f.ticker) AS ticker
        FROM signal s JOIN filing f ON f.id = s.filing_id JOIN earliest e ON e.start_id = f.id
        LEFT JOIN company c ON c.cik = s.issuer_cik
+       WHERE s.source = 'watchlist'
        ORDER BY s.id`,
     )
     .all() as { id: number; cik: string; filed_at: string; chain_filed_at: string; superseded: number | null; round_trip: number; plan_kind: string | null; ticker: string | null }[];

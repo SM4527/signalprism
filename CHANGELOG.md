@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.6.0] (unreleased)
+
+Followed investors (M10): 13D/13G stakes, Form 4 trades and latest 13F of a short list of big investors, with a Superinvestor badge. Not tagged yet; the version in `package.json` is unchanged.
+
+- **Screens:** an **Investors** tab (investors, filer CIKs, enabled toggle, latest 13F, open stakes, last activity; add and edit investors; excluded issuers by ticker or CUSIP with unresolved ones listed; unresolved CUSIPs to pin and name matches to confirm), an **Investor page** (stakes timeline, Form 4 trades, latest 13F holdings, "On your list" and "Excluded" markers, a note for an unapplied NEW HOLDINGS amendment), a **Big investors** card on the Ticker page, a **Superinvestor** badge (names in a tooltip) and a **Source** filter on Signals (default watch list, so the home page is unchanged), an **Investor alerts** section on Rules (`INVESTOR_F4_MIN_VALUE`, the 13D/A threshold, `INVESTOR_13G_MODE`) and a Followed investors section on Status.
+- **API:** `/api/mcp/investors` and `/api/mcp/investor/[slug]`; `source`, `investor_id`, `superinvestor` on signals (and `filters.source`, `source=watchlist|investor|all`); `investors` on `/ticker/[symbol]` (a followed-only issuer is 404 unless `source=all`) and on `/status`. **Requires the prism-mcp acceptance release** (its schema for SignalPrism is strict). Shapes and the casing rule: `.notes/contract-m10.md`; snapshot tests in `tests/mcp/investors.test.ts`.
+- "Watched only" on Signals (and `watchedOnly` in the API) applies to the watch-list source only; with Source: Investors or All it is ignored, and the checkbox is shown disabled with a tooltip.
+- Adding an investor or a filer starts a fresh backfill that never pushes; disabling and enabling does not repeat it.
+- `scripts/capture-mcp-fixtures.sh` also captures `investors`, `investor/sample-activist`, `signals?source=all` and `ticker/SMPLX?source=all`; `tests/fixtures/mcp` carries the new fields.
+
 ## [0.5.0] - 2026-12-06
 
 Returns after filing: the 30- and 90-day **price return** after each filing against SPY, shown, never scored, never in pushes.

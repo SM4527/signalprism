@@ -3,6 +3,10 @@ import { z } from "zod";
 import { formatEt } from "../format.ts";
 import { clustersSince, type ClusterDetail } from "../queries/clusters.ts";
 import { listWatchlist, resolveCompany } from "../queries/companies.ts";
+import {
+  getInvestor, investorStatus, investorsForIssuer, listInvestors, recentEvents,
+  type BigInvestorEntry, type IssuerRef, type StakeRow, type TradeRow,
+} from "../queries/investors.ts";
 import { DEFAULT_FILTERS, MAX_ROWS, listSignals, signalsForIssuer, type SignalListRow } from "../queries/signals.ts";
 import { parseErrors, returnsApiStatus } from "../queries/status.ts";
 import type { ReturnsView } from "../returns/view.ts";
@@ -12,7 +16,8 @@ import { ROLES } from "../sec/roles.ts";
 import { filingIndexUrl } from "../sec/links.ts";
 import { addDays, monthsBefore } from "../signals/dates.ts";
 import {
-  ClustersResponse, SignalsResponse, StatusResponse, TickerResponse, type ClusterItem, type EnrichmentItem, type ReturnsItem, type SignalItem,
+  BigInvestorItem, ClustersResponse, InvestorResponse, InvestorsResponse, SignalsResponse, StatusResponse, TickerResponse,
+  type ClusterItem, type EnrichmentItem, type IssuerItem, type ReturnsItem, type SignalItem, type StakeItem, type TradeItem,
 } from "./schemas.ts";
 
 const flag = z.enum(["1", "true", "0", "false"]).transform((v) => v === "1" || v === "true");
@@ -26,7 +31,10 @@ export const SignalsQuery = z.strictObject({
   watchedOnly: flag.default(true),
   includePlan: flag.default(false),
   includeRoundTrips: flag.default(false),
+  source: z.enum(["watchlist", "investor", "all"]).default("watchlist"),
 });
+export const TickerQuery = z.strictObject({ source: z.enum(["watchlist", "all"]).default("watchlist") });
+export const InvestorsQuery = z.strictObject({ days: days.default(30) });
 export const ClustersQuery = z.strictObject({ days: days.default(30) });
 
 const etNow = (now: Date) => formatEt(now.toISOString());
@@ -103,6 +111,42 @@ export const signalItem = (s: SignalListRow): SignalItem => ({
   sec_url: filingIndexUrl(s.issuerCik, s.accession),
   enrichment: s.enrichment && enrichmentItem(s.enrichment),
   returns: returnsItem(s.returns),
+  source: s.source,
+  investor_id: s.investorId,
+  superinvestor: superinvestorItem(s),
+});
+
+/**
+ * `basis` is one string: "13F <latest period among the qualifying investors>" when any qualifies by 13F, otherwise "13D".
+ * Investor names come from the stored badge (decided at creation, never rescored).
+ */
+export function superinvestorItem(s: SignalListRow): SignalItem["superinvestor"] {
+  if (!s.superinvestorBasis || s.superinvestorBasis.length === 0) return null;
+  const periods = s.superinvestorBasis.flatMap((b) => b.basis.flatMap((x) => (x.startsWith("13F ") ? [x.slice(4)] : [])));
+  return {
+    investors: s.superinvestorBasis.map((b) => b.investor),
+    basis: periods.length > 0 ? `13F ${periods.sort().at(-1)}` : "13D",
+  };
+}
+
+const issuerItem = (i: IssuerRef): IssuerItem => ({ cik: i.cik, ticker: i.ticker, name: i.name, onWatchlist: i.onWatchlist, heldVia: i.heldVia });
+const stakeItem = (s: StakeRow): StakeItem => ({
+  accession: s.accession, formType: s.formType, issuer: issuerItem(s.issuer), stakePct: s.stakePct, prevStakePct: s.prevStakePct,
+  eventDate: s.eventDate, filedAt: s.filedAt.slice(0, 10), isLegacy: s.isLegacy, excluded: s.excluded, secUrl: s.docUrl,
+});
+const tradeItem = (t: TradeRow): TradeItem => ({
+  accession: t.accession, issuer: issuerItem(t.issuer), ownerName: t.ownerName, side: t.code === "P" ? "buy" : "sell", txnDate: t.txnDate,
+  filedAt: t.filedAt.slice(0, 10), shares: t.shares, price: t.price, valueUsd: t.valueUsd, plan10b51: t.plan10b51, excluded: t.excluded,
+  secUrl: t.issuer.cik ? filingIndexUrl(t.issuer.cik, t.accession) : "",
+});
+const bigInvestorItem = (e: BigInvestorEntry): BigInvestorItem => ({
+  slug: e.slug, displayName: e.displayName, excluded: e.excluded,
+  stake: e.stake && {
+    formType: e.stake.formType, stakePct: e.stake.stakePct, prevStakePct: e.stake.prevStakePct, filedAt: e.stake.filedAt.slice(0, 10),
+    eventDate: e.stake.eventDate, secUrl: e.stake.docUrl,
+  },
+  f13: e.f13,
+  trades: e.trades.map(tradeItem),
 });
 
 const clusterItem = (c: ClusterDetail): ClusterItem => ({
@@ -117,11 +161,11 @@ const clusterItem = (c: ClusterDetail): ClusterItem => ({
 });
 
 export function buildSignals(db: Database.Database, q: z.infer<typeof SignalsQuery>, now: Date): SignalsResponse {
-  const filters = { ...DEFAULT_FILTERS, days: q.days, minScore: q.minScore, role: q.role ?? null, heldOnly: q.heldOnly, watchedOnly: q.watchedOnly, hidePlan: !q.includePlan, hideRoundTrips: !q.includeRoundTrips };
+  const filters = { ...DEFAULT_FILTERS, days: q.days, minScore: q.minScore, role: q.role ?? null, heldOnly: q.heldOnly, watchedOnly: q.watchedOnly, hidePlan: !q.includePlan, hideRoundTrips: !q.includeRoundTrips, sources: q.source };
   const rows = listSignals(db, filters, etToday(now));
   return SignalsResponse.parse({
     as_of: etNow(now),
-    filters: { days: q.days, min_score: q.minScore, role: q.role ?? null, held_only: q.heldOnly, watched_only: q.watchedOnly, include_plan: q.includePlan, include_round_trips: q.includeRoundTrips },
+    filters: { days: q.days, min_score: q.minScore, role: q.role ?? null, held_only: q.heldOnly, watched_only: q.watchedOnly, include_plan: q.includePlan, include_round_trips: q.includeRoundTrips, source: q.source },
     count: rows.length,
     truncated: rows.length === MAX_ROWS,
     signals: rows.map(signalItem),
@@ -136,12 +180,22 @@ export function buildClusters(db: Database.Database, q: z.infer<typeof ClustersQ
   });
 }
 
-/** Last 12 months of one company; null when the symbol resolves to no company (see `resolveCompany`). */
-export function buildTicker(db: Database.Database, symbol: string, now: Date): TickerResponse | null {
+/**
+ * Last 12 months of one company; null when the symbol resolves to no company (see `resolveCompany`). A company that is only
+ * followed (an investor's Form 4 issuer, `active = 0`) is unknown here unless `source` is `all`.
+ */
+export function buildTicker(db: Database.Database, symbol: string, now: Date, source: "watchlist" | "all" = "watchlist"): TickerResponse | null {
   const company = resolveCompany(db, symbol);
   if (!company) return null;
+  const active = db.prepare("SELECT active FROM company WHERE cik = ?").pluck().get(company.cik) === 1;
+  const known =
+    active ||
+    db.prepare("SELECT 1 FROM signal WHERE issuer_cik = ? AND source = 'watchlist'").get(company.cik) ||
+    (source === "all" && (db.prepare("SELECT 1 FROM signal WHERE issuer_cik = ?").get(company.cik) || db.prepare("SELECT 1 FROM company WHERE cik = ? AND in_followed = 1").get(company.cik)));
+  if (!known) return null;
   const since = monthsBefore(etToday(now), 12);
-  const signals = signalsForIssuer(db, company.cik).filter((s) => s.filedAt >= since);
+  const signals = signalsForIssuer(db, company.cik, source).filter((s) => s.filedAt >= since);
+  const big = investorsForIssuer(db, company.cik);
   return TickerResponse.parse({
     as_of: etNow(now),
     ticker: company.ticker,
@@ -152,6 +206,44 @@ export function buildTicker(db: Database.Database, symbol: string, now: Date): T
     round_trip_count: signals.filter((s) => s.roundTrip).length,
     signals: signals.map(signalItem),
     clusters: clustersSince(db, since, company.cik).map(clusterItem),
+    investors: big.length > 0 ? big.map(bigInvestorItem) : null,
+  });
+}
+
+/** Followed investors with their recent filings (`days`, by filed date). */
+export function buildInvestors(db: Database.Database, q: z.infer<typeof InvestorsQuery>, now: Date): InvestorsResponse {
+  const events = recentEvents(db, etToday(now), q.days);
+  return InvestorsResponse.parse({
+    asOf: etNow(now),
+    days: q.days,
+    investors: listInvestors(db).map((i) => ({
+      slug: i.slug, displayName: i.displayName, style: i.style, enabled: i.enabled, filers: i.filers,
+      latest13f: i.latest13f && { period: i.latest13f.period, filedAt: i.latest13f.filedAt.slice(0, 10) },
+      openStakes: i.openStakes,
+      lastActivity: i.lastActivity?.slice(0, 10) ?? null,
+      recent: { stakes: (events.get(i.id)?.stakes ?? []).map(stakeItem), trades: (events.get(i.id)?.trades ?? []).map(tradeItem) },
+    })),
+  });
+}
+
+/** One investor by slug; null when unknown. */
+export function buildInvestor(db: Database.Database, slug: string, now: Date): InvestorResponse | null {
+  const d = getInvestor(db, slug);
+  if (!d) return null;
+  return InvestorResponse.parse({
+    asOf: etNow(now),
+    slug: d.slug, displayName: d.displayName, style: d.style, enabled: d.enabled, filers: d.filers,
+    stakes: d.stakes.map(stakeItem),
+    trades: d.trades.map(tradeItem),
+    f13: d.f13 && {
+      period: d.f13.period, filedAt: d.f13.filedAt.slice(0, 10), totalValueUsd: d.f13.totalValueUsd, holdingCount: d.f13.holdingCount,
+      holdings: d.f13.holdings.map((h) => ({
+        cusip: h.cusip, nameOfIssuer: h.nameOfIssuer, issuer: issuerItem(h.issuer), shares: h.shares, valueUsd: h.valueUsd, pctOfPortfolio: h.pctOfPortfolio, excluded: h.excluded,
+      })),
+      newHoldingsPending: d.f13.unappliedNewHoldings !== null,
+    },
+    excludedIssuers: d.excludedIssuers.map((e) => ({ issuer: issuerItem(e.issuer), addedBy: e.addedBy, sourceValue: e.sourceValue })),
+    unresolvedExclusions: d.unresolvedExclusions,
   });
 }
 
@@ -175,8 +267,9 @@ export function buildStatus(
     },
     last_success_at: lastSuccessAt && formatEt(lastSuccessAt),
     paused_until: pausedUntil && formatEt(pausedUntil),
-    parse_errors: parseErrors(db, 1_000_000).length,
+    parse_errors: parseErrors(db, 1_000_000, false).length,
     folioprismExposure,
+    investors: (({ lastPollAt, ...rest }) => ({ ...rest, lastPollAt: lastPollAt && formatEt(lastPollAt) }))(investorStatus(db)),
     returns: (({ lastFinishedAt, ...counts }) => ({ lastFillAt: lastFinishedAt && formatEt(lastFinishedAt), ...counts }))(returnsApiStatus(db)),
   });
 }

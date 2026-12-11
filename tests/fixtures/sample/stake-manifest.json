@@ -1,0 +1,13 @@
+[
+  { "file": "synthetic_13g_orig.xml", "accession": "9999999999-26-000201", "form": "SCHEDULE 13G", "filedAgoDays": 80 },
+  { "accession": "9999999999-26-000202", "form": "SC 13D", "filedAgoDays": 120 },
+  { "file": "synthetic_13d_delta_orig.xml", "accession": "9999999999-26-000203", "form": "SCHEDULE 13D", "filedAgoDays": 70 },
+  { "file": "synthetic_13d_cedar_orig.xml", "accession": "9999999999-26-000204", "form": "SCHEDULE 13D", "filedAgoDays": 52 },
+  { "file": "synthetic_13d_a_plus2.xml", "accession": "9999999999-26-000205", "form": "SCHEDULE 13D/A", "filedAgoDays": 35 },
+  { "file": "synthetic_13d_joint.xml", "accession": "9999999999-26-000206", "form": "SCHEDULE 13D", "filedAgoDays": 20 },
+  { "file": "synthetic_13d_malformed.xml", "accession": "9999999999-26-000207", "form": "SCHEDULE 13D", "filedAgoDays": 15 },
+  { "file": "synthetic_13d_new.xml", "accession": "9999999999-26-000208", "form": "SCHEDULE 13D", "filedAgoDays": 2, "live": true },
+  { "file": "synthetic_13g_a.xml", "accession": "9999999999-26-000209", "form": "SCHEDULE 13G/A", "filedAgoDays": 2, "live": true },
+  { "file": "synthetic_13d_a_plus03.xml", "accession": "9999999999-26-000210", "form": "SCHEDULE 13D/A", "filedAgoDays": 1, "live": true },
+  { "file": "synthetic_13d_a_below5.xml", "accession": "9999999999-26-000211", "form": "SCHEDULE 13D/A", "filedAgoDays": 1, "live": true }
+]

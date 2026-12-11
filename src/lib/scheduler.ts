@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { Config } from "./config.ts";
 import { formatEt } from "./format.ts";
 import { buildEnricher } from "./enrich/providers.ts";
+import { resolveExclusions } from "./investors/seed.ts";
 import { pollAll } from "./poll/poll-all.ts";
 import type { PollOptions, SecUrls } from "./poll/poll-company.ts";
 import { releaseSending } from "./notify/deliver.ts";
@@ -143,6 +144,8 @@ export class Scheduler {
       const now = this.now();
       if (tickerMapStale(this.d.db, now)) {
         await refreshTickerMap(this.d.db, this.d.client, this.d.urls.archivesUrl, now);
+        // An exclusion that did not resolve before may resolve against the fresh map.
+        resolveExclusions(this.d.db, now);
       }
       const r = await pollAll(this.d.db, this.d.client, this.d.urls, now, this.d.pollOptions);
       if (r === "paused") {

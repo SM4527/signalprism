@@ -1,0 +1,211 @@
+import Decimal from "decimal.js";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
+import { z } from "zod";
+
+/**
+ * Form 13F-HR XML (two documents of one filing). Element names come from the saved real filings in
+ * `tests/fixtures/f13/` (an original 13F-HR and a 13F-HR/A NEW HOLDINGS):
+ * primary doc `headerData/submissionType`, `filerInfo/periodOfReport` (MM-DD-YYYY), `formData/coverPage/{isAmendment,
+ * amendmentNo, amendmentInfo/amendmentType}`, `summaryPage/{tableEntryTotal, tableValueTotal}`;
+ * information table `infoTable[]/{nameOfIssuer, titleOfClass, cusip, value, shrsOrPrnAmt/{sshPrnamt, sshPrnamtType}, putCall}`.
+ * `value` is in whole dollars for periods ending 2022-12-31 or later (the only ones parsed). Every field goes through
+ * zod; a surprise is `{ ok: false, error }` with a short error class, never a throw and never document text.
+ */
+
+/** Periods before this used thousands for `value`: not parsed. */
+export const F13_MIN_PERIOD = "2022-12-31";
+
+export type F13Amendment = "RESTATEMENT" | "NEW HOLDINGS";
+
+export interface F13Primary {
+  submissionType: "13F-HR" | "13F-HR/A";
+  /** `YYYY-MM-DD`. */
+  period: string;
+  /** null for an original 13F-HR. */
+  amendmentType: F13Amendment | null;
+  amendmentNo: string | null;
+  /** `summaryPage`: what the filing says its table holds (a cross-check, whole dollars as a decimal string). */
+  tableEntryTotal: number | null;
+  tableValueTotal: string | null;
+}
+
+export interface F13Holding {
+  /** 9 characters, upper case. */
+  cusip: string;
+  cusip6: string;
+  nameOfIssuer: string;
+  titleOfClass: string | null;
+  /** Whole dollars, summed over the CUSIP's SH rows. */
+  valueUsd: string;
+  shares: string;
+}
+
+export interface F13Table {
+  holdings: F13Holding[];
+  /** Rows kept (SH, no putCall), before aggregation. */
+  shRows: number;
+  /** Rows skipped: a put/call row, or a PRN (or other) amount type. */
+  skippedRows: number;
+}
+
+export type ParseF13PrimaryResult = { ok: true; primary: F13Primary } | { ok: false; error: string };
+export type ParseF13TableResult = { ok: true; table: F13Table } | { ok: false; error: string };
+
+const ARRAY_TAGS = new Set(["infoTable"]);
+const xml = new XMLParser({
+  ignoreAttributes: true,
+  parseTagValue: false,
+  trimValues: true,
+  removeNSPrefix: true,
+  isArray: (name) => ARRAY_TAGS.has(name),
+});
+
+const text = z.string().optional();
+
+const primaryDoc = z.looseObject({
+  edgarSubmission: z.looseObject({
+    headerData: z.looseObject({
+      submissionType: z.string(),
+      filerInfo: z.looseObject({ periodOfReport: z.string() }),
+    }),
+    formData: z.looseObject({
+      coverPage: z.looseObject({
+        isAmendment: text,
+        amendmentNo: text,
+        amendmentInfo: z.looseObject({ amendmentType: text }).optional(),
+      }),
+      summaryPage: z.looseObject({ tableEntryTotal: text, tableValueTotal: text }).optional(),
+    }),
+  }),
+});
+
+const infoRow = z.looseObject({
+  nameOfIssuer: z.string().min(1),
+  titleOfClass: text,
+  cusip: z.string(),
+  value: z.string(),
+  shrsOrPrnAmt: z.looseObject({ sshPrnamt: z.string(), sshPrnamtType: z.string() }),
+  putCall: text,
+});
+
+const tableDoc = z.looseObject({
+  informationTable: z.looseObject({ infoTable: z.array(infoRow).optional() }),
+});
+
+const digits = (s: string) => /^\d+$/.test(s.trim());
+
+/** `MM-DD-YYYY` to `YYYY-MM-DD`, or null for any other shape or an impossible date. */
+function usDashDate(s: string): string | null {
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(s.trim());
+  if (!m) return null;
+  const iso = `${m[3]}-${m[1]}-${m[2]}`;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso ? null : iso;
+}
+
+/** Parse the primary document: period, form and amendment type. */
+export function parseF13Primary(source: string): ParseF13PrimaryResult {
+  try {
+    if (XMLValidator.validate(source) !== true) return { ok: false, error: "malformed_xml" };
+    const parsed = primaryDoc.safeParse(xml.parse(source));
+    if (!parsed.success) return { ok: false, error: "schema" };
+    const { headerData, formData } = parsed.data.edgarSubmission;
+    const submissionType = headerData.submissionType;
+    if (submissionType !== "13F-HR" && submissionType !== "13F-HR/A") return { ok: false, error: "form_type" };
+    const period = usDashDate(headerData.filerInfo.periodOfReport);
+    if (!period) return { ok: false, error: "period" };
+    if (period < F13_MIN_PERIOD) return { ok: false, error: "period_too_old" };
+
+    const cover = formData.coverPage;
+    const rawType = cover.amendmentInfo?.amendmentType?.trim().toUpperCase();
+    let amendmentType: F13Amendment | null = null;
+    if (submissionType === "13F-HR/A") {
+      if (rawType !== "RESTATEMENT" && rawType !== "NEW HOLDINGS") return { ok: false, error: "amendment_type" };
+      amendmentType = rawType;
+    } else if (rawType) return { ok: false, error: "amendment_type" };
+
+    const summary = formData.summaryPage;
+    const entries = summary?.tableEntryTotal?.trim();
+    const total = summary?.tableValueTotal?.trim();
+    if ((entries !== undefined && !digits(entries)) || (total !== undefined && !digits(total))) return { ok: false, error: "summary" };
+    return {
+      ok: true,
+      primary: {
+        submissionType,
+        period,
+        amendmentType,
+        amendmentNo: cover.amendmentNo?.trim() || null,
+        tableEntryTotal: entries === undefined ? null : Number(entries),
+        tableValueTotal: total === undefined ? null : new Decimal(total).toString(),
+      },
+    };
+  } catch {
+    return { ok: false, error: "schema" };
+  }
+}
+
+/** True when the document root is an information table (used to pick it from a filing's files). */
+export function isF13InfoTable(source: string): boolean {
+  try {
+    return XMLValidator.validate(source) === true && "informationTable" in (xml.parse(source) as object);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Parse the information table. Holdings = rows with `SH` and no `putCall`, aggregated per 9-character CUSIP (several
+ * sub-managers or discretion types); put/call and PRN rows are skipped. One malformed row fails the whole table.
+ */
+export function parseF13InfoTable(source: string): ParseF13TableResult {
+  try {
+    if (XMLValidator.validate(source) !== true) return { ok: false, error: "malformed_xml" };
+    const parsed = tableDoc.safeParse(xml.parse(source));
+    if (!parsed.success) return { ok: false, error: "schema" };
+    const byCusip = new Map<string, F13Holding & { _v: Decimal; _s: Decimal }>();
+    let shRows = 0;
+    let skippedRows = 0;
+    for (const r of parsed.data.informationTable.infoTable ?? []) {
+      const cusip = r.cusip.trim().toUpperCase();
+      if (!/^[0-9A-Z]{9}$/.test(cusip)) return { ok: false, error: "cusip" };
+      if (!digits(r.value) || !digits(r.shrsOrPrnAmt.sshPrnamt)) return { ok: false, error: "number" };
+      if (r.putCall?.trim() || r.shrsOrPrnAmt.sshPrnamtType.trim().toUpperCase() !== "SH") {
+        skippedRows++;
+        continue;
+      }
+      shRows++;
+      const cur = byCusip.get(cusip);
+      const value = new Decimal(r.value.trim());
+      const shares = new Decimal(r.shrsOrPrnAmt.sshPrnamt.trim());
+      if (cur) {
+        cur._v = cur._v.plus(value);
+        cur._s = cur._s.plus(shares);
+      } else {
+        byCusip.set(cusip, {
+          cusip, cusip6: cusip.slice(0, 6), nameOfIssuer: r.nameOfIssuer, titleOfClass: r.titleOfClass?.trim() || null,
+          valueUsd: "", shares: "", _v: value, _s: shares,
+        });
+      }
+    }
+    const holdings = [...byCusip.values()]
+      .map(({ _v, _s, ...h }) => ({ ...h, valueUsd: _v.toFixed(0), shares: _s.toFixed(0) }))
+      .sort((a, b) => new Decimal(b.valueUsd).cmp(a.valueUsd) || a.cusip.localeCompare(b.cusip));
+    return { ok: true, table: { holdings, shRows, skippedRows } };
+  } catch {
+    return { ok: false, error: "schema" };
+  }
+}
+
+/** Names of the files in a filing's `index.json` directory listing. Throws on a surprise shape. */
+const indexSchema = z.object({ directory: z.object({ item: z.array(z.object({ name: z.string() })) }) });
+export function indexFileNames(body: string): string[] {
+  return indexSchema.parse(JSON.parse(body)).directory.item.map((i) => i.name);
+}
+
+/** The XML files of a filing that may be its information table: not the primary doc, not a rendering. Name order. */
+export function infoTableCandidates(names: string[]): string[] {
+  return names
+    .filter((n) => /^[A-Za-z0-9._-]+\.xml$/.test(n) && n.toLowerCase() !== "primary_doc.xml")
+    .sort()
+    .slice(0, 3);
+}

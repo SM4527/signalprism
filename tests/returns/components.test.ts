@@ -68,14 +68,14 @@ describe("ReturnCell", () => {
 
 describe("ScoreCheckCard", () => {
   const out = renderToStaticMarkup(createElement(ScoreCheckCard, { groups: scoreCheck(allLiveSignals(db)), benchmark: "SPY" }));
-  it("has the eight groups, 'too few' for small ones, and the caveat line", () => {
-    expect((out.match(/data-testid="score-check-row"/g) ?? []).length).toBe(8);
+  it("has the ten groups, 'too few' for small ones, and the caveat line", () => {
+    expect((out.match(/data-testid="score-check-row"/g) ?? []).length).toBe(10);
     expect(out).toContain('data-testid="too-few"');
     expect(out).toContain(">too few<");
     expect(out).toContain("Price return vs SPY from the first close after filing. Small samples; not a prediction.");
   });
   it("'too few' spans and is centered across the median and beat columns; n = 0 shows a dash instead", () => {
-    const base = { score: 6, inCluster: false, role: "CEO" as const };
+    const base = { score: 6, inCluster: false, superinvestor: false, role: "CEO" as const };
     const h30 = { days: 30, status: "ok" as const, reason: null, targetDate: "t", priceDate: "p", retPct: "1", benchRetPct: "1", excessPp: "1" };
     const rows = [{ ...base, returns: { benchmark: "SPY", baseDate: "b", horizons: [h30] } }];
     const html = renderToStaticMarkup(createElement(ScoreCheckCard, { groups: scoreCheck(rows), benchmark: "SPY" }));
@@ -93,7 +93,7 @@ describe("ScoreCheckCard", () => {
   it("shows numbers (and no -0.0) for a group with at least 10 ok signals", () => {
     // The sample has 9 ok signals at 30 days in all, so its card is all "too few"; numbers are checked on made-up rows.
     const rows = Array.from({ length: 12 }, (_, i) => ({
-      score: 6, inCluster: false, role: "CEO" as const,
+      score: 6, inCluster: false, superinvestor: false, role: "CEO" as const,
       returns: { benchmark: "SPY", baseDate: "b", horizons: [{ days: 30, status: "ok" as const, reason: null, targetDate: "t", priceDate: "p", retPct: "1", benchRetPct: "1", excessPp: i < 6 ? "-0.04" : "2.5" }] },
     }));
     const html = renderToStaticMarkup(createElement(ScoreCheckCard, { groups: scoreCheck(rows), benchmark: "SPY" }));

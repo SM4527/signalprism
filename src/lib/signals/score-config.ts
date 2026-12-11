@@ -25,4 +25,6 @@ export const SCORE = {
   late: -1,
   planSuspected: -2,
   roundTrip: -3,
+  /** +1 once when a followed investor held the issuer (13F within 135 days before the transaction, or an open stake of 5% or more). */
+  superinvestor: 1,
 } as const;

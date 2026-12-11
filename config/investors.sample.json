@@ -1,0 +1,55 @@
+[
+  {
+    "slug": "pershing-square",
+    "displayName": "Pershing Square (Bill Ackman)",
+    "style": "activist",
+    "filers": [
+      { "cik": "0001336528", "label": "Pershing Square Capital Management, L.P." },
+      { "cik": "0001056513", "label": "William A. Ackman" }
+    ],
+    "enabled": true,
+    "excludeTickers": []
+  },
+  {
+    "slug": "icahn",
+    "displayName": "Carl Icahn",
+    "style": "activist",
+    "filers": [
+      { "cik": "0000921669", "label": "ICAHN CARL C" },
+      { "cik": "0001034563", "label": "ICAHN ENTERPRISES HOLDINGS L.P." }
+    ],
+    "enabled": true,
+    "excludeTickers": ["IEP", "CVI", "UAN"]
+  },
+  {
+    "slug": "tci",
+    "displayName": "TCI Fund Management (Chris Hohn)",
+    "style": "long-only",
+    "filers": [
+      { "cik": "0001647251", "label": "TCI Fund Management Ltd" }
+    ],
+    "enabled": true,
+    "excludeTickers": []
+  },
+  {
+    "slug": "abrams",
+    "displayName": "Abrams Capital (David Abrams)",
+    "style": "deep-value",
+    "filers": [
+      { "cik": "0001358706", "label": "Abrams Capital Management, L.P." }
+    ],
+    "enabled": true,
+    "excludeTickers": []
+  },
+  {
+    "slug": "sample-activist",
+    "displayName": "Sample Activist LP (synthetic)",
+    "style": "activist",
+    "filers": [
+      { "cik": "0009999001", "label": "Sample Activist LP" }
+    ],
+    "enabled": true,
+    "excludeTickers": ["SMPLX"]
+  }
+]
+

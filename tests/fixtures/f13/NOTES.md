@@ -1,0 +1,19 @@
+Full 13F as filed; not selected from the user's holdings.
+
+Real, saved by the user (public filings; not chosen from anyone's holdings):
+
+- `0001172661-26-002336/` - original `13F-HR`, period 03-31-2026, 11 rows, all `SH`, no `putCall`; `value` in whole dollars; `tableValueTotal` equals the sum of the rows.
+- `0001172661-25-001497/` - `13F-HR/A`, amendment type `NEW HOLDINGS` (period 12-31-2024): one row, `isAmendment`, `amendmentNo`, `amendmentInfo/amendmentType` as parsed.
+
+Synthetic (`synthetic_*/`, sample-activist as filer, made-up issuers and CUSIPs; each has `primary_doc.xml` and `infotable.xml`):
+
+- `synthetic_hr_mixed` - 13F-HR with the mixed cases: two SH rows for one CUSIP (aggregation), a put row and a PRN row (skipped), a CUSIP shared with a sample 13D issuer (13dg path), the excluded issuer SMPLX, an unresolvable name, and a name that matches two issuers.
+- `synthetic_hra_restatement` - 13F-HR/A RESTATEMENT of the same period: replaces the holdings (BFLD restated to 150,000 shares; the put and PRN rows are gone).
+- `synthetic_hra_new_holdings` - 13F-HR/A NEW HOLDINGS: stored with `applied = 0`, never merged.
+- `synthetic_hr_older_period` - 13F-HR for the previous quarter (06-30-2026): never fetched once a newer period is known.
+- `synthetic_hr_pre2023` - period 09-30-2022 (values were in thousands): rejected.
+- `synthetic_hra_bad_type` - 13F-HR/A with an unknown amendment type: `parse_error`.
+- `synthetic_hr_bad_value` - a `value` that is not whole dollars: `parse_error`.
+- `synthetic_hr_bad_cusip` - a 5-character CUSIP: `parse_error`.
+- `synthetic_malformed_primary` - truncated primary document: `parse_error`.
+- `synthetic_malformed_infotable` - truncated information table: `parse_error`.

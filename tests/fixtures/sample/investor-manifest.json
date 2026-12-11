@@ -1,0 +1,7 @@
+[
+  { "file": "synthetic_investor_buy_large.xml", "accession": "9999999999-26-000101", "live": true, "recent": true },
+  { "file": "synthetic_investor_buy_large_4a.xml", "accession": "9999999999-26-000102", "filedAfterDays": 2, "live": true, "recent": true },
+  { "file": "synthetic_investor_buy_small.xml", "accession": "9999999999-26-000103" },
+  { "file": "synthetic_investor_excluded.xml", "accession": "9999999999-26-000104" },
+  { "file": "synthetic_investor_joint.xml", "accession": "9999999999-26-000105" }
+]

@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="UTF-8"?><edgarSubmission xmlns="http://www.sec.gov/edgar/schedule13g" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <schemaVersion>X0202</schemaVersion>
+<headerData>
+    <submissionType>SCHEDULE 13G/A</submissionType>
+    <filerInfo>
+      <filer>
+        <filerCredentials>
+          <cik>0001358706</cik>
+          <ccc>XXXXXXXX</ccc>
+        </filerCredentials>
+      </filer>
+      <liveTestFlag>LIVE</liveTestFlag>
+
+
+
+    </filerInfo>
+  </headerData>
+  <formData>
+    <coverPageHeader>
+      <amendmentNo>7</amendmentNo>
+      <securitiesClassTitle>Common Stock, par Value $0.01 per share</securitiesClassTitle>
+      <eventDateRequiresFilingThisStatement>06/30/2026</eventDateRequiresFilingThisStatement>
+      <issuerInfo>
+        <issuerCik>0001144980</issuerCik>
+        <issuerName>Asbury Automotive Group, Inc.</issuerName>
+        <issuerCusips>
+          <issuerCusipNumber>043436104</issuerCusipNumber>
+        </issuerCusips>
+        <issuerPrincipalExecutiveOfficeAddress>
+          <street1 xmlns="http://www.sec.gov/edgar/common">6655 Peachtree Dunwoody Road</street1>
+          <city xmlns="http://www.sec.gov/edgar/common">Atlanta</city>
+          <stateOrCountry xmlns="http://www.sec.gov/edgar/common">GA</stateOrCountry>
+          <zipCode xmlns="http://www.sec.gov/edgar/common">30328</zipCode>
+        </issuerPrincipalExecutiveOfficeAddress>
+      </issuerInfo>
+      <designateRulesPursuantThisScheduleFiled>
+        <designateRulePursuantThisScheduleFiled>Rule 13d-1(c)</designateRulePursuantThisScheduleFiled>
+      </designateRulesPursuantThisScheduleFiled>
+    </coverPageHeader>
+    <coverPageHeaderReportingPersonDetails>
+
+
+      <reportingPersonName>Abrams Capital Partners II, L.P.</reportingPersonName>
+      <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+      <reportingPersonBeneficiallyOwnedNumberOfShares>
+        <soleVotingPower>0</soleVotingPower>
+        <sharedVotingPower>1716441</sharedVotingPower>
+        <soleDispositivePower>0</soleDispositivePower>
+        <sharedDispositivePower>1716441</sharedDispositivePower>
+      </reportingPersonBeneficiallyOwnedNumberOfShares>
+      <reportingPersonBeneficiallyOwnedAggregateNumberOfShares>1716441</reportingPersonBeneficiallyOwnedAggregateNumberOfShares>
+      <aggregateAmountExcludesCertainSharesFlag>N</aggregateAmountExcludesCertainSharesFlag>
+      <classPercent>9.2</classPercent>
+      <typeOfReportingPerson>PN</typeOfReportingPerson>
+    </coverPageHeaderReportingPersonDetails>
+    <coverPageHeaderReportingPersonDetails>
+
+
+      <reportingPersonName>Abrams Capital, LLC</reportingPersonName>
+      <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+      <reportingPersonBeneficiallyOwnedNumberOfShares>
+        <soleVotingPower>0</soleVotingPower>
+        <sharedVotingPower>2072096</sharedVotingPower>
+        <soleDispositivePower>0</soleDispositivePower>
+        <sharedDispositivePower>2072096</sharedDispositivePower>
+      </reportingPersonBeneficiallyOwnedNumberOfShares>
+      <reportingPersonBeneficiallyOwnedAggregateNumberOfShares>2072096</reportingPersonBeneficiallyOwnedAggregateNumberOfShares>
+      <aggregateAmountExcludesCertainSharesFlag>N</aggregateAmountExcludesCertainSharesFlag>
+      <classPercent>11.1</classPercent>
+      <typeOfReportingPerson>OO</typeOfReportingPerson>
+    </coverPageHeaderReportingPersonDetails>
+    <coverPageHeaderReportingPersonDetails>
+
+
+      <reportingPersonName>Abrams Capital Management, LLC</reportingPersonName>
+      <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+      <reportingPersonBeneficiallyOwnedNumberOfShares>
+        <soleVotingPower>0</soleVotingPower>
+        <sharedVotingPower>2155492</sharedVotingPower>
+        <soleDispositivePower>0</soleDispositivePower>
+        <sharedDispositivePower>2155492</sharedDispositivePower>
+      </reportingPersonBeneficiallyOwnedNumberOfShares>
+      <reportingPersonBeneficiallyOwnedAggregateNumberOfShares>2155492</reportingPersonBeneficiallyOwnedAggregateNumberOfShares>
+      <aggregateAmountExcludesCertainSharesFlag>N</aggregateAmountExcludesCertainSharesFlag>
+      <classPercent>11.6</classPercent>
+      <typeOfReportingPerson>OO</typeOfReportingPerson>
+    </coverPageHeaderReportingPersonDetails>
+    <coverPageHeaderReportingPersonDetails>
+
+
+      <reportingPersonName>Abrams Capital Management, L.P.</reportingPersonName>
+      <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+      <reportingPersonBeneficiallyOwnedNumberOfShares>
+        <soleVotingPower>0</soleVotingPower>
+        <sharedVotingPower>2155492</sharedVotingPower>
+        <soleDispositivePower>0</soleDispositivePower>
+        <sharedDispositivePower>2155492</sharedDispositivePower>
+      </reportingPersonBeneficiallyOwnedNumberOfShares>
+      <reportingPersonBeneficiallyOwnedAggregateNumberOfShares>2155492</reportingPersonBeneficiallyOwnedAggregateNumberOfShares>
+      <aggregateAmountExcludesCertainSharesFlag>N</aggregateAmountExcludesCertainSharesFlag>
+      <classPercent>11.6</classPercent>
+      <typeOfReportingPerson>PN</typeOfReportingPerson>
+    </coverPageHeaderReportingPersonDetails>
+    <coverPageHeaderReportingPersonDetails>
+
+
+      <reportingPersonName>David Abrams</reportingPersonName>
+      <citizenshipOrOrganization>X1</citizenshipOrOrganization>
+      <reportingPersonBeneficiallyOwnedNumberOfShares>
+        <soleVotingPower>0</soleVotingPower>
+        <sharedVotingPower>2162992</sharedVotingPower>
+        <soleDispositivePower>0</soleDispositivePower>
+        <sharedDispositivePower>2162992</sharedDispositivePower>
+      </reportingPersonBeneficiallyOwnedNumberOfShares>
+      <reportingPersonBeneficiallyOwnedAggregateNumberOfShares>2162992</reportingPersonBeneficiallyOwnedAggregateNumberOfShares>
+      <aggregateAmountExcludesCertainSharesFlag>N</aggregateAmountExcludesCertainSharesFlag>
+      <classPercent>11.6</classPercent>
+      <typeOfReportingPerson>IN</typeOfReportingPerson>
+    </coverPageHeaderReportingPersonDetails>
+    <items>
+      <item1>
+        <issuerName>Asbury Automotive Group, Inc.</issuerName>
+        <issuerPrincipalExecutiveOfficeAddress>6655 Peachtree Dunwoody Road, Atlanta, Georgia 30328</issuerPrincipalExecutiveOfficeAddress>
+      </item1>
+      <item2>
+        <filingPersonName>Abrams Capital Partners II, L.P.
+Abrams Capital, LLC
+Abrams Capital Management, LLC
+Abrams Capital Management, L.P.
+David Abrams</filingPersonName>
+        <principalBusinessOfficeOrResidenceAddress>222 Berkeley Street, 21st Floor Boston, MA 02116</principalBusinessOfficeOrResidenceAddress>
+        <citizenship>Abrams Capital Partners II, L.P. - Delaware, Abrams Capital, LLC - Delaware, Abrams Capital Management, LLC - Delaware, Abrams Capital Management, L.P. - Delaware, David Abrams - United States</citizenship>
+      </item2>
+      <item3>
+        <notApplicableFlag>N</notApplicableFlag>
+        <typeOfPersonFiling>IA</typeOfPersonFiling>
+      </item3>
+      <item4>
+        <amountBeneficiallyOwned>Abrams Capital Partners II, L.P. - 1,716,441 shares
+Abrams Capital, LLC - 2,072,096 shares
+Abrams Capital Management, LLC - 2,155,492 shares
+Abrams Capital Management, L.P. - 2,155,492 shares
+David Abrams - 2,162,992 shares</amountBeneficiallyOwned>
+        <classPercent>Abrams Capital Partners II, L.P. - 9.2%
+Abrams Capital, LLC - 11.1%
+Abrams Capital Management, LLC - 11.6%
+Abrams Capital Management, L.P. - 11.6%
+David Abrams - 11.6%</classPercent>
+        <numberOfSharesPersonHas>
+          <solePowerOrDirectToVote>Abrams Capital Partners II, L.P. - 0 shares
+Abrams Capital, LLC - 0 shares
+Abrams Capital Management, LLC - 0 shares
+Abrams Capital Management, L.P. - 0 shares
+David Abrams - 0 shares</solePowerOrDirectToVote>
+          <sharedPowerOrDirectToVote>Abrams Capital Partners II, L.P. - 1,716,441 shares
+Abrams Capital, LLC - 2,072,096 shares
+Abrams Capital Management, LLC - 2,155,492 shares
+Abrams Capital Management, L.P. - 2,155,492 shares
+David Abrams - 2,162,992 shares</sharedPowerOrDirectToVote>
+          <solePowerOrDirectToDispose>Abrams Capital Partners II, L.P. - 0 shares
+Abrams Capital, LLC - 0 shares
+Abrams Capital Management, LLC - 0 shares
+Abrams Capital Management, L.P. - 0 shares
+David Abrams - 0 shares</solePowerOrDirectToDispose>
+          <sharedPowerOrDirectToDispose>Abrams Capital Partners II, L.P. - 1,716,441 shares
+Abrams Capital, LLC - 2,072,096 shares
+Abrams Capital Management, LLC - 2,155,492 shares
+Abrams Capital Management, L.P. - 2,155,492 shares
+David Abrams - 2,162,992 shares</sharedPowerOrDirectToDispose>
+        </numberOfSharesPersonHas>
+      </item4>
+      <item5>
+        <notApplicableFlag>Y</notApplicableFlag>
+      </item5>
+      <item6>
+        <notApplicableFlag>Y</notApplicableFlag>
+      </item6>
+      <item7>
+        <notApplicableFlag>Y</notApplicableFlag>
+      </item7>
+      <item8>
+        <notApplicableFlag>Y</notApplicableFlag>
+      </item8>
+      <item9>
+        <notApplicableFlag>Y</notApplicableFlag>
+      </item9>
+      <item10>
+        <notApplicableFlag>N</notApplicableFlag>
+        <certifications>By signing below I certify that, to the best of my knowledge and belief, the securities referred to above were not acquired and are not held for the purpose of or with the effect of changing or influencing the control of the issuer of the securities and were not acquired and are not held in connection with or as a participant in any transaction having that purpose or effect, other than activities solely in connection with a nomination under § 240.14a-11.</certifications>
+      </item10>
+    </items>
+    <signatureInformation>
+      <reportingPersonName>Abrams Capital Partners II, L.P.</reportingPersonName>
+      <signatureDetails>
+        <signature>/s/ David Abrams</signature>
+        <title>Managing Member</title>
+        <date>08/13/2026</date>
+      </signatureDetails>
+    </signatureInformation>
+    <signatureInformation>
+      <reportingPersonName>Abrams Capital, LLC</reportingPersonName>
+      <signatureDetails>
+        <signature>/s/ David Abrams</signature>
+        <title>Managing Member</title>
+        <date>08/13/2026</date>
+      </signatureDetails>
+    </signatureInformation>
+    <signatureInformation>
+      <reportingPersonName>Abrams Capital Management, LLC</reportingPersonName>
+      <signatureDetails>
+        <signature>/s/ David Abrams</signature>
+        <title>Managing Member</title>
+        <date>08/13/2026</date>
+      </signatureDetails>
+    </signatureInformation>
+    <signatureInformation>
+      <reportingPersonName>Abrams Capital Management, L.P.</reportingPersonName>
+      <signatureDetails>
+        <signature>/s/ David Abrams</signature>
+        <title>Managing Member</title>
+        <date>08/13/2026</date>
+      </signatureDetails>
+    </signatureInformation>
+    <signatureInformation>
+      <reportingPersonName>David Abrams</reportingPersonName>
+      <signatureDetails>
+        <signature>/s/ David Abrams</signature>
+        <title>Individually</title>
+        <date>08/13/2026</date>
+      </signatureDetails>
+    </signatureInformation>
+    <signatureComments>
+Shares reported herein for Abrams Capital Partners II, L.P. represent shares beneficially owned by Abrams Capital Partners II, L.P. Shares reported herein for Abrams Capital, LLC represent shares beneficially owned by Abrams Capital Partners II, L.P. and other private investment funds for which Abrams Capital, LLC serves as general partner. Shares reported herein for Abrams Capital Management, L.P. and Abrams Capital Management, LLC represent the above-referenced shares beneficially owned by Abrams Capital Partners II, L.P. and shares beneficially owned by other private investment funds for which Abrams Capital Management, L.P. serves as investment manager. Abrams Capital Management, LLC is the general partner of Abrams Capital Management, L.P. Shares reported herein for Mr. Abrams represent the above referenced shares reported for Abrams Capital, LLC, Abrams Capital Management, LLC, and shares personally held by Mr. Abrams. Mr. Abrams is the managing member of Abrams Capital, LLC and Abrams Capital Management, LLC. Each of the Reporting Persons disclaims beneficial ownership of the shares reported herein except to the extent of its or his pecuniary interest therein.</signatureComments>
+  </formData>
+</edgarSubmission>

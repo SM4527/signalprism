@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SignalBadges } from "@/components/badge";
+import { BigInvestorsCard } from "@/components/big-investors-card";
 import { ScoreBreakdown } from "@/components/score-breakdown";
 import { ReturnsLine } from "@/components/returns-line";
 import { SecLink } from "@/components/sec-link";
@@ -9,6 +10,7 @@ import { PlanPurchaseNotice, ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { formatEt, formatIncreaseTable, roleLabel, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { investorsForIssuer } from "@/lib/queries/investors";
 import { resolveCompany } from "@/lib/queries/companies";
 import { groupAudit } from "@/lib/queries/audit";
 import { clustersForIssuer } from "@/lib/queries/rules";
@@ -26,6 +28,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
   if (!company) notFound();
   const signals = signalsForIssuer(db, company.cik);
   const clusters = clustersForIssuer(db, company.cik);
+  const bigInvestors = investorsForIssuer(db, company.cik);
   // The newest signal that has a snapshot: its valuation is the one shown.
   const valued = signals.find((s) => s.enrichment !== null);
   const allGroups = groupAudit(auditLines(db, company.cik));
@@ -51,6 +54,8 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
           </p>
         </div>
       )}
+
+      <BigInvestorsCard entries={bigInvestors} />
 
       {clusters.length > 0 && (
         <section>

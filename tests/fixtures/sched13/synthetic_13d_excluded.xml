@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?><edgarSubmission xmlns="http://www.sec.gov/edgar/schedule13D" xmlns:common="http://www.sec.gov/edgar/common">
+  <schemaVersion>X0202</schemaVersion>
+<headerData>
+    <submissionType>SCHEDULE 13D</submissionType>
+    <filerInfo>
+      <filer>
+        <filerCredentials>
+          <cik>0009999001</cik>
+          <ccc>XXXXXXXX</ccc>
+        </filerCredentials>
+      </filer>
+      <liveTestFlag>LIVE</liveTestFlag>
+    </filerInfo>
+  </headerData>
+  <formData>
+    <coverPageHeader>
+      <securitiesClassTitle>Common Stock, par value $0.01 per share</securitiesClassTitle>
+      <dateOfEvent>11/18/2026</dateOfEvent>
+      <issuerInfo>
+        <issuerCIK>0009700009</issuerCIK>
+        <issuerCusips>
+          <issuerCusipNumber>829001109</issuerCusipNumber>
+        </issuerCusips>
+        <issuerName>Simplex Holdings Inc</issuerName>
+      </issuerInfo>
+    </coverPageHeader>
+    <reportingPersons>
+      <reportingPersonInfo>
+        <reportingPersonCIK>0009999001</reportingPersonCIK>
+        <reportingPersonNoCIK>N</reportingPersonNoCIK>
+        <reportingPersonName>Sample Activist LP</reportingPersonName>
+        <fundType>OO</fundType>
+        <citizenshipOrOrganization>DE</citizenshipOrOrganization>
+        <soleVotingPower>3600000.00</soleVotingPower>
+        <sharedVotingPower>0.00</sharedVotingPower>
+        <soleDispositivePower>3600000.00</soleDispositivePower>
+        <sharedDispositivePower>0.00</sharedDispositivePower>
+        <aggregateAmountOwned>3600000.00</aggregateAmountOwned>
+        <percentOfClass>7.2</percentOfClass>
+        <typeOfReportingPerson>PN</typeOfReportingPerson>
+      </reportingPersonInfo>
+    </reportingPersons>
+    <items1To7>
+      <item4>
+        <transactionPurpose>Sample Activist LP acquired the shares for investment and may engage with the issuer's board about strategy and capital allocation.</transactionPurpose>
+      </item4>
+    </items1To7>
+  </formData>
+</edgarSubmission>

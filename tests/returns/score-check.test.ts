@@ -13,7 +13,7 @@ import { addDays } from "@/lib/signals/dates";
 const ok = (excess: string | null, days = 30): HorizonView => ({ days, status: "ok", reason: null, targetDate: "t", priceDate: "p", retPct: "1", benchRetPct: "1", excessPp: excess });
 const rv = (...hs: HorizonView[]): ReturnsView => ({ benchmark: "SPY", baseDate: "b", horizons: hs });
 const row = (o: Partial<CheckRow> & { excess30?: string }): CheckRow => ({
-  score: 5, inCluster: false, role: "OTHER_OFFICER", returns: o.excess30 === undefined ? null : rv(ok(o.excess30)), ...o,
+  score: 5, inCluster: false, superinvestor: false, role: "OTHER_OFFICER", returns: o.excess30 === undefined ? null : rv(ok(o.excess30)), ...o,
 });
 const many = (n: number, o: Partial<CheckRow> = {}, excess: (i: number) => string = (i) => String(i + 1)) =>
   Array.from({ length: n }, (_, i) => row({ ...o, excess30: excess(i) }));
@@ -78,6 +78,26 @@ describe("groups", () => {
     expect(by(rows, "Not in a cluster").cells[30].n).toBe(20);
     expect(by(rows, "CEO or CFO").cells[30].n).toBe(20);
     expect(by(rows, "Other roles").cells[30].n).toBe(10);
+  });
+});
+
+describe("the superinvestor group (M10, 10c)", () => {
+  it("splits the rows into held and not held; both are 'too few' under 10 and show numbers from 10", () => {
+    const rows = [...many(9, { superinvestor: true }), ...many(10, { superinvestor: false })];
+    expect(by(rows, "Superinvestor-held").cells[30]).toEqual({ n: 9, tooFew: true, median: null, beat: null });
+    expect(by(rows, "Not superinvestor-held").cells[30]).toMatchObject({ n: 10, tooFew: false, median: "5.5000", beat: 10 });
+    const more = [...rows, ...many(1, { superinvestor: true })];
+    expect(by(more, "Superinvestor-held").cells[30]).toMatchObject({ n: 10, tooFew: false });
+    expect(by(more, "All").cells[30].n).toBe(20);
+  });
+
+  it("the sample's Score check lists both groups; investor-source signals are not in it", () => {
+    const db = openDb(":memory:");
+    seedDefaults(db);
+    seedSample(db, "2026-12-10");
+    const groups = scoreCheck(allLiveSignals(db)).map((g) => g.label);
+    expect(groups).toEqual(expect.arrayContaining(["Superinvestor-held", "Not superinvestor-held"]));
+    expect(allLiveSignals(db).every((s) => !s.superinvestor)).toBe(true); // no 13F in this one
   });
 });
 
