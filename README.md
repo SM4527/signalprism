@@ -163,6 +163,10 @@ A personal research tool, not investment advice. Enrichment figures (P/E, price 
 
 Plan, code and tests were written in milestone sessions with [Claude Code](https://claude.com/claude-code), each milestone planned in plan mode and reviewed before commit. Testing against real SEC filings on the personal stack drove several fixes (ESPP and DRIP plan buys, holdings reported in other accounts, share-class tickers).
 
+## Feedback
+
+Tried the sample stack or live SEC data? [Open an issue](https://github.com/SM4527/signalprism/issues/new/choose) to report a bug, a filing that was parsed or scored wrong (a link to the SEC filing helps most), or a feature you'd like. Please leave out your Pushover keys, your SEC contact email and, if it's private, your watch list.
+
 If SignalPrism is useful to you, a ⭐ helps others find it.
 
 ## License

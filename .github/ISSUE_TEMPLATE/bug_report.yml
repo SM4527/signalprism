@@ -1,0 +1,76 @@
+name: Bug report
+description: Something in SignalPrism doesn't work as described, or a filing was parsed or scored wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If you can, reproduce it on the sample stack first: its data is made up and safe to paste.
+        Security problems go through a private report instead (see SECURITY.md), not a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: SignalPrism version
+      description: Release tag, or the commit (`git log --oneline -1`)
+      placeholder: "v0.6.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: stack
+    attributes:
+      label: Which stack?
+      options:
+        - Sample stack (fixtures, mock mode)
+        - Personal stack (live SEC data)
+        - Running from source (npm run dev)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Docker version
+      placeholder: "Windows 11 + WSL2 Ubuntu 24.04, Docker 28"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Signals / scoring
+        - Clusters
+        - Alerts (Pushover push or digest)
+        - Followed investors (13D/13G/13F)
+        - Returns after filing
+        - Valuation / enrichment
+        - Watch list / FolioPrism link
+        - SEC polling
+        - API
+        - Setup / Docker
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: filing
+    attributes:
+      label: SEC filing
+      description: For a parsing or scoring problem, the filing's EDGAR link or its accession number
+      placeholder: "0001234567-26-000123"
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to reproduce, what you saw, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error text
+      description: From `./scripts/logs.sh` (or the personal stack's logs) or the browser console. Remove anything private.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed Pushover keys, my SEC contact email and anything else private (such as a private watch list) from this issue.
+          required: true

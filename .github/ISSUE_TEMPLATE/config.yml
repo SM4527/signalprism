@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup help and troubleshooting
+    url: https://github.com/SM4527/signalprism/blob/main/docs/CONFIGURATION.md#troubleshooting
+    about: Configuration, personal setup and fixes for common problems.
