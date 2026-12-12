@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { z } from "zod";
 import { formatEt } from "../format.ts";
 import { clustersSince, type ClusterDetail } from "../queries/clusters.ts";
-import { listWatchlist, resolveCompany } from "../queries/companies.ts";
+import { listWatchlist, resolveCompany, resolveUntracked } from "../queries/companies.ts";
 import {
   getInvestor, investorStatus, investorsForIssuer, listInvestors, recentEvents,
   type BigInvestorEntry, type IssuerRef, type StakeRow, type TradeRow,
@@ -103,6 +103,7 @@ export const signalItem = (s: SignalListRow): SignalItem => ({
   form_type: s.formType,
   score: s.score,
   score_parts: s.parts,
+  security_class: s.securityClass,
   badges: badges(s),
   round_trip: s.roundTrip,
   sold_same_day_shares: s.soldSameDayShares,
@@ -131,7 +132,7 @@ export function superinvestorItem(s: SignalListRow): SignalItem["superinvestor"]
 
 const issuerItem = (i: IssuerRef): IssuerItem => ({ cik: i.cik, ticker: i.ticker, name: i.name, onWatchlist: i.onWatchlist, heldVia: i.heldVia });
 const stakeItem = (s: StakeRow): StakeItem => ({
-  accession: s.accession, formType: s.formType, issuer: issuerItem(s.issuer), stakePct: s.stakePct, prevStakePct: s.prevStakePct,
+  accession: s.accession, formType: s.formType, issuer: issuerItem(s.issuer), stakePct: s.stakePct, prevStakePct: s.prevStakePct, open: s.open,
   eventDate: s.eventDate, filedAt: s.filedAt.slice(0, 10), isLegacy: s.isLegacy, excluded: s.excluded, secUrl: s.docUrl,
 });
 const tradeItem = (t: TradeRow): TradeItem => ({
@@ -186,18 +187,19 @@ export function buildClusters(db: Database.Database, q: z.infer<typeof ClustersQ
  */
 export function buildTicker(db: Database.Database, symbol: string, now: Date, source: "watchlist" | "all" = "watchlist"): TickerResponse | null {
   const company = resolveCompany(db, symbol);
-  if (!company) return null;
+  if (!company) return buildUntrackedTicker(db, symbol, now);
   const active = db.prepare("SELECT active FROM company WHERE cik = ?").pluck().get(company.cik) === 1;
   const known =
     active ||
     db.prepare("SELECT 1 FROM signal WHERE issuer_cik = ? AND source = 'watchlist'").get(company.cik) ||
     (source === "all" && (db.prepare("SELECT 1 FROM signal WHERE issuer_cik = ?").get(company.cik) || db.prepare("SELECT 1 FROM company WHERE cik = ? AND in_followed = 1").get(company.cik)));
-  if (!known) return null;
+  if (!known) return buildUntrackedTicker(db, symbol, now, company.cik);
   const since = monthsBefore(etToday(now), 12);
   const signals = signalsForIssuer(db, company.cik, source).filter((s) => s.filedAt >= since);
   const big = investorsForIssuer(db, company.cik);
   return TickerResponse.parse({
     as_of: etNow(now),
+    tracked: true,
     ticker: company.ticker,
     company: company.name,
     held_via: company.inDirect ? "direct" : company.inFunds ? "funds" : null,
@@ -207,6 +209,35 @@ export function buildTicker(db: Database.Database, symbol: string, now: Date, so
     signals: signals.map(signalItem),
     clusters: clustersSince(db, since, company.cik).map(clusterItem),
     investors: big.length > 0 ? big.map(bigInvestorItem) : null,
+  });
+}
+
+/**
+ * A ticker that is not on the watch list (no company row, or a followed-only one): resolved through the SEC ticker map,
+ * and answered (200, `tracked: false`) only when an enabled followed investor has an open stake or a latest-13F holding
+ * in the issuer. Form 4 trades alone do not count (a followed-only issuer stays unknown). Nothing found: null, the
+ * same 404 as before.
+ */
+function buildUntrackedTicker(db: Database.Database, symbol: string, now: Date, knownCik?: string): TickerResponse | null {
+  const issuer = knownCik ? { cik: knownCik, ticker: symbol.trim().toUpperCase(), name: null as string | null } : resolveUntracked(db, symbol);
+  if (!issuer) return null;
+  const big = investorsForIssuer(db, issuer.cik)
+    .filter((e) => e.stake !== null || e.f13 !== null)
+    .map((e) => ({ ...e, trades: [] }));
+  if (big.length === 0) return null;
+  const name = issuer.name ?? (db.prepare("SELECT name FROM company WHERE cik = ?").pluck().get(issuer.cik) as string | null | undefined) ?? null;
+  return TickerResponse.parse({
+    as_of: etNow(now),
+    tracked: false,
+    ticker: issuer.ticker,
+    company: name,
+    held_via: null,
+    since: monthsBefore(etToday(now), 12),
+    plan_count: 0,
+    round_trip_count: 0,
+    signals: [],
+    clusters: [],
+    investors: big.map(bigInvestorItem),
   });
 }
 

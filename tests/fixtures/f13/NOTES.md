@@ -17,3 +17,4 @@ Synthetic (`synthetic_*/`, sample-activist as filer, made-up issuers and CUSIPs;
 - `synthetic_hr_bad_cusip` - a 5-character CUSIP: `parse_error`.
 - `synthetic_malformed_primary` - truncated primary document: `parse_error`.
 - `synthetic_malformed_infotable` - truncated information table: `parse_error`.
+- `synthetic_hr_untracked` - one holding (Fernwood Dynamics) of an issuer that is in the ticker map but not on any watch list: the Ticker page and `/api/mcp/ticker` answer `tracked: false` with the Big investors card.

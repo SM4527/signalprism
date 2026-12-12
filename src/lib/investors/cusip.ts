@@ -1,4 +1,6 @@
 import type Database from "better-sqlite3";
+import { pickListedTicker } from "../enrich/price-ticker.ts";
+import { LATEST_13F_IDS_SQL } from "./latest13f.ts";
 import { padCik } from "./match.ts";
 
 /**
@@ -66,12 +68,48 @@ export function resolveCusips(db: Database.Database, holdings: { cusip6: string;
     index ??= nameIndex(db);
     const ciks = index.get(normalizeIssuerName(h.nameOfIssuer));
     if (ciks?.size === 1) {
-      const [[cik, ticker]] = [...ciks];
-      put.run(h.cusip6, cik, ticker, now.toISOString());
+      const [[cik, first]] = [...ciks];
+      put.run(h.cusip6, cik, pickListedTicker(db, cik) ?? first, now.toISOString());
       counts.resolved++;
     } else counts.unresolved++;
   }
   return counts;
+}
+
+/** The `ticker_map` row for a typed ticker or CIK. */
+export function findTarget(db: Database.Database, target: string): { cik: string; ticker: string; name: string | null } | undefined {
+  const t = target.trim();
+  return (db.prepare("SELECT cik, ticker, name FROM ticker_map WHERE ticker = ?").get(t.toUpperCase()) ??
+    (/^\d{1,10}$/.test(t) ? db.prepare("SELECT cik, ticker, name FROM ticker_map WHERE cik = ? ORDER BY ticker LIMIT 1").get(padCik(t)) : undefined)) as
+    | { cik: string; ticker: string; name: string | null }
+    | undefined;
+}
+
+export interface PinPreview {
+  ticker: string;
+  cik: string;
+  /** The SEC company name for the typed ticker. */
+  secName: string | null;
+  /** The name the 13F uses for this CUSIP (newest stored holding), null when no stored holding has it. */
+  f13Name: string | null;
+  /** The normalized names are equal, or one side is unknown (nothing to compare). */
+  match: boolean;
+}
+
+/** What a pin would link: the SEC name for the ticker next to the 13F name, and whether they agree. Null for an unknown ticker. */
+export function previewPin(db: Database.Database, cusip: string, target: string): PinPreview | null {
+  const row = findTarget(db, target);
+  if (!row) return null;
+  const f13Name =
+    (db
+      .prepare(
+        `SELECT h.name_of_issuer FROM f13_holding h JOIN f13_filing f ON f.id = h.f13_filing_id
+         WHERE h.cusip6 = ? ORDER BY f.period_of_report DESC, f.filed_at DESC, h.id DESC LIMIT 1`,
+      )
+      .pluck()
+      .get(cusip.trim().toUpperCase().slice(0, 6)) as string | undefined) ?? null;
+  const match = row.name === null || f13Name === null || normalizeIssuerName(row.name) === normalizeIssuerName(f13Name);
+  return { ticker: row.ticker, cik: row.cik, secName: row.name, f13Name, match };
 }
 
 /**
@@ -81,11 +119,7 @@ export function resolveCusips(db: Database.Database, holdings: { cusip6: string;
 export function setManualCusip(db: Database.Database, cusip: string, target: string, now: Date): boolean {
   const cusip6 = cusip.trim().toUpperCase().slice(0, 6);
   if (cusip6.length !== 6) return false;
-  const t = target.trim();
-  const row = (db.prepare("SELECT cik, ticker FROM ticker_map WHERE ticker = ?").get(t.toUpperCase()) ??
-    (/^\d{1,10}$/.test(t) ? db.prepare("SELECT cik, ticker FROM ticker_map WHERE cik = ? ORDER BY ticker LIMIT 1").get(padCik(t)) : undefined)) as
-    | { cik: string; ticker: string }
-    | undefined;
+  const row = findTarget(db, target);
   if (!row) return false;
   db.prepare(
     `INSERT INTO cusip_map (cusip6, issuer_cik, ticker, source, confirmed, updated_at) VALUES (?, ?, ?, 'manual', 1, ?)
@@ -99,16 +133,18 @@ export interface UnresolvedCusip {
   cusip6: string;
   nameOfIssuer: string;
   cusip: string;
+  /** Period of the latest 13F that holds it. */
+  period: string;
 }
 
 /** CUSIPs in the filer's latest 13F with no `cusip_map` row: still listed by name and CUSIP, but they cannot drive a badge. */
 export function unresolvedCusips(db: Database.Database, filerCik: string): UnresolvedCusip[] {
   return db
     .prepare(
-      `SELECT DISTINCT h.cusip6, h.name_of_issuer AS nameOfIssuer, h.cusip
+      `SELECT DISTINCT h.cusip6, h.name_of_issuer AS nameOfIssuer, h.cusip, f.period_of_report AS period
        FROM f13_filing f JOIN f13_holding h ON h.f13_filing_id = f.id
        LEFT JOIN cusip_map m ON m.cusip6 = h.cusip6
-       WHERE f.filer_cik = ? AND f.is_latest = 1 AND m.cusip6 IS NULL
+       WHERE f.filer_cik = ? AND f.id IN (${LATEST_13F_IDS_SQL}) AND m.cusip6 IS NULL
        ORDER BY h.name_of_issuer, h.cusip`,
     )
     .all(padCik(filerCik)) as UnresolvedCusip[];

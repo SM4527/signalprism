@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { FormError } from "../form-action.ts";
-import { setManualCusip } from "./cusip.ts";
+import { previewPin, setManualCusip, unresolvedCusips, type PinPreview } from "./cusip.ts";
+import { recomputeLatest13f } from "./latest13f.ts";
 import { looksLikeCusip, resolveExclusions } from "./seed.ts";
 
 /** Writes behind the Investors screen. Everything throws `FormError` for bad input, so the page shows it and saves nothing. */
@@ -88,6 +89,8 @@ export function updateInvestor(db: Database.Database, input: InvestorInput): voi
       if (have.has(f.cik)) db.prepare("UPDATE investor_filer SET label = ? WHERE filer_cik = ?").run(f.label, f.cik);
       else addFiler(db, row.id, f);
     }
+    // A removed or added filer can change which 13F is the investor's latest.
+    recomputeLatest13f(db, row.id);
   })();
 }
 
@@ -118,13 +121,49 @@ export function removeExclusion(db: Database.Database, slug: string, target: { c
   if (changes === 0) throw new FormError("no such exclusion");
 }
 
-/** Pin a CUSIP to a ticker (manual, confirmed); also resolves exclusions that were waiting for that CUSIP. */
-export function pinCusip(db: Database.Database, cusip: string, ticker: string, now: Date): void {
+/** A pin whose SEC company name differs from the 13F name: nothing is saved until the user confirms. */
+export class PinMismatch extends Error {
+  readonly preview: PinPreview;
+  constructor(preview: PinPreview) {
+    super("name mismatch");
+    this.preview = preview;
+  }
+}
+
+/**
+ * Pin a CUSIP to a ticker (manual, confirmed); also resolves exclusions that were waiting for that CUSIP. The typed
+ * ticker's SEC company name is compared with the 13F name (same normalizer as name matching): a mismatch throws
+ * `PinMismatch` unless `confirm` is set. Returns what was linked, for the message.
+ */
+export function pinCusip(db: Database.Database, cusip: string, ticker: string, now: Date, opts: { confirm?: boolean } = {}): PinPreview {
   const c = cusip.trim().toUpperCase();
   if (!looksLikeCusip(c) && !/^[0-9A-Z]{6,9}$/.test(c)) throw new FormError("not a CUSIP");
   if (!ticker.trim()) throw new FormError("pick a ticker");
-  if (!setManualCusip(db, c, ticker, now)) throw new FormError(`unknown ticker "${ticker.trim().toUpperCase()}" (it must be in the SEC ticker list)`);
+  const preview = previewPin(db, c, ticker);
+  if (!preview) throw new FormError(`"${ticker.trim().toUpperCase()}" is not in SEC's current ticker list (delisted, renamed or a fund?)`);
+  if (!preview.match && !opts.confirm) throw new PinMismatch(preview);
+  if (!setManualCusip(db, c, ticker, now)) throw new FormError("not a CUSIP");
   resolveExclusions(db, now);
+  return preview;
+}
+
+/** Hide an unresolved CUSIP until a latest 13F with a newer period holds it again. Per cusip6. */
+export function dismissCusip(db: Database.Database, cusip6: string, now: Date): void {
+  const key = cusip6.trim().toUpperCase().slice(0, 6);
+  const periods = (db.prepare("SELECT DISTINCT filer_cik FROM investor_filer").pluck().all() as string[]).flatMap((cik) =>
+    unresolvedCusips(db, cik).filter((u) => u.cusip6 === key).map((u) => u.period),
+  );
+  if (periods.length === 0) throw new FormError("that CUSIP is not unresolved");
+  const period = periods.reduce((a, b) => (b > a ? b : a));
+  db.prepare(
+    `INSERT INTO cusip_dismissal (cusip6, dismissed_at, period_of_report) VALUES (?, ?, ?)
+     ON CONFLICT (cusip6) DO UPDATE SET dismissed_at = excluded.dismissed_at, period_of_report = excluded.period_of_report`,
+  ).run(key, now.toISOString(), period);
+}
+
+/** Undo a dismissal. */
+export function undismissCusip(db: Database.Database, cusip6: string): void {
+  if (db.prepare("DELETE FROM cusip_dismissal WHERE cusip6 = ?").run(cusip6.trim().toUpperCase().slice(0, 6)).changes === 0) throw new FormError("that CUSIP is not dismissed");
 }
 
 /** Confirm an unconfirmed name match as it is. */

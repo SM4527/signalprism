@@ -9,9 +9,9 @@ import { SourceChips } from "@/components/source-chips";
 import { PlanPurchaseNotice, ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
-import { formatEt, formatIncreaseTable, roleLabel, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { displayTitle, formatPrice, formatEt, formatIncreaseTable, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
 import { investorsForIssuer } from "@/lib/queries/investors";
-import { resolveCompany } from "@/lib/queries/companies";
+import { resolveCompany, resolveUntracked } from "@/lib/queries/companies";
 import { groupAudit } from "@/lib/queries/audit";
 import { clustersForIssuer } from "@/lib/queries/rules";
 import { auditLines, signalsForIssuer } from "@/lib/queries/signals";
@@ -25,7 +25,24 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
   const config = loadConfig();
   const db = getDb(config.DB_PATH);
   const company = resolveCompany(db, ticker);
-  if (!company) notFound();
+  if (!company) {
+    // Not on the watch list: still show the followed investors that hold it (13F or stake), else 404 as before.
+    const issuer = resolveUntracked(db, ticker);
+    const held = issuer ? investorsForIssuer(db, issuer.cik).filter((e) => e.stake !== null || e.f13 !== null).map((e) => ({ ...e, trades: [] })) : [];
+    if (!issuer || held.length === 0) notFound();
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-xl font-semibold">{issuer.ticker}</h1>
+          <span className="text-muted-foreground">{issuer.name}</span>
+        </div>
+        <p data-testid="not-on-watchlist" className="text-sm text-muted-foreground">
+          Not on your watch list: no insider signals are tracked here. Big investors that hold it are shown below.
+        </p>
+        <BigInvestorsCard entries={held} />
+      </div>
+    );
+  }
   const signals = signalsForIssuer(db, company.cik);
   const clusters = clustersForIssuer(db, company.cik);
   const bigInvestors = investorsForIssuer(db, company.cik);
@@ -78,9 +95,9 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
             <li key={s.id} data-testid="ticker-signal" className="rounded border border-border p-2 text-sm">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="font-mono font-semibold">{s.score}</span>
-                <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({s.titleRaw ?? roleLabel(s.role)})</span></span>
+                <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({displayTitle(s.titleRaw, s.role)})</span></span>
                 <span className="font-mono">{formatUsd(s.value)}</span>
-                <span className="font-mono">{formatShares(s.shares)} sh at ${s.avgPrice}</span>
+                <span className="font-mono">{formatShares(s.shares)} sh at {formatPrice(s.avgPrice)}</span>
                 <span className="font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition, s.roundTrip)}</span>
                 <span className="font-mono">bought {s.txnDate}, filed {formatEt(s.filedAt)}</span>
                 <SignalBadges s={s} />
@@ -112,7 +129,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
                 <span>{g.ownerName}</span>
                 <span className="font-mono">{g.codes.join(", ") || "-"}</span>
                 <span className="font-mono">{g.totalShares ? `${formatShares(g.totalShares)} sh` : ""}</span>
-                <span className="font-mono">{g.avgPrice ? `avg $${g.avgPrice}` : ""}</span>
+                <span className="font-mono">{g.avgPrice ? `avg ${formatPrice(g.avgPrice)}` : ""}</span>
                 <span className="text-muted-foreground">{g.reasons.join("; ")}</span>
                 <SecLink issuerCik={company.cik} accession={g.accession} />
               </summary>

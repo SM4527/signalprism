@@ -42,11 +42,22 @@ export interface Signal {
   nonCommon: boolean;
   indirect: boolean;
   footnotes: string[];
+  /** "Class A" when the buys' title names one class, else null. */
+  securityClass: string | null;
 }
 
-const isPurchase = (l: Line) => l.table === 1 && l.code === "P" && l.shares !== null && l.price !== null;
+/** Table I, code P, with shares and a price; or a Table II line the parser marked as a convertible-class purchase. */
+const isPurchase = (l: Line) =>
+  ((l.table === 1 && l.code === "P") || (l.table === 2 && l.convertibleBuy === true)) && l.shares !== null && l.price !== null;
 
-/** Table I, code P, with shares and a price. Plan buys are included; see `selectBuys`. */
+/** "Class A" when every buy's security title names the same class, else null. */
+export function securityClassOf(buys: Line[]): string | null {
+  const classes = new Set(buys.map((l) => /\bclass\s+([a-z0-9]+)\b/i.exec(l.securityTitle)?.[1]?.toUpperCase() ?? null));
+  const [only] = classes;
+  return classes.size === 1 && only ? `Class ${only}` : null;
+}
+
+/** Purchase lines (see `isPurchase`). Plan buys are included; see `selectBuys`. */
 export function purchaseLines(form: ParsedForm4): Line[] {
   return form.lines.filter(isPurchase);
 }
@@ -110,6 +121,7 @@ export function summarizeBuys(lines: Line[], buys: Line[], filedAt: string) {
     nonCommon: buys.some((l) => isNonCommon(l.securityTitle)),
     indirect: buys.some((l) => l.ownershipForm === "I"),
     footnotes: [...new Set(buys.flatMap((l) => l.footnotes))],
+    securityClass: securityClassOf(buys),
   };
 }
 

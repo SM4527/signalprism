@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
+import { previewPin } from "@/lib/investors/cusip";
+import { isAnchor } from "@/lib/form-action";
 import {
   candidateTickers, getInvestor, listInvestors, listUnconfirmedMatches, listUnresolvedCusips,
 } from "@/lib/queries/investors";
@@ -13,15 +15,37 @@ const link = "text-xs text-muted-foreground hover:underline";
 
 export default async function InvestorsPage({ searchParams }: PageProps<"/investors">) {
   const db = getDb(loadConfig().DB_PATH);
-  const { msg } = await searchParams;
+  const { msg, pin, ticker: pinTicker, return: pinReturn, dismissed: showDismissed } = await searchParams;
   const investors = listInvestors(db);
-  const unresolved = listUnresolvedCusips(db);
+  const allUnresolved = listUnresolvedCusips(db, { includeDismissed: true });
+  const unresolved = allUnresolved.filter((u) => !u.dismissed);
+  const dismissedRows = allUnresolved.filter((u) => u.dismissed);
+  const showDismissedRows = showDismissed === "1";
+  // A pin whose SEC name differs from the 13F name waits here for "Save anyway" (nothing is saved before).
+  const pending = typeof pin === "string" && typeof pinTicker === "string" ? { cusip: pin, ticker: pinTicker, preview: previewPin(db, pin, pinTicker) } : null;
+  const backAnchor = typeof pinReturn === "string" && isAnchor(`#${pinReturn}`) ? `#${pinReturn}` : "#unresolved";
   const unconfirmed = listUnconfirmedMatches(db);
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Investors</h1>
       {typeof msg === "string" && (
         <p role="status" data-testid="investors-msg" className="rounded border border-border px-3 py-1 text-sm">{msg}</p>
+      )}
+      {pending?.preview && !pending.preview.match && (
+        <section id="pin-confirm" data-testid="pin-confirm" className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          <p>
+            {pending.preview.ticker} → <span className="font-semibold">{pending.preview.secName ?? "no SEC name"}</span> (CIK {pending.preview.cik}). 13F name:{" "}
+            <span className="font-semibold">{pending.preview.f13Name ?? "unknown"}</span>. The names differ.
+          </p>
+          <form action="/api/investors/cusip/pin" method="post" className="mt-1 flex items-center gap-2">
+            <input type="hidden" name="cusip" value={pending.cusip} />
+            <input type="hidden" name="ticker" value={pending.ticker} />
+            <input type="hidden" name="confirm" value="1" />
+            <input type="hidden" name="return" value={backAnchor} />
+            <button type="submit" className={button}>Save anyway</button>
+            <Link href={`/investors${backAnchor}`} className={link}>Cancel</Link>
+          </form>
+        </section>
       )}
       <p className="text-xs text-muted-foreground">
         Big investors you follow by filer CIK: 13D/13G stakes, Form 4 trades and the latest 13F. A new investor or filer is backfilled
@@ -79,7 +103,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
         const d = getInvestor(db, i.slug);
         if (!d) return null;
         return (
-          <section key={i.id} className="space-y-2 border-t border-border pt-3" data-testid="investor-admin">
+          <section key={i.id} id={`investor-${i.slug}`} className="space-y-2 border-t border-border pt-3" data-testid="investor-admin">
             <h2 className="font-semibold">{i.displayName}</h2>
             <details>
               <summary className={`${link} cursor-pointer`}>Edit name, style and filers</summary>
@@ -130,7 +154,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
         );
       })}
 
-      <section className="space-y-1 border-t border-border pt-3" data-testid="unresolved-cusips">
+      <section id="unresolved" className="space-y-1 border-t border-border pt-3" data-testid="unresolved-cusips">
         <h2 className="font-semibold">Unresolved CUSIPs ({unresolved.length})</h2>
         <p className="text-xs text-muted-foreground">
           Positions in a latest 13F that are not matched to a company: they cannot give the superinvestor badge. Pick the ticker to pin it (confirmed).
@@ -141,19 +165,38 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
           return (
             <form key={`${u.holderSlug}-${u.cusip6}`} action="/api/investors/cusip/pin" method="post" data-testid="unresolved-cusip" className="flex flex-wrap items-center gap-2 text-sm">
               <input type="hidden" name="cusip" value={u.cusip} />
+              <input type="hidden" name="return" value="#unresolved" />
               <span className="w-64 truncate" title={u.nameOfIssuer}>{u.nameOfIssuer}</span>
               <span className="font-mono text-xs">{u.cusip}</span>
               <span className="text-xs text-muted-foreground">{u.holder}</span>
               <input name="ticker" required list={listId} placeholder="Ticker" aria-label={`Ticker for ${u.cusip}`} className={`${field} w-28`} />
               <datalist id={listId}>{hints.map((h) => <option key={h.ticker} value={h.ticker}>{h.name}</option>)}</datalist>
               <button type="submit" className={button}>Pin</button>
+              <button type="submit" formAction="/api/investors/cusip/dismiss" formNoValidate name="cusip6" value={u.cusip6} aria-label={`Dismiss ${u.cusip6}`} className={link} title="Hide until a newer 13F period holds it">Dismiss</button>
             </form>
           );
         })}
         {unresolved.length === 0 && <p className="text-xs text-muted-foreground">None.</p>}
+        {dismissedRows.length > 0 && (
+          <p className="text-xs" data-testid="dismissed-toggle">
+            <Link href={showDismissedRows ? "/investors#unresolved" : "/investors?dismissed=1#unresolved"} className={link}>
+              Dismissed ({dismissedRows.length}) · {showDismissedRows ? "hide" : "show"}
+            </Link>
+          </p>
+        )}
+        {showDismissedRows &&
+          dismissedRows.map((u) => (
+            <form key={`d-${u.holderSlug}-${u.cusip6}`} action="/api/investors/cusip/undismiss" method="post" data-testid="dismissed-cusip" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <input type="hidden" name="cusip6" value={u.cusip6} />
+              <span className="w-64 truncate" title={u.nameOfIssuer}>{u.nameOfIssuer}</span>
+              <span className="font-mono text-xs">{u.cusip}</span>
+              <span className="text-xs">{u.holder}</span>
+              <button type="submit" aria-label={`Undo dismiss ${u.cusip6}`} className={link}>Undo</button>
+            </form>
+          ))}
       </section>
 
-      <section className="space-y-1 border-t border-border pt-3" data-testid="name-matches">
+      <section id="name-matches" className="space-y-1 border-t border-border pt-3" data-testid="name-matches">
         <h2 className="font-semibold">Name matches to confirm ({unconfirmed.length})</h2>
         <p className="text-xs text-muted-foreground">Matched by an exact normalized name, single match only. Confirm it, or pin another ticker to override.</p>
         {unconfirmed.map((m) => (
@@ -167,6 +210,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
             </form>
             <form action="/api/investors/cusip/pin" method="post" className="flex items-center gap-1">
               <input type="hidden" name="cusip" value={m.cusip6} />
+              <input type="hidden" name="return" value="#name-matches" />
               <input name="ticker" required placeholder="Other ticker" aria-label={`Override ticker for ${m.cusip6}`} className={`${field} w-28`} />
               <button type="submit" className={button}>Override</button>
             </form>

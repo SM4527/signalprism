@@ -1,0 +1,92 @@
+<?xml version="1.0"?>
+<ownershipDocument>
+    <schemaVersion>X0609</schemaVersion>
+    <documentType>4</documentType>
+    <periodOfReport>2026-11-17</periodOfReport>
+    <issuer>
+        <issuerCik>0009700061</issuerCik>
+        <issuerName>MERIDIAN HOLDINGS CO</issuerName>
+        <issuerTradingSymbol>MRDX.A</issuerTradingSymbol>
+    </issuer>
+    <reportingOwner>
+        <reportingOwnerId>
+            <rptOwnerCik>0009800061</rptOwnerCik>
+            <rptOwnerName>Vale Marcus</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerRelationship>
+            <isDirector>1</isDirector>
+            <isOfficer>1</isOfficer>
+            <isTenPercentOwner>0</isTenPercentOwner>
+            <isOther>0</isOther>
+            <officerTitle>Chief Executive Officer</officerTitle>
+        </reportingOwnerRelationship>
+    </reportingOwner>
+    <aff10b5One>0</aff10b5One>
+    <derivativeTable>
+        <derivativeTransaction>
+            <securityTitle><value>Stock Option (right to buy)</value><footnoteId id="F2"/></securityTitle>
+            <conversionOrExercisePrice><value>12.50</value></conversionOrExercisePrice>
+            <transactionDate><value>2026-11-17</value></transactionDate>
+            <transactionCoding><transactionFormType>4</transactionFormType><transactionCode>P</transactionCode><equitySwapInvolved>0</equitySwapInvolved></transactionCoding>
+            <transactionAmounts>
+                <transactionShares><value>5000</value></transactionShares>
+                <transactionPricePerShare><value>12.50</value></transactionPricePerShare>
+                <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <exerciseDate><value>2027-11-17</value></exerciseDate><expirationDate><value>2036-11-17</value></expirationDate>
+            <underlyingSecurity><underlyingSecurityTitle><value>Class A Common Stock</value><footnoteId id="F2"/></underlyingSecurityTitle><underlyingSecurityShares><footnoteId id="F2"/></underlyingSecurityShares></underlyingSecurity>
+            <postTransactionAmounts><sharesOwnedFollowingTransaction><value>5000</value></sharesOwnedFollowingTransaction></postTransactionAmounts>
+            <ownershipNature><directOrIndirectOwnership><value>I</value></directOrIndirectOwnership><natureOfOwnership><value>By Revocable Trust</value></natureOfOwnership></ownershipNature>
+        </derivativeTransaction>
+        <derivativeTransaction>
+            <securityTitle><value>Warrants to purchase Class A Common Stock</value><footnoteId id="F2"/></securityTitle>
+            <conversionOrExercisePrice><footnoteId id="F2"/></conversionOrExercisePrice>
+            <transactionDate><value>2026-11-17</value></transactionDate>
+            <transactionCoding><transactionFormType>4</transactionFormType><transactionCode>P</transactionCode><equitySwapInvolved>0</equitySwapInvolved></transactionCoding>
+            <transactionAmounts>
+                <transactionShares><value>100</value></transactionShares>
+                <transactionPricePerShare><value>3.00</value></transactionPricePerShare>
+                <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <exerciseDate><footnoteId id="F2"/></exerciseDate><expirationDate><footnoteId id="F2"/></expirationDate>
+            <underlyingSecurity><underlyingSecurityTitle><value>See footnote</value><footnoteId id="F2"/></underlyingSecurityTitle><underlyingSecurityShares><footnoteId id="F2"/></underlyingSecurityShares></underlyingSecurity>
+            <postTransactionAmounts><sharesOwnedFollowingTransaction><value>100</value></sharesOwnedFollowingTransaction></postTransactionAmounts>
+            <ownershipNature><directOrIndirectOwnership><value>I</value></directOrIndirectOwnership><natureOfOwnership><value>By Revocable Trust</value></natureOfOwnership></ownershipNature>
+        </derivativeTransaction>
+        <derivativeTransaction>
+            <securityTitle><value>Class A Common Stock</value><footnoteId id="F2"/></securityTitle>
+            <conversionOrExercisePrice><footnoteId id="F2"/></conversionOrExercisePrice>
+            <transactionDate><value>2026-11-17</value></transactionDate>
+            <transactionCoding><transactionFormType>4</transactionFormType><transactionCode>P</transactionCode><equitySwapInvolved>0</equitySwapInvolved></transactionCoding>
+            <transactionAmounts>
+                <transactionShares><value>1</value></transactionShares>
+                <transactionPricePerShare><value>0</value></transactionPricePerShare>
+                <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <exerciseDate><footnoteId id="F2"/></exerciseDate><expirationDate><footnoteId id="F2"/></expirationDate>
+            <underlyingSecurity><underlyingSecurityTitle><value>See footnote</value><footnoteId id="F2"/></underlyingSecurityTitle><underlyingSecurityShares><footnoteId id="F2"/></underlyingSecurityShares></underlyingSecurity>
+            <postTransactionAmounts><sharesOwnedFollowingTransaction><value>230</value></sharesOwnedFollowingTransaction></postTransactionAmounts>
+            <ownershipNature><directOrIndirectOwnership><value>I</value></directOrIndirectOwnership><natureOfOwnership><value>By Revocable Trust</value></natureOfOwnership></ownershipNature>
+        </derivativeTransaction>
+        <derivativeTransaction>
+            <securityTitle><value>Class A Common Stock</value><footnoteId id="F2"/></securityTitle>
+            <conversionOrExercisePrice><footnoteId id="F2"/></conversionOrExercisePrice>
+            <transactionDate><value>2026-11-17</value></transactionDate>
+            <transactionCoding><transactionFormType>4</transactionFormType><transactionCode>S</transactionCode><equitySwapInvolved>0</equitySwapInvolved></transactionCoding>
+            <transactionAmounts>
+                <transactionShares><value>1</value></transactionShares>
+                <transactionPricePerShare><value>700000.10</value></transactionPricePerShare>
+                <transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode>
+            </transactionAmounts>
+            <exerciseDate><footnoteId id="F2"/></exerciseDate><expirationDate><footnoteId id="F2"/></expirationDate>
+            <underlyingSecurity><underlyingSecurityTitle><value>See footnote</value><footnoteId id="F2"/></underlyingSecurityTitle><underlyingSecurityShares><footnoteId id="F2"/></underlyingSecurityShares></underlyingSecurity>
+            <postTransactionAmounts><sharesOwnedFollowingTransaction><value>229</value></sharesOwnedFollowingTransaction></postTransactionAmounts>
+            <ownershipNature><directOrIndirectOwnership><value>I</value></directOrIndirectOwnership><natureOfOwnership><value>By Revocable Trust</value></natureOfOwnership></ownershipNature>
+        </derivativeTransaction>
+    </derivativeTable>
+    <footnotes>
+        <footnote id="F1">Shares held of record by a revocable trust for the benefit of the reporting person's family.</footnote>
+        <footnote id="F2">Each share of Class A Common Stock is convertible at any time at the option of the holder into 1,500 shares of Class B Common Stock.</footnote>
+    </footnotes>
+    <ownerSignature><signatureName>/s/ Vale Marcus</signatureName><signatureDate>2026-11-19</signatureDate></ownerSignature>
+</ownershipDocument>

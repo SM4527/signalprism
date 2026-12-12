@@ -207,6 +207,22 @@ export function seedSampleStakeFilings(db: Database.Database, today: string, fix
   return entries.length;
 }
 
+/**
+ * A 13F period is a quarter end. The newest one that a filing can already cover (the latest quarter end at least 45 days
+ * before `today`, so a filing dated within 45 days after it is not in the future), then one quarter further back per
+ * ~91 days of `periodAgoDays` (90 -> the newest, 181 -> the one before, 270 -> two before).
+ */
+export function quarterEndFor(today: string, periodAgoDays: number): string {
+  const limit = addDays(today, -45);
+  let y = Number(limit.slice(0, 4));
+  let q = Math.floor((Number(limit.slice(5, 7)) - 1) / 3); // quarter of `limit`, 0-3
+  const end = (yy: number, qq: number) => `${yy}-${["03-31", "06-30", "09-30", "12-31"][qq]}`;
+  if (end(y, q) > limit) q -= 1;
+  q -= Math.floor((periodAgoDays - 1) / 91);
+  while (q < 0) { q += 4; y -= 1; }
+  return end(y, q);
+}
+
 const DASH_DATE = /\d{2}-\d{2}-\d{4}/g;
 
 /**
@@ -221,13 +237,13 @@ export function seedSampleF13Filings(db: Database.Database, today: string, fixtu
   if (db.prepare("SELECT count(*) FROM f13_filing").pluck().get() !== 0) return 0;
   const investorId = db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(ACTIVIST_FILER) as number | undefined;
   if (investorId === undefined) return 0;
-  const entries: { dir: string; accession: string; form: string; periodAgoDays: number; filedAgoDays: number }[] = JSON.parse(
+  const entries: { dir: string; accession: string; form: string; periodAgoDays: number; filedAgoDays: number; filerCik?: string }[] = JSON.parse(
     readFileSync(join(fixtures, "sample", "f13-manifest.json"), "utf8"),
   );
   const now = new Date(`${today}T12:00:00Z`);
   const dash = (iso: string) => `${iso.slice(5, 7)}-${iso.slice(8, 10)}-${iso.slice(0, 4)}`;
   const items = entries.map((e) => {
-    const period = dash(addDays(today, -e.periodAgoDays));
+    const period = dash(quarterEndFor(today, e.periodAgoDays));
     const read = (f: string) => {
       const path = join(fixtures, "f13", e.dir, f);
       return existsSync(path) ? readFileSync(path, "utf8").replace(DASH_DATE, period) : null;
@@ -235,7 +251,10 @@ export function seedSampleF13Filings(db: Database.Database, today: string, fixtu
     return { e, filedAt: addDays(today, -e.filedAgoDays), primaryXml: read("primary_doc.xml")!, infoTableXml: read("infotable.xml") };
   });
   for (const { e, filedAt, primaryXml, infoTableXml } of items.sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.e.accession.localeCompare(b.e.accession))) {
-    ingestF13Filing(db, { accession: e.accession, filerCik: ACTIVIST_FILER, investorId, filedAt, primaryXml, infoTableXml }, now);
+    const filerCik = e.filerCik ?? ACTIVIST_FILER;
+    const owner = e.filerCik ? (db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(filerCik) as number | undefined) : investorId;
+    if (owner === undefined) continue;
+    ingestF13Filing(db, { accession: e.accession, filerCik, investorId: owner, filedAt, primaryXml, infoTableXml }, now);
   }
   return entries.length;
 }

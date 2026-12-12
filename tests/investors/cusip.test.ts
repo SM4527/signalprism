@@ -117,9 +117,9 @@ describe("the latest 13F's resolution", () => {
     // BFLD resolves by name; Delta, Simplex (SMPLX is in the ticker map of the helper), Zzyzx and Twinname: see below.
     expect(r).toMatchObject({ status: "stored", resolved: 2, unresolved: 3 });
     expect(unresolvedCusips(db, ACTIVIST_CIK)).toEqual([
-      { cusip6: "247301", nameOfIssuer: "DELTA FERN LOGISTICS INC", cusip: "247301100" },
-      { cusip6: "90000A", nameOfIssuer: "TWINNAME INDUSTRIES INC", cusip: "90000A101" },
-      { cusip6: "98999X", nameOfIssuer: "ZZYZX UNLISTED LTD", cusip: "98999X104" },
+      { cusip6: "247301", nameOfIssuer: "DELTA FERN LOGISTICS INC", cusip: "247301100", period: expect.any(String) },
+      { cusip6: "90000A", nameOfIssuer: "TWINNAME INDUSTRIES INC", cusip: "90000A101", period: expect.any(String) },
+      { cusip6: "98999X", nameOfIssuer: "ZZYZX UNLISTED LTD", cusip: "98999X104", period: expect.any(String) },
     ]);
     setManualCusip(db, "98999X104", "AMZN", NOW);
     expect(unresolvedCusips(db, ACTIVIST_CIK).map((u) => u.cusip6)).toEqual(["247301", "90000A"]);

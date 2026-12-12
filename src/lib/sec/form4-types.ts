@@ -17,6 +17,12 @@ export interface Line {
   ownershipForm: string | null;
   nature: string;
   footnotes: string[];
+  /**
+   * Table II only: the line is a purchase of an equity class that converts into another class of the issuer's common stock
+   * (no conversion or exercise price, no exercise or expiration date, a class title that is not an option, warrant, note,
+   * unit, right or preferred, and a footnote saying it is convertible into shares). Such a line counts as a purchase.
+   */
+  convertibleBuy?: boolean;
 }
 
 export interface Owner {

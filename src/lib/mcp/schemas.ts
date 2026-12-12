@@ -98,6 +98,7 @@ export const SignalItem = z.strictObject({
   form_type: z.string().describe('"4" or "4/A"'),
   score: z.number().int(),
   score_parts: z.array(ScorePart).describe("Score breakdown; the points sum to score"),
+  security_class: z.string().nullable().describe('Share class the buys name, e.g. "Class A" (a Table II convertible-class buy shows here); null when the title names none or the signal predates 0.6.1'),
   badges: z.array(z.string()).describe("late, indirect, non-common, plan:<kind>, plan-suspected, round-trip, cluster"),
   round_trip: z.boolean().describe("True when shares sold the same day offset the purchase (market-making or a hedge, not conviction); never alerted or clustered"),
   sold_same_day_shares: z.string().describe('Shares sold on the purchase date(s) in the same filing, decimal string; "0" when none'),
@@ -166,7 +167,8 @@ export const StakeItem = z.strictObject({
   formType: z.string().describe('"SCHEDULE 13D", "SCHEDULE 13D/A", "SCHEDULE 13G", "SCHEDULE 13G/A" or a legacy "SC 13D"/"SC 13G" form'),
   issuer: IssuerItem,
   stakePct: z.string().nullable().describe("Highest percent of class among the investor's reporting persons, percent as decimal string; null for a legacy filing"),
-  prevStakePct: z.string().nullable().describe("Percent of the investor's previous structured filing for the same issuer; null when none"),
+  prevStakePct: z.string().nullable().describe("Percent of the same filer's previous structured filing on the same issuer and class; null when none. Never chained across different filers of one investor"),
+  open: z.boolean().describe("Issuer level, the same on every row of an issuer: the investor has an open stake, i.e. any of its filers' latest filing on the issuer is at or above 5%"),
   eventDate: etDate("Date of the event that required the filing").nullable(),
   filedAt: etDate("SEC filing date"),
   isLegacy: z.boolean().describe("Legacy SC 13D/13G: link only, never alerted"),
@@ -259,6 +261,7 @@ export const BigInvestorItem = z.strictObject({
 
 export const TickerResponse = z.strictObject({
   as_of: asOf,
+  tracked: z.boolean().describe("false: the ticker is not on the watch list; only `investors` is filled (no signals, clusters or enrichment)"),
   ticker: z.string(),
   company: z.string().nullable(),
   held_via: heldVia,

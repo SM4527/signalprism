@@ -27,6 +27,18 @@ export function formatUsd(value: string): string {
   return `$${v.toDecimalPlaces(0)}`;
 }
 
+/** A price per share for display: `$701,428.58` (thousands separators, 2 decimals). The API keeps the raw decimal string. */
+export function formatPrice(value: string): string {
+  const [int, frac] = new Decimal(value).toFixed(2).split(".");
+  return `$${int.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${frac}`;
+}
+
+/** The officer title for display: a "See Remarks" title shows the role read from the remarks (COO), unless none was recognised. */
+export function displayTitle(titleRaw: string | null, role: string): string {
+  if (titleRaw && titleRaw.trim().toLowerCase() === "see remarks" && role !== "OTHER_OFFICER" && role !== "OTHER") return roleLabel(role);
+  return titleRaw ?? roleLabel(role);
+}
+
 /** Whole or fractional shares with thousands separators. */
 export function formatShares(value: string): string {
   const [int, frac] = new Decimal(value).toFixed().split(".");

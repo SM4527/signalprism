@@ -31,16 +31,18 @@ describe("the sample stack's 13F", () => {
   it("stores the manifest: the older period pruned, the RESTATEMENT latest, NEW HOLDINGS unapplied, the malformed ones as parse errors", async () => {
     const db = await sampleDb();
     expect(db.prepare("SELECT accession_no AS a, amendment_type AS type, applied, is_latest AS latest FROM f13_filing ORDER BY filed_at").all()).toEqual([
+      { a: "9999999999-26-000307", type: null, applied: 1, latest: 0 }, // the old filer's Q (its 13F moved to the other filer)
       { a: "9999999999-26-000301", type: null, applied: 1, latest: 0 },
       { a: "9999999999-26-000302", type: null, applied: 1, latest: 0 },
       { a: "9999999999-26-000303", type: "RESTATEMENT", applied: 1, latest: 1 },
+      { a: "9999999999-26-000308", type: null, applied: 1, latest: 1 }, // the second filer, same period: latest too, summed
       { a: "9999999999-26-000304", type: "NEW HOLDINGS", applied: 0, latest: 0 },
     ]);
     expect(db.prepare("SELECT accession_no, error FROM filer_parse_error WHERE accession_no LIKE '9999999999-26-0003%' ORDER BY accession_no").all()).toEqual([
       { accession_no: "9999999999-26-000305", error: "malformed_xml" },
       { accession_no: "9999999999-26-000306", error: "malformed_xml" },
     ]);
-    expect(db.prepare("SELECT count(*) FROM f13_holding").pluck().get()).toBe(5);
+    expect(db.prepare("SELECT count(*) FROM f13_holding").pluck().get()).toBe(8); // 5 + 1 of the latest, 2 of the old filer's kept filing
     expect(notifications(db).filter((n) => n.kind !== "stake" && n.kind !== "investor" && n.kind !== "signal" && n.kind !== "cluster")).toEqual([]);
   });
 
@@ -77,6 +79,12 @@ describe("the sample stack's 13F", () => {
   it("is idempotent", async () => {
     const db = await sampleDb();
     expect(seedSampleF13Filings(db, TODAY)).toBe(0);
-    expect(db.prepare("SELECT count(*) FROM f13_filing").pluck().get()).toBe(4);
+    expect(db.prepare("SELECT count(*) FROM f13_filing").pluck().get()).toBe(6);
+  });
+
+  it("after the filer switch the investor has one latest period; the old filer's older 13F is not latest", async () => {
+    const db = await sampleDb();
+    expect(db.prepare("SELECT DISTINCT period_of_report FROM f13_filing WHERE is_latest = 1").pluck().all()).toHaveLength(1); // both current filers at that period
+    expect(db.prepare("SELECT is_latest FROM f13_filing WHERE accession_no = '9999999999-26-000307'").pluck().get()).toBe(0);
   });
 });

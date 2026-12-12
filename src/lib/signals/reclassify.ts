@@ -20,6 +20,7 @@ export interface LineRow {
   nature_of_ownership: string | null;
   plan_10b51: number;
   footnotes_json: string | null;
+  convertible_buy?: number;
 }
 
 export const toLine = (r: LineRow): Line => ({
@@ -35,6 +36,7 @@ export const toLine = (r: LineRow): Line => ({
   ownershipForm: r.ownership_form,
   nature: r.nature_of_ownership ?? "",
   footnotes: r.footnotes_json ? (JSON.parse(r.footnotes_json) as string[]) : [],
+  ...(r.convertible_buy ? { convertibleBuy: true } : {}),
 });
 
 /**

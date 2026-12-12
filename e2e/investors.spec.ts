@@ -68,12 +68,31 @@ test("a CUSIP can be pinned to a ticker; an unknown ticker is refused", async ({
   // The ticker box has a datalist, so it is a combobox, not a textbox: find it by its label.
   await page.getByLabel(`Ticker for ${cusip}`).fill("ZZZZZZ");
   await unresolved.first().getByRole("button", { name: "Pin" }).click();
-  await expect(msg(page)).toContainText("unknown ticker");
+  await expect(msg(page)).toContainText("not in SEC's current ticker list");
 
   await page.getByLabel(`Ticker for ${cusip}`).fill("ACMR");
   await page.getByTestId("unresolved-cusip").first().getByRole("button", { name: "Pin" }).click();
+  // The 13F name and the SEC name of ACMR differ: nothing is saved until the user confirms.
+  await expect(page.getByTestId("pin-confirm")).toContainText("The names differ");
+  await expect(page.getByTestId("unresolved-cusips")).toContainText(cusip);
+  await page.getByTestId("pin-confirm").getByRole("button", { name: "Save anyway" }).click();
   await expect(msg(page)).toContainText(`Pinned ${cusip.slice(0, 6)} to ACMR`);
   await expect(page.getByTestId("unresolved-cusips")).not.toContainText(cusip);
+});
+
+test("an unresolved CUSIP can be dismissed, listed under Dismissed and restored", async ({ page }) => {
+  await page.goto("/investors");
+  const unresolved = page.getByTestId("unresolved-cusip");
+  const before = await unresolved.count();
+  expect(before).toBeGreaterThan(0);
+  const cusip = (await unresolved.first().locator("span.font-mono").first().innerText()).trim();
+  await unresolved.first().getByRole("button", { name: `Dismiss ${cusip.slice(0, 6)}` }).click();
+  await expect(page).toHaveURL(/#unresolved$/);
+  await expect(unresolved).toHaveCount(before - 1);
+  await page.getByTestId("dismissed-toggle").getByRole("link").click();
+  await expect(page.getByTestId("dismissed-cusip")).toHaveCount(1);
+  await page.getByRole("button", { name: `Undo dismiss ${cusip.slice(0, 6)}` }).click();
+  await expect(page.getByTestId("unresolved-cusip")).toHaveCount(before);
 });
 
 test("signals: the Source filter defaults to the watch list; Investors shows their buys", async ({ page }) => {

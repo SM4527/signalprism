@@ -13,6 +13,23 @@ function rank(ticker: string, exchange: string | null): number {
 }
 
 /**
+ * The one ticker a company is shown under in lists: its exchange-listed common ticker (same ranking as the price ticker
+ * rule: TSM over TSMWF, AQN over AGQPF), ties to the shorter, then the alphabetically first (GOOG over GOOGL). Null when
+ * the ticker map has no common ticker for the CIK.
+ */
+export function pickListedTicker(db: Database.Database, cik: string): string | null {
+  const rows = (db.prepare("SELECT m.ticker, x.exchange FROM ticker_map m LEFT JOIN ticker_exchange x ON x.ticker = m.ticker WHERE m.cik = ?").all(cik) as { ticker: string; exchange: string | null }[]).filter((r) =>
+    isCommonTicker(r.ticker),
+  );
+  if (rows.length === 0) return null;
+  return rows.reduce((a, b) => {
+    const [ra, rb] = [rank(a.ticker, a.exchange), rank(b.ticker, b.exchange)];
+    if (ra !== rb) return ra < rb ? a : b;
+    return a.ticker.length !== b.ticker.length ? (a.ticker.length < b.ticker.length ? a : b) : a.ticker < b.ticker ? a : b;
+  }).ticker;
+}
+
+/**
  * The ticker to look prices up under. An issuer can have several (TSM and TSMWF): prefer the exchange-listed one,
  * using `ticker_exchange` (from SEC's company_tickers_exchange.json); for a ticker that file has no entry for, fall
  * back to the five-letter F/Y shape. Ties keep the signal's own ticker, then the shorter, then the alphabetically first.

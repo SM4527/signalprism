@@ -1,6 +1,8 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { HOLDING_TABLE, type Line, type Owner, type ParseResult } from "./form4-types.ts";
 import { derivativeTx, form4Schema, type RawHolding, type RawTx } from "./form4-schema.ts";
+import Decimal from "decimal.js";
+import { isNonCommon } from "../signals/signal-builder.ts";
 import { normalizeRole } from "./roles.ts";
 
 const ARRAY_TAGS = new Set([
@@ -17,6 +19,7 @@ const xml = new XMLParser({
   isArray: (name) => ARRAY_TAGS.has(name),
 });
 
+const SEE_REMARKS = /^\s*see\s+remarks?\.?\s*$/i;
 const isTrue = (s: string | undefined) => s === "1" || s?.toLowerCase() === "true";
 
 type ValueNode = "" | { value?: string } | undefined;
@@ -70,7 +73,43 @@ function derivativeLines(table: unknown, notes: Map<string, string>, warnings: s
   });
 }
 
+/** A class title: "Class A Common Stock", "Common Stock", "Class B Ordinary Shares". */
+const EQUITY_CLASS = /^(class\s+[a-z0-9]+\b.*\b(stock|shares)|(common|ordinary)\s+(stock|shares))/i;
+const CONVERTIBLE_NOTE = /\bconvertible\b[\s\S]{0,160}\binto\b[\s\S]{0,100}\b(shares?|stock)\b/i;
+
+/**
+ * The narrow Table II exception: a code P, acquired, priced line of an equity class that is only convertible into another
+ * class (no conversion or exercise price, no exercise or expiration date). Options and warrants carry those, and their
+ * titles are not an equity class, so they never qualify.
+ */
+function isConvertibleBuy(t: RawTx, line: Line): boolean {
+  return (
+    line.code === "P" &&
+    line.acquiredDisposed === "A" &&
+    line.shares !== null && new Decimal(line.shares).gt(0) &&
+    line.price !== null && new Decimal(line.price).gt(0) &&
+    val(t.conversionOrExercisePrice) === null &&
+    val(t.exerciseDate) === null &&
+    val(t.expirationDate) === null &&
+    EQUITY_CLASS.test(line.securityTitle.trim()) &&
+    !isNonCommon(line.securityTitle) &&
+    line.footnotes.some((n) => CONVERTIBLE_NOTE.test(n))
+  );
+}
+
 function toLine(t: RawTx, table: 1 | 2, seq: number, notes: Map<string, string>): Line {
+  const line = toRawLine(t, table, seq, notes);
+  if (table === 2) {
+    try {
+      if (isConvertibleBuy(t, line)) line.convertibleBuy = true;
+    } catch {
+      // A number that is not a number: the line is simply not a purchase.
+    }
+  }
+  return line;
+}
+
+function toRawLine(t: RawTx, table: 1 | 2, seq: number, notes: Map<string, string>): Line {
   return {
     table,
     seq,
@@ -116,12 +155,14 @@ export function parseForm4(source: string): ParseResult {
       isTenPct: isTrue(rel?.isTenPercentOwner),
     };
     const titleRaw = rel?.officerTitle || null;
+    // "See Remarks": the real title is in <remarks>; the raw title stays as filed, only the role reads the remarks.
+    const roleTitle = titleRaw && SEE_REMARKS.test(titleRaw) && doc.remarks ? doc.remarks : titleRaw;
     return {
       cik: o.reportingOwnerId.rptOwnerCik || null,
       name: o.reportingOwnerId.rptOwnerName,
       ...flags,
       titleRaw,
-      role: normalizeRole(titleRaw, flags),
+      role: normalizeRole(roleTitle, flags),
       jointGroupId: null,
     };
   });

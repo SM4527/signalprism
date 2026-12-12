@@ -69,5 +69,8 @@
   "27": { "cik_str": 19617, "ticker": "JPM-PD", "title": "JPMorgan Chase & Co" },
   "28": { "cik_str": 9700009, "ticker": "SMPLX", "title": "Simplex Holdings Inc" },
   "29": { "cik_str": 9700041, "ticker": "TWNA", "title": "Twinname Industries Inc" },
-  "30": { "cik_str": 9700042, "ticker": "TWNB", "title": "Twinname Industries Corp" }
+  "30": { "cik_str": 9700042, "ticker": "TWNB", "title": "Twinname Industries Corp" },
+  "31": { "cik_str": 9700050, "ticker": "FRNW", "title": "Fernwood Dynamics Inc" },
+  "32": { "cik_str": 9700061, "ticker": "MRDX-A", "title": "Meridian Holdings Co" },
+  "33": { "cik_str": 9700061, "ticker": "MRDX-B", "title": "Meridian Holdings Co" }
 }

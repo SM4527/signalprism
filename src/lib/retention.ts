@@ -38,7 +38,7 @@ export function runRetention(db: Database.Database, cfg: RetentionConfig, now: D
       .prepare(
         `DELETE FROM transaction_line WHERE id IN (
            SELECT t.id FROM transaction_line t JOIN filing f ON f.id = t.filing_id
-           WHERE f.filed_at < ? AND NOT (t.table_no = 1 AND t.code = 'P' AND t.shares IS NOT NULL AND t.price IS NOT NULL))`,
+           WHERE f.filed_at < ? AND NOT ((t.table_no = 1 AND t.code = 'P' AND t.shares IS NOT NULL AND t.price IS NOT NULL) OR t.convertible_buy = 1))`,
       )
       .run(addDays(today, -cfg.RETENTION_AUDIT_DAYS)).changes;
 

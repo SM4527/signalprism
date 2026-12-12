@@ -2,6 +2,8 @@ import Decimal from "decimal.js";
 import type Database from "better-sqlite3";
 import { addDays } from "../signals/dates.ts";
 import { isExcluded } from "./excluded.ts";
+import { LATEST_13F_IDS_SQL } from "./latest13f.ts";
+import { chainLatest, loadChainStakes } from "./stake-chain.ts";
 
 /** A 13F counts when its period ended no more than this many days before the signal's transaction date. */
 export const SUPERINVESTOR_WINDOW_DAYS = 135;
@@ -36,27 +38,22 @@ export function superinvestorBasis(db: Database.Database, issuerCik: string, txn
        JOIN investor i ON i.id = f.investor_id
        JOIN f13_holding h ON h.f13_filing_id = f.id
        JOIN cusip_map m ON m.cusip6 = h.cusip6
-       WHERE f.is_latest = 1 AND f.applied = 1 AND i.enabled = 1 AND m.issuer_cik = ?
+       WHERE f.id IN (${LATEST_13F_IDS_SQL}) AND i.enabled = 1 AND m.issuer_cik = ?
          AND f.period_of_report <= ? AND f.period_of_report >= ?`,
     )
     .all(issuerCik, txnDate, earliest) as { id: number; name: string; period: string }[];
   for (const r of f13) if (!isExcluded(db, r.id, issuerCik)) add(r.id, r.name, `13F ${r.period}`);
 
-  const stakes = db
-    .prepare(
-      `SELECT i.id, i.display_name AS name, s.stake_pct AS pct
-       FROM investor i
-       JOIN stake_filing s ON s.id = (
-         SELECT id FROM stake_filing
-         WHERE investor_id = i.id AND issuer_cik = ? AND is_legacy = 0 AND stake_pct IS NOT NULL AND filed_at <= ?
-         ORDER BY filed_at DESC, accession_no DESC LIMIT 1)
-       WHERE i.enabled = 1`,
-    )
-    .all(issuerCik, txnDate) as { id: number; name: string; pct: string }[];
-  for (const r of stakes) {
-    if (new Decimal(r.pct).gte(SUPERINVESTOR_MIN_STAKE_PCT) && !isExcluded(db, r.id, issuerCik)) {
-      add(r.id, r.name, `13D/G ${new Decimal(r.pct).toDecimalPlaces(1)}%`);
-    }
+  // Open stake as of the transaction date: any of the investor's filers' latest filing (filed on or before it) is at least 5%.
+  const holders = db
+    .prepare("SELECT DISTINCT i.id, i.display_name AS name FROM stake_filing s JOIN investor i ON i.id = s.investor_id WHERE s.issuer_cik = ? AND i.enabled = 1")
+    .all(issuerCik) as { id: number; name: string }[];
+  for (const h of holders) {
+    const top = chainLatest(loadChainStakes(db, h.id, issuerCik), txnDate)
+      .map((s) => s.pct)
+      .filter((p) => new Decimal(p).gte(SUPERINVESTOR_MIN_STAKE_PCT))
+      .sort((a, b) => new Decimal(b).cmp(a))[0];
+    if (top !== undefined && !isExcluded(db, h.id, issuerCik)) add(h.id, h.name, `13D/G ${new Decimal(top).toDecimalPlaces(1)}%`);
   }
   return [...found.values()].sort((a, b) => a.investor.localeCompare(b.investor));
 }

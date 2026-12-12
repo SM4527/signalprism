@@ -27,6 +27,7 @@ export function SignalBadges({ s }: { s: SignalListRow }) {
       {s.late && <Badge tone="warn">Late</Badge>}
       {s.indirect && <Badge tone="muted">Indirect</Badge>}
       {s.nonCommon && <Badge tone="muted">Non-common</Badge>}
+      {s.securityClass && <Badge tone="muted">{s.securityClass}</Badge>}
       {s.planKind && <Badge tone="warn">{PLAN_LABEL[s.planKind]}</Badge>}
       {s.roundTrip && (
         <span title={`Sold ${s.soldSameDayShares} shares the same day: market-making or a hedge, not conviction`}>

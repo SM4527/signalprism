@@ -131,3 +131,24 @@ export function resolveCompany(db: Database.Database, symbol: string): CompanyRo
     .get(...forms) as string | undefined;
   return orphanCik ? orphanRow(db, orphanCik, norm) : null;
 }
+
+export interface UntrackedIssuer {
+  cik: string;
+  ticker: string;
+  name: string | null;
+}
+
+/**
+ * A symbol with no watch-list row, resolved through the SEC ticker map (same ticker forms as `resolveCompany`) to an
+ * issuer CIK, so the Big investors card can still be looked up. Null when the map does not know it.
+ */
+export function resolveUntracked(db: Database.Database, symbol: string): UntrackedIssuer | null {
+  const raw = symbol.trim().toUpperCase();
+  if (!raw) return null;
+  const norm = normalizeTicker(raw, "") ?? raw;
+  const forms = [...new Set([raw, norm, norm.replaceAll("-", ".")])];
+  const row = db
+    .prepare(`SELECT cik, ticker, name FROM ticker_map WHERE ticker IN (${forms.map(() => "?").join(",")}) ORDER BY ticker LIMIT 1`)
+    .get(...forms) as UntrackedIssuer | undefined;
+  return row ?? null;
+}

@@ -11,7 +11,7 @@ import { getDb } from "@/lib/db";
 import { fmtRatio, fmtSignedPct, reasonOf } from "@/lib/enrich/display";
 import { ReturnCell } from "@/components/return-cell";
 import { benchmarkName } from "@/lib/returns/view";
-import { formatEt, formatIncreaseTable, roleLabel, formatShares, formatUsd } from "@/lib/format";
+import { displayTitle, formatPrice, formatEt, formatIncreaseTable, roleLabel, formatShares, formatUsd } from "@/lib/format";
 import { MAX_ROWS, listSignals, parseFilters } from "@/lib/queries/signals";
 import { ROLES } from "@/lib/sec/roles";
 
@@ -144,9 +144,9 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                   <td className="pr-3 font-semibold">
                     {s.ticker ? <Link href={`/ticker/${s.ticker}`} className="hover:underline">{s.ticker}</Link> : s.issuerCik}
                   </td>
-                  <td className="pr-3" title={s.titleRaw ?? undefined}>{s.ownerNames.join(", ")}</td>
+                  <td className="pr-3" title={s.titleRaw ? displayTitle(s.titleRaw, s.role) : undefined}>{s.ownerNames.join(", ")}</td>
                   <td className="pr-3">{roleLabel(s.role)}</td>
-                  <td className="pr-3 text-right font-mono" title={`${formatShares(s.shares)} sh at $${s.avgPrice}`}>
+                  <td className="pr-3 text-right font-mono" title={`${formatShares(s.shares)} sh at ${formatPrice(s.avgPrice)}`}>
                     {formatUsd(s.value)}
                   </td>
                   <td className="pr-3 text-right font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition, s.roundTrip)}</td>
