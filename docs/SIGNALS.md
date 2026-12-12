@@ -5,6 +5,7 @@
 ## Signals and scoring
 
 - **Signals:** one signal per insider per filing, from non-derivative open-market purchases only. Option exercises, grants, conversions and tax withholdings are stored for audit, never alerted. Plan buys (10b5-1, ESPP, DRIP, 401(k)) are shown with a badge but never alerted or clustered. Round trips are flagged the same way (see below).
+- **Class A purchases (0.6.1):** a company that reports a convertible share class in the derivative table (such as Berkshire's Class A) used to be skipped. A Table II code P line now counts as a purchase when it is acquired, has shares and a price above zero, has no conversion or exercise price, exercise date or expiration date, is an equity class (not an option, warrant, note, unit, right or preferred) and a footnote says it converts into shares. The signal shows its class (`security_class`, "Class A"). Class A and Class B tickers share one company page. An officer filed as "See Remarks" takes the title from the filing's remarks, so a CEO or CFO there matches the alert rule. Table II sales are still ignored. `npm run backfill:table2` (`--dry-run`) adds signals missed before 0.6.1; a backfilled signal never alerts.
 - **Score:** deterministic, with its breakdown shown.
 - **Clusters:** 2+ insiders within 30 days, at least one an officer.
 

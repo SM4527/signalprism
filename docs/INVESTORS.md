@@ -1,0 +1,33 @@
+# Followed investors
+
+[← Back to README](../README.md)
+
+Follow a short list of big investors by filer CIK (add them on the **Investors** tab; the sample stack ships a made-up one, "Sample Activist LP"). Everything comes from **SEC EDGAR only** (each filer's submissions list and filings), on the same `SEC_USER_AGENT`, the shared 8 requests/second limiter and the same backoff; no other site is read.
+
+- **Schedule 13D / 13G** (the XML forms, from December 2024): stakes with percent of class and the change from the previous filing. A new 13D pushes; a 13D/A pushes at a change of 1.0 percentage point or more (or a drop below 5%); a 13G or 13G/A follows **`INVESTOR_13G_MODE`** (off, digest or push; default digest), set on Rules. Older `SC 13D`/`SC 13G` filings are listed as links only and never alert.
+- **Form 4** by a followed investor as a 10% owner (open-market buys, code P, with a price) uses the same rules as every other Form 4, and pushes at **$1M or more** (`INVESTOR_F4_MIN_VALUE`). Sells are shown and never alerted. These issuers need not be on your watch list; Signals shows them under Source: Investors.
+- **13F-HR** (latest period only, from 2022-12-31): holdings and percent of the reported portfolio on the Investor page, and the **Superinvestor** badge (+1 once) on a new insider signal when an enabled investor held the issuer in a 13F that ended within 135 days before the transaction, or had an open 13D/13G stake of 5% or more. 13F filings never alert.
+- **13F lag and coverage:** a 13F is a **past position up to 45 days old** after the quarter ends, covers US-listed holdings an institution reports, and not shorts, cash or non-US holdings. A 13F-HR/A that adds holdings (NEW HOLDINGS) is stored, shown as a note and not merged. These are past positions, **not recommendations**.
+- **CUSIP review:** 13F holdings carry CUSIPs, not tickers. SignalPrism resolves them from 13D/13G filings, then by an exact normalized name match (single match only, shown as unconfirmed). Ambiguous names stay unresolved, listed on the Investors tab, where you can pin a ticker or confirm a guess.
+- **Exclusions:** per investor, by ticker or CUSIP (for example an activist's own controlled companies). Excluded filings are still stored and shown, marked "Excluded", but never alert (no push, no digest line) and never give the badge. An exclusion that cannot be resolved is listed, never dropped.
+- **Backfill never pushes:** a new investor or filer is backfilled over 12 months, oldest first, silently; disabling and enabling an investor does not repeat it.
+- **API:** `/api/mcp/investors`, `/investor/[slug]`, and `source`, `investor_id` and `superinvestor` on signals, `investors` on `/ticker/[symbol]` and `/status` ([details](API.md)). **Needs the prism-mcp release that accepts these fields.** Only booleans (`onWatchlist`, `heldVia`) describe your holdings, never amounts.
+
+[Investors](screenshots/investors.png)
+
+[An Investor page](screenshots/investor.png)
+
+[Big investors card on the Ticker page](screenshots/big-investors.png)
+
+[Signals with the Superinvestor badge](screenshots/signals-superinvestor.png)
+
+*Research tool, not investment advice. Filings show who held or bought what, with a delay.*
+
+## Changes in 0.6.1
+
+- **Latest 13F per investor:** the investor's latest period is the newest across all its filers; every filer's filing at that period counts and is summed; a filer whose newest filing is older is not latest.
+- **Tickers not on your watch list:** a ticker held in a followed investor's latest 13F or stake still opens a Ticker page with the Big investors card (and `/api/mcp/ticker/[symbol]` answers with `tracked: false`). Anything else untracked is still a 404.
+- **Pin and Override check the name:** a pin whose SEC name differs from the 13F name asks for "Save anyway" first; a ticker missing from SEC's current list is refused.
+- **Dismiss:** an unresolved CUSIP can be dismissed (and restored under "Dismissed"); it returns when a newer 13F period holds it.
+- **Previous %** compares with the same filer's previous filing for that issuer and class; `open` on a stake row is per issuer.
+
