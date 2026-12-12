@@ -33,6 +33,9 @@ const holding = z.looseObject({
 const soft = <T extends z.ZodType>(s: T) => s.optional().catch(undefined);
 export const derivativeTx = z.looseObject({
   securityTitle: soft(valueNode),
+  conversionOrExercisePrice: soft(valueNode),
+  exerciseDate: soft(valueNode),
+  expirationDate: soft(valueNode),
   transactionDate: soft(valueNode),
   transactionCoding: soft(z.looseObject({ transactionCode: soft(z.string()) })),
   transactionAmounts: soft(
@@ -85,6 +88,7 @@ export const form4Schema = z.looseObject({
     }),
     reportingOwner: z.array(owner).min(1),
     aff10b5One: z.string().optional(),
+    remarks: z.string().optional().catch(undefined),
     nonDerivativeTable,
     derivativeTable: z.unknown().optional(),
     footnotes: z

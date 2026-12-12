@@ -62,3 +62,8 @@ Real public filings, one line per file, then synthetic files (`synthetic_*.xml`:
 - `synthetic_investor_joint.xml` - Sample Activist LP and Sample Activist GP LLC (joint filers), P of $1.8M at Marlow Textiles (MRLW): one push.
 - `synthetic_investor_director.xml` - the investor as a director (not 10% owner), P of $1.5M at Pinecrest Biologics (PNCR): matches the director rule and the investor rule.
 - `synthetic_investor_late.xml` - P of $1.5M at Quarrystone Materials (QRYS) filed 5 business days after the trade (late).
+- `synthetic_two_class_derivative.xml` - two-class issuer: Class A (~$700K a share) bought in Table II (convertible into Class B, no conversion price or dates), a Class B holding row, officerTitle "See Remarks" with the CEO title in `<remarks>`.
+- `synthetic_two_class_not_purchases.xml` - Table II P lines that are not purchases: an option with a conversion price and dates, a warrant title, a zero-price Class A line, and a Class A sale.
+- `synthetic_two_class_class_b.xml` - the same issuer's Class B bought in Table I at ~$594 by a CFO (the existing path, unchanged).
+- `synthetic_see_remarks_other.xml` - officerTitle "see remarks" (lower case) with an unrecognized remarks title: the role stays OTHER_OFFICER.
+- `synthetic_two_class_derivative_coo.xml` - the sample stack's copy of the two-class Class A buy with a COO title in `<remarks>` (score 7, so the default screenshot view stays the same).

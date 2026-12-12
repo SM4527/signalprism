@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ingestF13Filing } from "@/lib/investors/f13-ingest";
+import { investorsForIssuer } from "@/lib/queries/investors";
 import { storeTickerMap } from "@/lib/sec/ticker-map";
 import { ACTIVIST_CIK, f13Xml, investorId, notifications, setupInvestorDb, type Db } from "./helpers";
 
@@ -94,14 +95,47 @@ describe("storing a 13F", () => {
     expect(holdings(db, "F-0")).toEqual([]);
   });
 
-  it("each filer CIK has its own latest", () => {
+  const second = (db: Db, dir: string, accession: string, filedAt: string, period?: string) => {
+    db.prepare("INSERT OR IGNORE INTO investor_filer (investor_id, filer_cik, label) VALUES (?, '0009999002', 'Second filer')").run(investorId(db));
+    const sub = (x: string) => (period ? x.replace(/\d{2}-\d{2}-\d{4}/g, period) : x);
+    return ingestF13Filing(db, { accession, filerCik: "0009999002", investorId: investorId(db), filedAt, primaryXml: sub(f13Xml(dir, "primary_doc.xml")), infoTableXml: sub(f13Xml(dir, "infotable.xml")) }, NOW);
+  };
+  const latestAccessions = (db: Db) => db.prepare("SELECT accession_no FROM f13_filing WHERE is_latest = 1 ORDER BY accession_no").pluck().all();
+
+  it("two filers at the same period are both latest", () => {
     const db = setup();
     put(db, "synthetic_hr_mixed", "F-1", "2026-11-14");
-    ingestF13Filing(db, { accession: "F-9", filerCik: "0009999002", investorId: investorId(db), filedAt: "2026-11-15", primaryXml: f13Xml("synthetic_hr_older_period", "primary_doc.xml"), infoTableXml: f13Xml("synthetic_hr_older_period", "infotable.xml") }, NOW);
-    expect(db.prepare("SELECT filer_cik, accession_no FROM f13_filing WHERE is_latest = 1 ORDER BY accession_no").all()).toEqual([
-      { filer_cik: ACTIVIST_CIK, accession_no: "F-1" },
-      { filer_cik: "0009999002", accession_no: "F-9" },
-    ]);
+    second(db, "synthetic_hr_mixed", "F-9", "2026-11-15");
+    expect(latestAccessions(db)).toEqual(["F-1", "F-9"]);
+  });
+
+  it("an older Q1 on one filer and a newer Q3 on another: only the Q3 is latest, and the Q1 keeps its holdings", () => {
+    const db = setup();
+    put(db, "synthetic_hr_mixed", "F-1", "2026-11-14", "03-31-2026");
+    second(db, "synthetic_hr_mixed", "F-9", "2026-11-15", "09-30-2026");
+    expect(latestAccessions(db)).toEqual(["F-9"]);
+    expect(holdings(db, "F-1").length).toBeGreaterThan(0);
+  });
+
+  it("the Ticker card shows the new filer's Q3 shares once, not the old filer's Q1 added to them", () => {
+    const db = setup();
+    put(db, "synthetic_hr_mixed", "F-1", "2026-11-14", "03-31-2026");
+    second(db, "synthetic_hr_mixed", "F-9", "2026-11-15", "09-30-2026");
+    const cik = db.prepare("SELECT issuer_cik FROM cusip_map ORDER BY cusip6 LIMIT 1").pluck().get() as string;
+    const alone = setup();
+    second(alone, "synthetic_hr_mixed", "F-9", "2026-11-15", "09-30-2026");
+    const card = investorsForIssuer(db, cik)[0].f13;
+    expect(card).toEqual(investorsForIssuer(alone, cik)[0].f13);
+    expect(card?.period).toBe("2026-09-30");
+  });
+
+  it("a newer period from either filer moves the latest; ties inside a filer take the newest filing", () => {
+    const db = setup();
+    second(db, "synthetic_hr_mixed", "F-9", "2026-11-15", "06-30-2026");
+    put(db, "synthetic_hr_mixed", "F-1", "2026-11-16", "09-30-2026");
+    expect(latestAccessions(db)).toEqual(["F-1"]);
+    put(db, "synthetic_hr_mixed", "F-2", "2026-11-20", "09-30-2026");
+    expect(latestAccessions(db)).toEqual(["F-2"]);
   });
 
   it("the real 13F-HR and the real NEW HOLDINGS amendment ingest", () => {

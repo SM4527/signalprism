@@ -1,6 +1,6 @@
 {
   "name": "signalprism",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -18,6 +18,8 @@
     "poll:now": "node scripts/poll-now.ts",
     "enrich:missing": "node scripts/enrich-missing.ts",
     "fill:returns": "node scripts/fill-returns.ts",
+    "relabel:cusip": "node scripts/relabel-cusip-tickers.ts",
+    "backfill:table2": "node scripts/backfill-table2-purchases.ts",
     "trim:facts": "node scripts/trim-companyfacts.ts"
   },
   "dependencies": {

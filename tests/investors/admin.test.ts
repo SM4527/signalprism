@@ -125,7 +125,7 @@ describe("pinCusip and confirmCusip", () => {
 
   it("rejects an unknown ticker, an empty ticker and a non-CUSIP", () => {
     const db = setupInvestorDb([]);
-    expect(() => pinCusip(db, "999999109", "ZZZZ", NOW)).toThrow(/unknown ticker/);
+    expect(() => pinCusip(db, "999999109", "ZZZZ", NOW)).toThrow(/not in SEC's current ticker list \(delisted, renamed or a fund\?\)/);
     expect(() => pinCusip(db, "999999109", " ", NOW)).toThrow(FormError);
     expect(() => pinCusip(db, "12", "SMPLX", NOW)).toThrow(/not a CUSIP/);
     expect(db.prepare("SELECT count(*) FROM cusip_map").pluck().get()).toBe(0);

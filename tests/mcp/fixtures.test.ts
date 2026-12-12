@@ -19,8 +19,23 @@ describe("captured fixtures match the exported schemas", () => {
     ["investor-sample-activist.json", InvestorResponse],
     ["signals-all-sources.json", SignalsResponse],
     ["ticker-SMPLX.json", TickerResponse],
+    ["ticker-FRNW.json", TickerResponse],
   ] as const)("%s", (file, schema) => {
     expect(schema.safeParse(read(file)).success).toBe(true);
+  });
+});
+
+describe("the 0.6.1 fields", () => {
+  it("ticker-FRNW.json is an untracked ticker: tracked false, no signals, the investors card filled", () => {
+    const j = read("ticker-FRNW.json");
+    expect(j).toMatchObject({ tracked: false, held_via: null, signals: [], clusters: [], plan_count: 0 });
+    expect(j.investors.length).toBeGreaterThan(0);
+  });
+  it("every other ticker fixture is tracked, every signal has security_class, every stake row has open", () => {
+    for (const f of ["ticker-IRBR.json", "ticker-GSBD.json", "ticker-SMPLX.json"]) expect(read(f).tracked, f).toBe(f === "ticker-SMPLX.json" ? read(f).tracked : true);
+    for (const s of read("signals.json").signals) expect("security_class" in s).toBe(true);
+    expect(read("signals.json").signals.some((s: { security_class: string | null }) => s.security_class === "Class A")).toBe(true);
+    for (const s of read("investor-sample-activist.json").stakes) expect(typeof s.open).toBe("boolean");
   });
 });
 

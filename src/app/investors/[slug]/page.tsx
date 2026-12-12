@@ -13,7 +13,7 @@ const pct = (v: string | null) => (v === null ? "—" : `${Number(v).toFixed(2)}
 function Issuer({ i, excluded }: { i: IssuerRef; excluded: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-1">
-      {i.ticker && i.cik ? <Link href={`/ticker/${i.ticker}`} className="font-semibold hover:underline">{i.ticker}</Link> : <span className="font-semibold">{i.ticker ?? "?"}</span>}
+      {i.ticker && i.cik ? <Link href={`/ticker/${i.ticker}`} className="font-semibold hover:underline">{i.ticker}</Link> : <span className="font-semibold text-muted-foreground">{i.ticker ?? "(unresolved)"}</span>}
       <span className="text-muted-foreground">{i.name}</span>
       {i.onWatchlist && <Badge tone="info">On your list</Badge>}
       {i.heldVia === "direct" && <Badge tone="info">Held: directly</Badge>}

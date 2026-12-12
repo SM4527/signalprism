@@ -4,5 +4,7 @@
   { "dir": "synthetic_hra_restatement", "accession": "9999999999-26-000303", "form": "13F-HR/A", "periodAgoDays": 90, "filedAgoDays": 30 },
   { "dir": "synthetic_hra_new_holdings", "accession": "9999999999-26-000304", "form": "13F-HR/A", "periodAgoDays": 90, "filedAgoDays": 20 },
   { "dir": "synthetic_malformed_primary", "accession": "9999999999-26-000305", "form": "13F-HR", "periodAgoDays": 90, "filedAgoDays": 10 },
-  { "dir": "synthetic_malformed_infotable", "accession": "9999999999-26-000306", "form": "13F-HR", "periodAgoDays": 90, "filedAgoDays": 9 }
+  { "dir": "synthetic_malformed_infotable", "accession": "9999999999-26-000306", "form": "13F-HR", "periodAgoDays": 90, "filedAgoDays": 9 },
+  { "dir": "synthetic_hr_older_period", "accession": "9999999999-26-000307", "form": "13F-HR", "periodAgoDays": 270, "filedAgoDays": 230, "filerCik": "0009999011" },
+  { "dir": "synthetic_hr_untracked", "accession": "9999999999-26-000308", "form": "13F-HR", "periodAgoDays": 90, "filedAgoDays": 25, "filerCik": "0009999012" }
 ]

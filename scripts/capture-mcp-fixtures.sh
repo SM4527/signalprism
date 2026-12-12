@@ -50,6 +50,8 @@ fetch "investors?days=400" investors.json
 fetch "investor/sample-activist" investor-sample-activist.json
 fetch "signals?days=400&source=all" signals-all-sources.json
 fetch "ticker/SMPLX?source=all" ticker-SMPLX.json
+# 0.6.1: FRNW is in a followed 13F but not on the watch list: 200 with tracked false
+fetch "ticker/FRNW" ticker-FRNW.json
 
 for f in "$tmp"/*.json; do mv -f "$f" "$out/$(basename "$f")"; done
-echo "captured status, signals, clusters, ticker-IRBR, ticker-GSBD, investors, investor-sample-activist, signals-all-sources, ticker-SMPLX"
+echo "captured status, signals, clusters, ticker-IRBR, ticker-GSBD, investors, investor-sample-activist, signals-all-sources, ticker-SMPLX, ticker-FRNW"

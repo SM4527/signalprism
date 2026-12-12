@@ -4,8 +4,14 @@
     "displayName": "Pershing Square (Bill Ackman)",
     "style": "activist",
     "filers": [
-      { "cik": "0001336528", "label": "Pershing Square Capital Management, L.P." },
-      { "cik": "0001056513", "label": "William A. Ackman" }
+      {
+        "cik": "0001336528",
+        "label": "Pershing Square Capital Management, L.P."
+      },
+      {
+        "cik": "0001056513",
+        "label": "William A. Ackman"
+      }
     ],
     "enabled": true,
     "excludeTickers": []
@@ -15,18 +21,31 @@
     "displayName": "Carl Icahn",
     "style": "activist",
     "filers": [
-      { "cik": "0000921669", "label": "ICAHN CARL C" },
-      { "cik": "0001034563", "label": "ICAHN ENTERPRISES HOLDINGS L.P." }
+      {
+        "cik": "0000921669",
+        "label": "ICAHN CARL C"
+      },
+      {
+        "cik": "0001034563",
+        "label": "ICAHN ENTERPRISES HOLDINGS L.P."
+      }
     ],
     "enabled": true,
-    "excludeTickers": ["IEP", "CVI", "UAN"]
+    "excludeTickers": [
+      "IEP",
+      "CVI",
+      "UAN"
+    ]
   },
   {
     "slug": "tci",
     "displayName": "TCI Fund Management (Chris Hohn)",
     "style": "long-only",
     "filers": [
-      { "cik": "0001647251", "label": "TCI Fund Management Ltd" }
+      {
+        "cik": "0001647251",
+        "label": "TCI Fund Management Ltd"
+      }
     ],
     "enabled": true,
     "excludeTickers": []
@@ -36,7 +55,10 @@
     "displayName": "Abrams Capital (David Abrams)",
     "style": "deep-value",
     "filers": [
-      { "cik": "0001358706", "label": "Abrams Capital Management, L.P." }
+      {
+        "cik": "0001358706",
+        "label": "Abrams Capital Management, L.P."
+      }
     ],
     "enabled": true,
     "excludeTickers": []
@@ -46,10 +68,22 @@
     "displayName": "Sample Activist LP (synthetic)",
     "style": "activist",
     "filers": [
-      { "cik": "0009999001", "label": "Sample Activist LP" }
+      {
+        "cik": "0009999001",
+        "label": "Sample Activist LP"
+      },
+      {
+        "cik": "0009999011",
+        "label": "Sample Activist Capital Inc (old filer, 13F moved)"
+      },
+      {
+        "cik": "0009999012",
+        "label": "Sample Activist Advisers LLC (second filer)"
+      }
     ],
     "enabled": true,
-    "excludeTickers": ["SMPLX"]
+    "excludeTickers": [
+      "SMPLX"
+    ]
   }
 ]
-

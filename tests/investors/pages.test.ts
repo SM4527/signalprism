@@ -38,6 +38,22 @@ describe("Investors page", () => {
     expect(out).toContain('data-testid="name-matches"');
   });
 
+  it("has the section anchors the forms redirect to, a return field on Pin and Override, and a Dismiss button", async () => {
+    const out = await html(InvestorsPage, sp());
+    for (const id of ["unresolved", "name-matches", "investor-sample-activist"]) expect(out).toContain(`id="${id}"`);
+    expect(out).toContain('name="return" value="#unresolved"');
+    expect(out).toContain('name="return" value="#name-matches"');
+    expect(out).toMatch(/aria-label="Dismiss [0-9A-Z]{6}"/);
+  });
+
+  it("shows the confirmation panel for a pin whose names differ, and none when they match or nothing is pending", async () => {
+    const mismatch = await html(InvestorsPage, sp({ pin: "98999X104", ticker: "ACMR", return: "unresolved" }));
+    expect(mismatch).toContain('data-testid="pin-confirm"');
+    expect(mismatch).toContain("Save anyway");
+    expect(mismatch).toContain("13F name:");
+    expect(await html(InvestorsPage, sp())).not.toContain('data-testid="pin-confirm"');
+  });
+
   it("shows the message from a form action", async () => {
     expect(await html(InvestorsPage, sp({ msg: "Not saved: slug is taken" }))).toContain("Not saved: slug is taken");
   });
@@ -79,11 +95,36 @@ describe("Ticker page", () => {
     expect(out).toContain("Excluded");
   });
 
+  it("the Class B ticker page lists the Class A signal of the same company (MRDX-B shows MRDX-A's buy), with a formatted price and the remarks title", async () => {
+    for (const symbol of ["MRDX-B", "MRDX-A"]) {
+      const out = await html(TickerPage, { params: Promise.resolve({ ticker: symbol }), searchParams: Promise.resolve({}) });
+      expect(out, symbol).toContain("Reyes Imani");
+      expect(out, symbol).toContain("$701,428.58");
+      expect(out, symbol).toContain("(COO)");
+      expect(out, symbol).not.toContain("See Remarks");
+    }
+  });
+
   it("BFLD's card is a non-excluded 13F holding (the screenshot)", async () => {
     const out = await html(TickerPage, { params: Promise.resolve({ ticker: "BFLD" }), searchParams: Promise.resolve({}) });
     expect(out).toContain('data-testid="big-investors"');
     expect(out).toContain("13F as of");
     expect(out).not.toContain("Excluded");
+  });
+
+  it("a ticker with no company row but a followed 13F holding shows the not-on-watch-list note and the card", async () => {
+    const row = db
+      .prepare(
+        `SELECT t.ticker FROM cusip_map m JOIN ticker_map t ON t.cik = m.issuer_cik
+         JOIN f13_holding h ON h.cusip6 = m.cusip6 JOIN f13_filing f ON f.id = h.f13_filing_id AND f.is_latest = 1
+         WHERE NOT EXISTS (SELECT 1 FROM company c WHERE c.cik = m.issuer_cik) ORDER BY t.ticker LIMIT 1`,
+      )
+      .get() as { ticker: string } | undefined;
+    expect(row).toBeDefined();
+    const out = await html(TickerPage, { params: Promise.resolve({ ticker: row!.ticker }), searchParams: Promise.resolve({}) });
+    expect(out).toContain('data-testid="not-on-watchlist"');
+    expect(out).toContain('data-testid="big-investors"');
+    expect(out).not.toContain('data-testid="ticker-signal"');
   });
 
   it("has no card for a company no followed investor touches", async () => {

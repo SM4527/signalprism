@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatEt, formatIncrease, formatIncreaseTable, roleLabel, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { displayTitle, formatPrice, formatEt, formatIncrease, formatIncreaseTable, roleLabel, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
 import { filingIndexUrl } from "@/lib/sec/links";
 
 describe("formatEt", () => {
@@ -77,5 +77,21 @@ describe("round trips in the increase column", () => {
     expect(formatIncreaseTable(null, true, true)).toBe("—");
     expect(formatIncreaseTable("25.0", false)).toBe("+25.0%");
     expect(formatIncreaseTable(null, true)).toBe("New position");
+  });
+});
+
+describe("formatPrice and displayTitle", () => {
+  it("a price has thousands separators and two decimals", () => {
+    expect(formatPrice("701428.57619")).toBe("$701,428.58");
+    expect(formatPrice("20")).toBe("$20.00");
+    expect(formatPrice("10.128571")).toBe("$10.13");
+    expect(formatPrice("0.5")).toBe("$0.50");
+  });
+  it("See Remarks shows the role read from the remarks, unless none was recognised", () => {
+    expect(displayTitle("See Remarks", "COO")).toBe("COO");
+    expect(displayTitle("see remarks", "CEO")).toBe("CEO");
+    expect(displayTitle("See Remarks", "OTHER_OFFICER")).toBe("See Remarks");
+    expect(displayTitle("Chief Financial Officer", "CFO")).toBe("Chief Financial Officer");
+    expect(displayTitle(null, "HOLDER_10PCT")).toBe("10% owner");
   });
 });

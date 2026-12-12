@@ -68,6 +68,8 @@ export interface SignalListRow {
   late: boolean;
   indirect: boolean;
   nonCommon: boolean;
+  /** "Class A" when the buys' security title names one class (a new signal only), else null. */
+  securityClass: string | null;
   planSuspected: boolean;
   /** Set for a plan buy (10b5-1 box, ESPP, DRIP, 401(k)). */
   planKind: PlanKind | null;
@@ -90,7 +92,7 @@ const SELECT = `
          o.officer_title_raw AS title_raw,
          s.shares, s.value, s.avg_price, s.pct_increase, s.new_position, s.txn_date, f.filed_at, f.form_type,
          f.accession_no, s.score, s.score_parts_json, s.late, s.indirect, s.non_common, s.plan_suspected, s.plan_kind, s.round_trip, s.sold_same_day_shares,
-         s.held_via, s.footnotes_json, s.superinvestor_json, s.source, s.investor_id,
+         s.held_via, s.footnotes_json, s.superinvestor_json, s.source, s.investor_id, s.security_class,
          EXISTS (SELECT 1 FROM cluster_member m WHERE m.signal_id = s.id) AS in_cluster
   FROM signal s
   JOIN reporting_owner o ON o.id = s.owner_id
@@ -123,6 +125,7 @@ function toRow(r: Record<string, string | number | null>, matches: boolean): Sig
     late: !!r.late,
     indirect: !!r.indirect,
     nonCommon: !!r.non_common,
+    securityClass: r.security_class as string | null,
     planSuspected: !!r.plan_suspected,
     planKind: r.plan_kind as PlanKind | null,
     roundTrip: !!r.round_trip,
@@ -265,7 +268,7 @@ export function auditLines(db: Database.Database, issuerCik: string): AuditLine[
        JOIN filing f ON f.id = t.filing_id
        JOIN reporting_owner o ON o.id = t.owner_id
        WHERE f.issuer_cik = ?
-         AND NOT (t.table_no = 1 AND t.code = 'P' AND t.shares IS NOT NULL AND t.price IS NOT NULL)
+         AND NOT ((t.table_no = 1 AND t.code = 'P' AND t.shares IS NOT NULL AND t.price IS NOT NULL) OR t.convertible_buy = 1)
        ORDER BY f.filed_at DESC, f.accession_no DESC, t.seq
        LIMIT ${AUDIT_LIMIT}`,
     )

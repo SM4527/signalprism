@@ -4,6 +4,7 @@ import { filingIndexUrl } from "../sec/links.ts";
 import { parseF13InfoTable, parseF13Primary, type F13Holding } from "../sec/f13-parser.ts";
 import { saveFilerParseError } from "../store/filings.ts";
 import { resolveCusips, type ResolveCounts } from "./cusip.ts";
+import { recomputeLatest13f } from "./latest13f.ts";
 import { padCik } from "./match.ts";
 
 export interface F13Input {
@@ -31,8 +32,9 @@ const seen = (db: Database.Database, accession: string) =>
  * here sends or queues an alert: a 13F never alerts.
  * - Original and RESTATEMENT: applied. A RESTATEMENT replaces the period (the latest-filed applied filing of the period wins).
  * - NEW HOLDINGS: stored with `applied = 0`, no holdings, never merged.
- * - `is_latest` is one filing per filer: the latest-filed applied filing of the filer's newest period. Holdings of every
- *   other filing are deleted (the `f13_filing` rows stay). A late amendment of an older period never becomes latest.
+ * - `is_latest` is decided per investor (`latest13f.ts`): the newest period across its filers, every filer's newest
+ *   applied filing at that period. Holdings of a filer's older filings are deleted (the rows stay). A late amendment of
+ *   an older period never becomes latest.
  */
 export function ingestF13Filing(db: Database.Database, input: F13Input, now: Date): F13Result {
   if (seen(db, input.accession)) return { status: "duplicate" };
@@ -73,20 +75,8 @@ export function ingestF13Filing(db: Database.Database, input: F13Input, now: Dat
     );
     for (const h of holdings) insert.run(id, h.cusip, h.cusip6, h.nameOfIssuer, h.titleOfClass, h.valueUsd, h.shares);
 
-    // Exactly one latest per filer: newest period, then latest filed, among applied filings.
-    const best = db
-      .prepare(
-        `SELECT id FROM f13_filing WHERE filer_cik = ? AND applied = 1
-         ORDER BY period_of_report DESC, filed_at DESC, accession_no DESC LIMIT 1`,
-      )
-      .pluck()
-      .get(filerCik) as number | undefined;
-    db.prepare("UPDATE f13_filing SET is_latest = (id = ?) WHERE filer_cik = ?").run(best ?? -1, filerCik);
-    db.prepare(
-      "DELETE FROM f13_holding WHERE f13_filing_id IN (SELECT id FROM f13_filing WHERE filer_cik = ? AND is_latest = 0)",
-    ).run(filerCik);
-
-    const isLatest = best === id;
+    const latest = recomputeLatest13f(db, input.investorId);
+    const isLatest = latest.includes(id);
     const counts = isLatest ? resolveCusips(db, holdings, now) : { resolved: 0, unresolved: 0 };
     return { status: "stored", f13FilingId: id, applied, isLatest, ...counts };
   })();

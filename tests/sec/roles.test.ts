@@ -16,6 +16,8 @@ const officerTitles: [string, Role][] = [
   ["Principal Financial Officer", "CFO"],
   ["SVP, Chief Financial Officer and Treasurer", "CFO"],
   ["Chief Operating Officer", "COO"],
+  // "See Remarks" is replaced by the title in <remarks> before this table is consulted (tests/sec/two-class.test.ts).
+  ["Executive Vice President and Chief Operating Officer", "COO"],
   ["President and COO", "COO"],
   ["President", "PRESIDENT"],
   ["Vice President, Finance", "OTHER_OFFICER"],

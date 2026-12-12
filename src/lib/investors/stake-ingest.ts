@@ -1,11 +1,13 @@
 import Decimal from "decimal.js";
 import type Database from "better-sqlite3";
+import { pickListedTicker } from "../enrich/price-ticker.ts";
 import { loadNotificationConfig } from "../queries/rules.ts";
 import { formatStakeAlert, type Alert, type PortfolioHint } from "../notify/format.ts";
 import { filingIndexUrl } from "../sec/links.ts";
 import { parseSchedule13, type ParsedStake, type StakeForm } from "../sec/sched13-parser.ts";
 import { saveFilerParseError } from "../store/filings.ts";
 import { isExcluded } from "./excluded.ts";
+import { loadChainStakes, ownCiks, previousStakePct } from "./stake-chain.ts";
 import { markFollowedIssuer, padCik } from "./match.ts";
 
 export type Stake13gMode = "off" | "digest" | "push";
@@ -72,7 +74,7 @@ function matchStakeInvestor(db: Database.Database, filerCik: string, personCiks:
 export function tickerForCik(db: Database.Database, cik: string): string | null {
   const company = db.prepare("SELECT ticker FROM company WHERE cik = ?").pluck().get(cik) as string | undefined;
   if (company && company !== cik) return company;
-  return (db.prepare("SELECT ticker FROM ticker_map WHERE cik = ? ORDER BY ticker LIMIT 1").pluck().get(cik) as string | undefined) ?? null;
+  return pickListedTicker(db, cik) ?? (db.prepare("SELECT ticker FROM ticker_map WHERE cik = ? ORDER BY ticker LIMIT 1").pluck().get(cik) as string | undefined) ?? null;
 }
 
 /** Highest percent among the investor's own reporting persons; when none of them carries its CIK, among all rows. */
@@ -133,16 +135,14 @@ export function ingestStakeFiling(db: Database.Database, input: StakeInput, now:
   return db.transaction((): StakeResult => {
     const investorId = matchStakeInvestor(db, input.filerCik, stake.persons.map((p) => p.cik), input.investorId);
     const { pct, shares } = stakePctOf(db, stake, investorId);
-    const prev =
-      (db
-        .prepare(
-          `SELECT stake_pct FROM stake_filing
-           WHERE investor_id = ? AND issuer_cik = ? AND is_legacy = 0 AND stake_pct IS NOT NULL
-             AND (filed_at < ? OR (filed_at = ? AND accession_no < ?))
-           ORDER BY filed_at DESC, accession_no DESC LIMIT 1`,
-        )
-        .pluck()
-        .get(investorId, stake.issuerCik, input.filedAt, input.filedAt, input.accession) as string | undefined) ?? null;
+    // The same filer's previous filing on this issuer and class, never another filer of the investor.
+    const prev = previousStakePct(loadChainStakes(db, investorId, stake.issuerCik), {
+      issuerCik: stake.issuerCik,
+      cusip6: (stake.cusip ?? "").slice(0, 6),
+      filedAt: input.filedAt,
+      accession: input.accession,
+      own: ownCiks(db, investorId, stake.persons.map((p) => p.cik), input.filerCik),
+    });
     const ticker = tickerForCik(db, stake.issuerCik);
 
     const stakeFilingId = Number(

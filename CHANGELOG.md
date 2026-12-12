@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.6.1] (unreleased)
+
+Fixes for followed investors and one Form 4 gap, found checking 0.6.0 on a real watch list. Needs prism-mcp 0.10.0 or later.
+
+- **Latest 13F per investor:** the investor's latest period is the newest across all its filers; every filer's filing at that period counts and is summed, a filer whose newest filing is older is not latest. A moved filer no longer leaves two "latest" 13Fs. Migration 0024 recomputes.
+- **Tickers not on your watch list:** `/api/mcp/ticker/[symbol]` answers 200 with `tracked: false` and the Big investors card for a ticker held in a followed 13F or stake (else 404 as before); the Ticker page shows the same. `tracked` is on every ticker response.
+- **Pin and Override check the name:** a pin whose SEC name differs from the 13F name asks for "Save anyway" first; an unknown ticker is refused with a clear message.
+- **One ticker label per company:** CUSIP and stake tickers use the exchange-listed ticker (as price lookups do) and unresolved issuers show "(unresolved)". `npm run relabel:cusip` (`--dry-run`) recomputes stored non-manual rows; manual pins stay.
+- **Previous % from the same filer:** the stake chain is per filer, issuer and class; `open` (issuer-level) is on every stake row; the 13D/A threshold input is fixed, thresholds unchanged. Migration 0025 recomputes stored values and never alerts.
+- **Investors page:** Confirm, Pin, Override, Exclude and Remove return to their section; unresolved CUSIPs can be dismissed (and restored) until a newer 13F period holds them (migration 0026).
+- **Class A purchases (Part 7):** Class A shares, such as Berkshire's, are reported in the derivative table and were skipped. A Table II code P line of an equity class (no conversion price, exercise or expiration date, footnote says it is convertible into shares) now makes a signal, with `security_class` ("Class A"; migration 0027). "See Remarks" officer titles are read from `<remarks>`, so the officer's real title (e.g. CEO or CFO) is used for scoring and rules. `npm run backfill:table2` (`--dry-run`, `--limit`, `--accession`) adds the missed signals; a backfilled signal never pushes. Table II sales are still ignored.
+- **API:** `tracked` (ticker), `open` (stakes), `security_class` (signals). Fixtures in `tests/fixtures/mcp` are regenerated.
+- **Prices:** Prices show two decimals with thousands separators (e.g. $701,428.58).
+
 ## [0.6.0] (unreleased)
 
 Followed investors (M10): 13D/13G stakes, Form 4 trades and latest 13F of a short list of big investors, with a Superinvestor badge. Not tagged yet; the version in `package.json` is unchanged.

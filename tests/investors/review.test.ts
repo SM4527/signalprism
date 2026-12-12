@@ -150,7 +150,11 @@ describe("the API sees only source='watchlist'", () => {
 
   it("/ticker is identical for a watch-list ticker and 404s for a followed-only one", () => {
     expect(same(buildTicker(B, "ACMR", NOW), buildTicker(A, "ACMR", NOW))).toBeGreaterThan(0);
-    for (const sym of ["IRWP", "LRKD", "MRLW", "PNCR", "SMPLX"]) expect(buildTicker(B, sym, NOW), sym).toBeNull();
+    for (const sym of ["IRWP", "LRKD", "MRLW", "PNCR"]) expect(buildTicker(B, sym, NOW), sym).toBeNull();
+    // SMPLX has a followed 13D stake: not on the watch list, so only the investors section is served (tracked: false), never its signals.
+    const smplx = buildTicker(B, "SMPLX", NOW)!;
+    expect(smplx).toMatchObject({ tracked: false, signals: [], clusters: [], plan_count: 0, held_via: null });
+    expect(smplx.investors?.every((i) => i.trades.length === 0)).toBe(true);
   });
 
   it("/clusters and /status are identical (parse errors count filings only)", () => {

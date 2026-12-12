@@ -79,14 +79,14 @@ export function saveFiling(
   const insertLine = db.prepare(
     `INSERT INTO transaction_line
        (filing_id, owner_id, seq, table_no, security_title, code, txn_date, shares, price,
-        acquired_disposed, owned_after, ownership_form, nature_of_ownership, plan_10b51, footnotes_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        acquired_disposed, owned_after, ownership_form, nature_of_ownership, plan_10b51, footnotes_json, convertible_buy)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const l of form.lines) {
     insertLine.run(
       filingId, ownerIds[0], l.seq, l.table, l.securityTitle, l.code, l.txnDate, l.shares, l.price,
       l.acquiredDisposed, l.ownedAfter, l.ownershipForm, l.nature, +form.plan10b51,
-      JSON.stringify(l.footnotes),
+      JSON.stringify(l.footnotes), +(l.convertibleBuy === true),
     );
   }
   return { filingId, ownerIds, isNew: true };
