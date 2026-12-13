@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.6.1] (unreleased)
+## [0.6.1] - 2026-12-12
 
 Fixes for followed investors and one Form 4 gap, found checking 0.6.0 on a real watch list. Needs prism-mcp 0.10.0 or later.
 
