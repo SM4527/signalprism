@@ -104,6 +104,16 @@ describe("rescore:remarks", () => {
     expect(db.prepare("SELECT count(*) FROM notification_log WHERE kind = 'cluster'").pluck().get()).toBeGreaterThan(0);
   });
 
+  it("regression: a rescore-marked cluster that grows past last_alerted_count pushes exactly once and records the new count", async () => {
+    const db = oldState({ withB: true });
+    await rescoreRemarks(db, fetchOf({ "R-1": A }));
+    expect(db.prepare("SELECT last_alerted_count FROM cluster").pluck().get()).toBe(2);
+    const D = A.replace("0009800061", "0009800064").replace(/Vale Marcus/g, "Kit Orr").replace("<officerTitle>See Remarks</officerTitle>", "<officerTitle>Chief Operating Officer</officerTitle>").replace(/<remarks>.*<\/remarks>/, "");
+    put(db, D, "R-5", "2026-11-23");
+    expect(db.prepare("SELECT count(*) FROM notification_log WHERE kind = 'cluster'").pluck().get()).toBe(1);
+    expect(db.prepare("SELECT last_alerted_count FROM cluster").pluck().get()).toBe(3);
+  });
+
   it("a failed fetch is listed and skipped; an unreadable file too", async () => {
     const db = oldState();
     const before = dump(db);
@@ -157,5 +167,17 @@ describe("archiveFetcher", () => {
 
   it("returns null when neither has it", async () => {
     expect(await archiveFetcher(stub({}).client, urls)(ISSUER, "0000000000-26-000001")).toBeNull();
+  });
+});
+
+describe("evaluate gate regression", () => {
+  it("a new cluster (last_alerted_count 0) still pushes at ingest", () => {
+    const db = setupInvestorDb([]);
+    db.prepare("INSERT INTO company (cik, ticker, name, active, in_manual, added_at) VALUES (?, 'MRDX-A', 'Meridian Holdings Co', 1, 1, 't')").run(ISSUER);
+    put(db, A, "G-1", "2026-11-19");
+    expect(db.prepare("SELECT count(*) FROM notification_log WHERE kind = 'cluster'").pluck().get()).toBe(0);
+    put(db, B, "G-2", "2026-11-20");
+    expect(db.prepare("SELECT count(*) FROM notification_log WHERE kind = 'cluster'").pluck().get()).toBe(1);
+    expect(db.prepare("SELECT last_alerted_count FROM cluster").pluck().get()).toBe(2);
   });
 });

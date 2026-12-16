@@ -23,6 +23,10 @@ Follow a short list of big investors by filer CIK (add them on the **Investors**
 
 *Research tool, not investment advice. Filings show who held or bought what, with a delay.*
 
+## Changes in 0.6.2
+
+- **Stake chains follow the reporting persons** of each 13D/13G (same investor, issuer and class, overlapping people), not the filer CIK. **Previous %** compares with the previous filing in the same chain; a stake is **open** when the latest filing of any chain on the issuer is 5% or more, and a later filing that shares a reporting person supersedes an earlier one. Exited stakes no longer show as open.
+
 ## Changes in 0.6.1
 
 - **Latest 13F per investor:** the investor's latest period is the newest across all its filers; every filer's filing at that period counts and is summed; a filer whose newest filing is older is not latest.

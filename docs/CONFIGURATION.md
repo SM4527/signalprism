@@ -97,7 +97,7 @@ docker compose --env-file .env.personal -p signalprism-personal -f docker/compos
 
 Use `scripts/watch-remove.ts` the same way. Unknown tickers are reported, not added.
 
-The scheduler polls every 30 minutes on weekdays 06:00-22:30 ET and every 3 hours otherwise, so new tickers wait for the next tick. To poll right away (live mode only; the running scheduler does the poll and the script prints its counts):
+The scheduler polls every 30 minutes on weekdays 06:00-22:30 ET and every 3 hours otherwise, so new tickers wait for the next poll (Status shows "Next poll due"). It works from the wall clock: after sleep or downtime it runs one catch-up poll. To poll right away (live mode only; the running scheduler does the poll and the script prints its counts):
 
 ```bash
 docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/poll-now.ts
