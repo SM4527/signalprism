@@ -14,7 +14,8 @@ import { padCik } from "./match.ts";
  * filing; when there are several, the normalized class title.
  *
  * Order = filed_at, event_date, accession. A filing joins the chain of the latest earlier filing it overlaps. A combined
- * filing that lists two earlier groups joins that one chain only and never merges the other.
+ * filing that lists two earlier groups joins that one chain for `prev_stake_pct` and never merges the other; for "latest"
+ * (open stake, badge) a filing is superseded by any later filing that shares a reporting person with it.
  */
 
 export interface PersonRef {
@@ -170,13 +171,16 @@ export function previousStakePct(stakes: readonly ChainStake[], cur: ChainStake)
   return linkChains([...stakes, cur]).prevOf.get(cur)?.pct ?? null;
 }
 
-/** The latest filing of each chain (as of `asOf`, a filed date, when given). */
+/**
+ * The filings no later filing supersedes (as of `asOf`, a filed date, when given): same investor, issuer and class, and a
+ * reporting person in common. A filing that overlaps two chains makes the last filing of both not-latest, while
+ * `prev_stake_pct` still follows the single chain it joined.
+ */
 export function chainLatest(stakes: readonly ChainStake[], asOf?: string): ChainStake[] {
-  const live = asOf ? stakes.filter((s) => s.filedAt <= asOf) : stakes;
-  const { chainOf } = linkChains(live);
-  const latest = new Map<number, ChainStake>();
-  for (const s of [...live].sort(byOrder)) latest.set(chainOf.get(s)!, s);
-  return [...latest.values()];
+  const live = (asOf ? stakes.filter((s) => s.filedAt <= asOf) : [...stakes]).sort(byOrder);
+  return live.filter(
+    (s, i) => !live.slice(i + 1).some((o) => o.investorId === s.investorId && o.issuerCik === s.issuerCik && o.classKey === s.classKey && overlaps(o.persons, s.persons)),
+  );
 }
 
 /** True when any chain-latest filing is at or above `minPct` of the class. */

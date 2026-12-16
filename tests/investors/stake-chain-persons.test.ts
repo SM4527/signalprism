@@ -155,6 +155,37 @@ describe("PS-like: three owner groups on one issuer, NULL person CIKs, same day,
   });
 });
 
+describe("supersession by overlap", () => {
+  const a = (pct: string): P[] => [{ cik: null, name: "Ada Quill", pct }];
+  const b = (pct: string): P[] => [{ cik: null, name: "Ben Marsh", pct }];
+
+  it("a later filing that overlaps two chains makes both earlier last filings not-latest, and the open state follows it", () => {
+    const db = setupInvestorDb();
+    put(db, "SCHEDULE 13D", "2026-11-01", a("30"), "555555105");
+    put(db, "SCHEDULE 13D", "2026-11-02", b("20"), "555555105");
+    expect(chainLatest(loadChainStakes(db, investorId(db))).map((s) => s.pct).sort()).toEqual(["20", "30"]);
+    expect(openIssuers(db, investorId(db), "5").has(ISSUER)).toBe(true);
+    // A and B file together at 3%: one filing, joined to B's chain for the previous %, but it supersedes both.
+    put(db, "SCHEDULE 13D/A", "2026-11-03", [...a("3"), ...b("3")], "555555105");
+    const all = loadChainStakes(db, investorId(db));
+    expect(prevs(db).at(-1)).toMatchObject({ pct: "3", prev: "20" });
+    expect(chainLatest(all).map((s) => s.pct)).toEqual(["3"]);
+    expect(openIssuers(db, investorId(db), "5").has(ISSUER)).toBe(false);
+    expect(investorsForIssuer(db, ISSUER)).toEqual([]);
+    // As of the day before, both were still open.
+    expect(chainLatest(all, "2026-11-02").map((s) => s.pct).sort()).toEqual(["20", "30"]);
+    expect(superinvestorBasis(db, ISSUER, "2026-11-03")).toEqual([]);
+  });
+
+  it("the old last filing of the other chain stays latest when nothing later overlaps it", () => {
+    const db = setupInvestorDb();
+    put(db, "SCHEDULE 13D", "2026-11-01", a("30"), "555555105");
+    put(db, "SCHEDULE 13D", "2026-11-02", b("20"), "555555105");
+    put(db, "SCHEDULE 13D/A", "2026-11-03", b("3"), "555555105");
+    expect(chainLatest(loadChainStakes(db, investorId(db))).map((s) => s.pct).sort()).toEqual(["3", "30"]);
+  });
+});
+
 describe("class and holder separation", () => {
   it("another CUSIP is another chain", () => {
     const db = setupInvestorDb();
