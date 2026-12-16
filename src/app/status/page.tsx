@@ -6,6 +6,7 @@ import { ScoreCheckCard } from "@/components/score-check-card";
 import { priceCallsInHour, priceCallsOnEtDay, uniqueTickersInMonth } from "@/lib/enrich/price-calls";
 import { formatEt } from "@/lib/format";
 import { getPollStatus } from "@/lib/poll/poll-all";
+import { catchUpGapHours, nextPollDue } from "@/lib/poll/due";
 import { nextMonthlyReset } from "@/lib/notify/reset";
 import { senderFor } from "@/lib/notify/runtime";
 import { filerPolls, investorStatus, newFilingCounts } from "@/lib/queries/investors";
@@ -108,6 +109,12 @@ export default function StatusPage() {
         ) : (
           <p className="text-sm text-muted-foreground">No poll has run{config.DATA_MODE === "mock" ? " (the sample stack never polls SEC)" : " yet"}.</p>
         )}
+        {config.DATA_MODE === "live" && (
+          <p className="mt-2 text-xs text-muted-foreground" data-testid="next-poll">
+            Next poll due {formatEt(nextPollDue(db, new Date()).toISOString())}
+            {catchUpGapHours(db) !== null && ` · caught up after a gap of ${catchUpGapHours(db)} h`}
+          </p>
+        )}
         <p className="mt-2 text-xs text-muted-foreground">Fetches waiting for retry: {pendingFetchFailures(db)}</p>
       </section>
 
@@ -125,7 +132,7 @@ export default function StatusPage() {
                   <td className="pr-3 text-right">{r.requests}</td>
                   <td className="pr-3 text-right">{r.filingsNew}</td>
                   <td className="pr-3 text-right">{r.signalsNew}</td>
-                  <td className="text-right">{r.errors}</td>
+                  <td className="text-right">{r.interrupted ? "interrupted" : r.errors}</td>
                 </tr>
               ))}
             </tbody>

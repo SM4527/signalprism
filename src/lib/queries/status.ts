@@ -8,6 +8,7 @@ export interface PollRunRow {
   signalsNew: number;
   errors: number;
   backoffUntil: string | null;
+  interrupted: boolean;
 }
 
 export interface ParseErrorRow {
@@ -20,7 +21,7 @@ export interface ParseErrorRow {
 export function recentPollRuns(db: Database.Database, limit = 10): PollRunRow[] {
   const rows = db
     .prepare(
-      `SELECT started_at, finished_at, requests, filings_new, signals_new, errors, backoff_until
+      `SELECT started_at, finished_at, requests, filings_new, signals_new, errors, backoff_until, interrupted
        FROM poll_run ORDER BY id DESC LIMIT ?`,
     )
     .all(limit) as Record<string, string | number | null>[];
@@ -32,6 +33,7 @@ export function recentPollRuns(db: Database.Database, limit = 10): PollRunRow[] 
     signalsNew: r.signals_new as number,
     errors: r.errors as number,
     backoffUntil: r.backoff_until as string | null,
+    interrupted: r.interrupted === 1,
   }));
 }
 

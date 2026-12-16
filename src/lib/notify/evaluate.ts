@@ -255,7 +255,18 @@ function clusterAlerts(db: Database.Database, input: EvaluateInput, rules: Alert
     const keys = [...new Set(cluster.members.map(keyOf))].sort();
     const newest = cluster.members.reduce((a, b) => (b.filed_at > a.filed_at || (b.filed_at === a.filed_at && b.id > a.id) ? b : a));
     const accession = db.prepare("SELECT accession_no FROM filing WHERE id = ?").pluck().get(newest.filing_id) as string;
-    const clusterId = db.prepare("SELECT id FROM cluster WHERE issuer_cik = ? AND window_start = ?").pluck().get(input.issuerCik, cluster.windowStart) as number;
+    const stored = db
+      .prepare("SELECT id, last_alerted_count AS last FROM cluster WHERE issuer_cik = ? AND window_start = ?")
+      .get(input.issuerCik, cluster.windowStart) as { id: number; last: number } | undefined;
+    const clusterId = stored?.id as number;
+    const last = stored?.last ?? 0;
+    // A cluster marked as announced without any notification (a rescore did it, see `rescore-remarks.ts`) pushes only when
+    // it grows or a signal of this very filing is in it. A cluster that was pushed follows the 60-day insider rule below.
+    if (
+      last > 0 && cluster.insiderCount <= last &&
+      !cluster.members.some((m) => input.newSignalIds.includes(m.id)) &&
+      !db.prepare("SELECT 1 FROM notification_log WHERE kind = 'cluster' AND cluster_id = ?").get(clusterId)
+    ) continue;
 
     for (const rule of clusterRules) {
       const seen = new Set(

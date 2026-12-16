@@ -31,9 +31,9 @@ describe("delivery in the scheduler", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(calls.claim).toBe(1);
     expect(calls.deliver).toBe(1); // after the first poll
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(calls.deliver).toBe(2); // heartbeat
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(calls.deliver).toBe(3);
     s.stop();
   });
@@ -68,7 +68,7 @@ describe("delivery in the scheduler", () => {
     });
     s.start();
     await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(150_000);
     expect(calls.claim).toBe(1);
     expect(calls.n).toBeGreaterThanOrEqual(3);
     s.stop();

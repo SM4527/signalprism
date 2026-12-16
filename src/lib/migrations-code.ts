@@ -32,4 +32,5 @@ export function normalizeRatioStrings(db: Database.Database): number {
 export const AFTER_MIGRATION: Record<string, (db: Database.Database) => void> = {
   "0015_enrichment_ratio_4dp.sql": (db) => void normalizeRatioStrings(db),
   "0025_stake_prev_same_filer.sql": (db) => void recomputeStakeChains(db),
+  "0029_stake_chain_persons.sql": (db) => void recomputeStakeChains(db),
 };

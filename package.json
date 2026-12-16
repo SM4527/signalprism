@@ -1,6 +1,6 @@
 {
   "name": "signalprism",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -20,6 +20,7 @@
     "fill:returns": "node scripts/fill-returns.ts",
     "relabel:cusip": "node scripts/relabel-cusip-tickers.ts",
     "backfill:table2": "node scripts/backfill-table2-purchases.ts",
+    "rescore:remarks": "node scripts/rescore-remarks.ts",
     "trim:facts": "node scripts/trim-companyfacts.ts"
   },
   "dependencies": {

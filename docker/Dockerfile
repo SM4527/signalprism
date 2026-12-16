@@ -26,6 +26,6 @@ COPY --from=build /app/node_modules/is-unsafe ./node_modules/is-unsafe
 COPY --from=build /app/node_modules/strnum ./node_modules/strnum
 COPY --from=build /app/node_modules/anynum ./node_modules/anynum
 COPY --from=build /app/src ./src
-COPY --from=build /app/scripts/watch-add.ts /app/scripts/watch-remove.ts /app/scripts/poll-now.ts /app/scripts/enrich-missing.ts ./scripts/
+COPY --from=build /app/scripts/watch-add.ts /app/scripts/watch-remove.ts /app/scripts/poll-now.ts /app/scripts/enrich-missing.ts /app/scripts/rescore-remarks.ts ./scripts/
 EXPOSE 3000
 CMD ["node", "server.js"]

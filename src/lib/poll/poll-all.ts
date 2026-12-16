@@ -13,12 +13,12 @@ export interface PollStatus {
 
 export function getPollStatus(db: Database.Database, now: Date): PollStatus {
   const lastRun = db
-    .prepare("SELECT started_at, finished_at, requests, filings_new, signals_new, errors FROM poll_run ORDER BY id DESC LIMIT 1")
+    .prepare("SELECT started_at, finished_at, requests, filings_new, signals_new, errors FROM poll_run WHERE interrupted = 0 ORDER BY id DESC LIMIT 1")
     .get() as PollStatus["lastRun"] | undefined;
   const until = db.prepare("SELECT max(backoff_until) FROM poll_run").pluck().get() as string | null;
   const lastSuccessAt = db
     .prepare(
-      "SELECT finished_at FROM poll_run WHERE finished_at IS NOT NULL AND (errors = 0 OR errors < requests) ORDER BY id DESC LIMIT 1",
+      "SELECT finished_at FROM poll_run WHERE interrupted = 0 AND finished_at IS NOT NULL AND (errors = 0 OR errors < requests) ORDER BY id DESC LIMIT 1",
     )
     .pluck()
     .get() as string | undefined;

@@ -97,7 +97,7 @@ docker compose --env-file .env.personal -p signalprism-personal -f docker/compos
 
 Use `scripts/watch-remove.ts` the same way. Unknown tickers are reported, not added.
 
-The scheduler polls every 30 minutes on weekdays 06:00-22:30 ET and every 3 hours otherwise, so new tickers wait for the next tick. To poll right away (live mode only; the running scheduler does the poll and the script prints its counts):
+The scheduler polls every 30 minutes on weekdays 06:00-22:30 ET and every 3 hours otherwise, so new tickers wait for the next poll (Status shows "Next poll due"). It works from the wall clock: after sleep or downtime it runs one catch-up poll. To poll right away (live mode only; the running scheduler does the poll and the script prints its counts):
 
 ```bash
 docker compose --env-file .env.personal -p signalprism-personal -f docker/compose.personal.yml exec app node scripts/poll-now.ts
@@ -126,6 +126,7 @@ Run inside the container with `docker compose ... exec app node scripts/<name>.t
 | `watch-add.ts`, `watch-remove.ts` | Add or remove manual watch list tickers (`npm run watch:add`, `watch:remove`). |
 | `poll-now.ts` | Ask the running scheduler to poll now (`npm run poll:now`). |
 | `enrich-missing.ts` | Enrich live signals that have no enrichment row, or recompute the fundamentals of existing rows with `--refresh-fundamentals` (`npm run enrich:missing`); see [enrich-missing](ENRICHMENT.md#enrich-missing). |
+| `rescore-remarks.ts` | One-off (0.6.2): re-read "See Remarks" officer titles from `<remarks>` and rescore (`npm run rescore:remarks -- --dry-run`, `--limit`, `--accession`). Re-fetches the filings from SEC, live mode only; never pushes; stops if anything but the role would move scores. |
 | `scripts/capture-mcp-fixtures.sh` | Dev only: capture `/api/mcp/*` responses from the sample stack into `tests/fixtures/mcp/`. |
 | `trim-companyfacts.ts` | Dev only: trim raw SEC company facts downloads into fixtures (`npm run trim:facts`). |
 | `scripts/privacy-scan.sh` | Scan for personal ports and secret values (`npm run privacy-scan`, alias `npm run privacy`). |

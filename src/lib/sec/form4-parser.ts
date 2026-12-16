@@ -19,7 +19,7 @@ const xml = new XMLParser({
   isArray: (name) => ARRAY_TAGS.has(name),
 });
 
-const SEE_REMARKS = /^\s*see\s+remarks?\.?\s*$/i;
+export const SEE_REMARKS = /^\s*see\s+remarks?\.?\s*$/i;
 const isTrue = (s: string | undefined) => s === "1" || s?.toLowerCase() === "true";
 
 type ValueNode = "" | { value?: string } | undefined;

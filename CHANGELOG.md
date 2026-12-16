@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-16
+
+Scheduler and stake-chain fixes, and a one-off rescore. No API shape change, so no prism-mcp release is needed. Migrations 0028 and 0029.
+
+- **Scheduler on the wall clock:** a restart had killed a poll mid-run and left an open, empty run row. One tick a minute now decides from the stored history whether a poll is due (last poll start plus 30 minutes in the weekday 06:00-22:30 ET window, 3 hours otherwise, never earlier than a stored SEC pause), so polls catch up once after sleep or downtime instead of drifting. The tick also refreshes the scheduler lock, so `poll:now` works right after waking. A second start does nothing, and a run is written only when a poll actually starts.
+- **Interrupted runs:** SIGTERM/SIGINT marks a running poll `interrupted` before the lock is released, and a new process closes orphaned open rows the same way (migration 0028, which also closes rows already left open). Interrupted runs show as "interrupted" in Recent runs and do not count as the last poll or delay the next one.
+- **Status:** "Next poll due" (live mode), and "caught up after a gap of X h" after a long gap.
+- **Stake chains follow people:** a chain is the same investor, issuer and class (full CUSIP, or the investor's only known CUSIP for the issuer when a filing has none, else the class title) with overlapping reporting persons (CIK, else normalized name), ordered by filing date, event date, accession. Same-day filings by different holders no longer chain to each other, and a blank CUSIP no longer splits one holder's filings. A stake is open when the latest filing of any chain on the issuer is 5% or more, and a filing is superseded by any later filing that shares a reporting person, so a stake that was exited no longer shows as open. The same function drives the previous %, open stakes, the badge and the API. Migration 0029 recomputes the stored previous %; it never alerts and changes no badge.
+- **`npm run rescore:remarks`:** re-reads the roles of older "See Remarks" filings from `<remarks>` (re-fetching them from SEC by accession) and rescores the issuer. `--dry-run`, `--limit`, `--accession`. It never pushes: no alert is evaluated and no notification is written, `officer_title_raw` stays as filed, and it stops and reports if a score or cluster would move for any reason other than the role.
+- **Cluster alert gate:** a cluster that was marked as already announced without any notification (the rescore does this for clusters it creates or grows) pushes only when its insider count grows or a signal of the filing being processed is in it. New clusters and clusters that have been pushed follow the existing rules, including the 60-day insider memory.
+
 ## [0.6.1] - 2026-12-12
 
 Fixes for followed investors and one Form 4 gap, found checking 0.6.0 on a real watch list. Needs prism-mcp 0.10.0 or later.
