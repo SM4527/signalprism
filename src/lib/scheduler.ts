@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { Config } from "./config.ts";
 import { formatEt } from "./format.ts";
+import { nextDelayMs, nextDueAt, nextPollDue } from "./poll/due.ts";
 import { buildEnricher } from "./enrich/providers.ts";
 import { resolveExclusions } from "./investors/seed.ts";
 import { pollAll } from "./poll/poll-all.ts";
@@ -17,33 +18,10 @@ import { refreshTickerMap, tickerMapStale } from "./sec/ticker-map.ts";
 
 const MINUTE_MS = 60_000;
 const STALE_LOCK_MS = 2 * MINUTE_MS;
-const HEARTBEAT_MS = 30_000;
+/** One wall-clock pass a minute: refresh the lock, decide from the stored history whether a poll is due, deliver, run the returns job. */
+const TICK_MS = MINUTE_MS;
 
-const eastern = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  weekday: "short",
-  hour: "numeric",
-  minute: "numeric",
-  hourCycle: "h23",
-});
-
-const inWindow = (at: Date) => {
-  const p = Object.fromEntries(eastern.formatToParts(at).map((x) => [x.type, x.value]));
-  const minutes = Number(p.hour) * 60 + Number(p.minute);
-  return p.weekday !== "Sat" && p.weekday !== "Sun" && minutes >= 6 * 60 && minutes <= 22 * 60 + 30;
-};
-
-/**
- * 30 minutes on weekdays 06:00-22:30 Eastern, otherwise 3 hours, shortened so a tick never lands
- * after the next window start (04:30 ET waits 90 minutes, not 3 hours).
- */
-export function nextDelayMs(now: Date): number {
-  if (inWindow(now)) return 30 * MINUTE_MS;
-  for (let m = 1; m < 180; m++) {
-    if (inWindow(new Date(now.getTime() + m * MINUTE_MS))) return m * MINUTE_MS;
-  }
-  return 180 * MINUTE_MS;
-}
+export { nextDelayMs, nextDueAt };
 
 export interface SchedulerDeps {
   db: Database.Database;
@@ -52,15 +30,17 @@ export interface SchedulerDeps {
   owner?: string;
   now?: () => Date;
   log?: (msg: string) => void;
+  /** Lines logged with the `[startup]` tag (orphaned poll_run rows); defaults to console.log. */
+  logStartup?: (msg: string) => void;
   pollOptions?: PollOptions;
-  /** Send held notifications. Called only while this process holds the lock: after each poll and on each heartbeat. */
+  /** Send held notifications. Called only while this process holds the lock: after each poll and on each tick. */
   deliver?: () => Promise<unknown>;
   /** Runs when this process takes the lock (put 'sending' rows back to 'held'). */
   onClaim?: () => void;
   /** Weekly housekeeping, called after each poll while holding the lock; returns a line to log, or nothing. */
   maintain?: (now: Date) => string | void;
   /**
-   * The daily returns fill (05:30 ET). Called from the heartbeat only, never from a poll tick, only while this process
+   * The daily returns fill (05:30 ET). Called from the tick only, never from a poll tick, only while this process
    * holds the lock and only when due (`returnsDue`). May return a line to log.
    */
   runReturns?: (now: Date) => Promise<string | void>;
@@ -69,8 +49,9 @@ export interface SchedulerDeps {
 export type TickResult = "ran" | "skipped_running" | "not_owner" | "paused";
 
 /**
- * Polls on a timer, only while it holds the `scheduler_lock` row, never two runs at once.
- * The next tick is always re-armed; while the lock is held by someone else the claim is retried every 30 s.
+ * Polls only while it holds the `scheduler_lock` row, never two runs at once. One wall-clock tick a minute re-claims
+ * the lock, asks the database whether a poll is due (`nextPollDue`: the last real poll's start + its delay, never before
+ * a stored SEC pause) and runs at most one poll, however long the process or the machine was asleep.
  */
 export class Scheduler {
   private running = false;
@@ -78,8 +59,9 @@ export class Scheduler {
   /** Null until the first claim attempt, so the first outcome is always logged. */
   private held: boolean | null = null;
   private timer?: NodeJS.Timeout;
-  private heartbeat?: NodeJS.Timeout;
   private returnsRunning = false;
+  /** Epoch ms before which the clock does not start another poll after a failed one; `poll:now` ignores it. */
+  private retryAfter = 0;
   private owner: string;
   private now: () => Date;
   private log: (msg: string) => void;
@@ -112,7 +94,10 @@ export class Scheduler {
     const got = this.claim();
     if (got !== this.held) {
       this.held = got;
-      if (got) this.d.onClaim?.();
+      if (got) {
+        this.d.onClaim?.();
+        this.closeOrphans();
+      }
       this.log(got ? "lock claimed" : "waiting for lock");
     }
     return got;
@@ -152,10 +137,12 @@ export class Scheduler {
         this.log("tick skipped: SEC polling is paused");
         return "paused";
       }
-      this.log(`poll done: ${r.filingsNew} new filings, ${r.signalsNew} new signals, ${r.errors} errors`);
+      this.log(`poll done: ${r.filingsNew} new filings, ${r.signalsNew} new signals, ${r.errors} errors; next due ${formatEt(this.dueAt().toISOString())}`);
       return "ran";
     } catch (e) {
       if (e instanceof SecPaused) this.persistPause(e.until);
+      // A failure before any poll_run row exists (the ticker map) leaves the due time in the past: wait one interval, not one tick.
+      this.retryAfter = this.now().getTime() + nextDelayMs(this.now());
       this.log(`poll failed: ${(e as Error).name}`);
       return "ran";
     } finally {
@@ -175,7 +162,7 @@ export class Scheduler {
     }
   }
 
-  /** A pause that hit outside a company poll (the ticker map) is stored like any other. */
+  /** A pause that hit outside a company poll (the ticker map) is stored like any other; the next poll is due no earlier than its end. */
   private persistPause(until: number): void {
     const t = this.now().toISOString();
     this.d.db
@@ -185,46 +172,48 @@ export class Scheduler {
 
   start(): void {
     this.log("started");
-    this.heartbeat = setInterval(() => this.beat(), HEARTBEAT_MS).unref();
-    void this.loop();
+    this.timer = setInterval(() => void this.pulse(), TICK_MS).unref();
+    void this.pulse();
   }
 
-  /** One tick, then always the next one: a throw, a skip or an empty watch list never ends the chain. */
-  private async loop(): Promise<void> {
-    let delay = nextDelayMs(this.now());
+  /** Poll rows still open when this process takes the lock belong to a process that is gone: close them as interrupted. */
+  private closeOrphans(): void {
+    if (this.running) return;
+    const n = this.d.db
+      .prepare("UPDATE poll_run SET interrupted = 1, finished_at = ? WHERE finished_at IS NULL")
+      .run(this.now().toISOString()).changes;
+    if (n > 0) (this.d.logStartup ?? ((m) => console.log(`[startup] ${m}`)))(`closed ${n} orphaned poll_run row${n === 1 ? "" : "s"}`);
+  }
+
+  /**
+   * Every minute: keep the lock fresh (a long poll or a night asleep cannot make it stale for long), notice a lost lock,
+   * and poll once when one was asked for (`poll:now`) or is due by the wall clock. A failure never ends the chain.
+   */
+  private async pulse(): Promise<void> {
     try {
-      if ((await this.tick()) === "not_owner") delay = HEARTBEAT_MS;
-    } catch (e) {
-      this.log(`tick failed: ${(e as Error).name}`);
-    } finally {
-      if (!this.stopped) this.arm(delay);
-    }
-  }
-
-  private arm(ms: number): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.loop(), ms).unref();
-    this.log(`next tick ${formatEt(new Date(this.now().getTime() + ms).toISOString())}`);
-  }
-
-  /** Every 30 s: keep the lock fresh, notice a lost lock, and run a poll someone asked for (`poll:now`). */
-  private beat(): void {
-    try {
-      if (!this.held) return;
-      if (!this.acquire()) {
-        this.arm(HEARTBEAT_MS);
-        return;
+      if (!this.acquire()) return;
+      let polled = false;
+      if (!this.running) {
+        const requested = this.takePollRequest();
+        if (requested) this.log("poll requested");
+        if (requested || this.pollDue()) polled = (await this.tick()) !== "skipped_running";
       }
-      if (this.takePollRequest()) {
-        this.log("poll requested");
-        void this.tick().catch((e) => this.log(`tick failed: ${(e as Error).name}`));
-      }
-      // Quiet hours end and digests fall due between polls, so delivery also runs on the heartbeat.
-      void this.runDelivery();
+      // Quiet hours end and digests fall due between polls, so delivery also runs on the tick (a poll delivers by itself).
+      if (!polled) void this.runDelivery();
       void this.runReturnsIfDue();
     } catch (e) {
-      this.log(`heartbeat failed: ${(e as Error).name}`);
+      this.log(`tick failed: ${(e as Error).name}`);
     }
+  }
+
+  /** When the next poll is due, from the stored history. */
+  dueAt(): Date {
+    return nextPollDue(this.d.db, this.now());
+  }
+
+  private pollDue(): boolean {
+    const t = this.now().getTime();
+    return t >= this.retryAfter && this.dueAt().getTime() <= t;
   }
 
   /**
@@ -256,12 +245,23 @@ export class Scheduler {
     );
   }
 
+  /** SIGTERM/SIGINT: a poll still running is marked interrupted (its row would otherwise stay open), then the lock is released. */
+  stopForSignal(signal: NodeJS.Signals): void {
+    if (this.running) {
+      const rows = this.d.db
+        .prepare("UPDATE poll_run SET interrupted = 1, finished_at = ? WHERE finished_at IS NULL RETURNING id")
+        .pluck()
+        .all(this.now().toISOString()) as number[];
+      for (const id of rows) this.log(`stopping (${signal}), poll_run ${id} marked interrupted`);
+    }
+    this.stop();
+  }
+
   stop(): void {
     this.stopped = true;
     this.held = false;
     if (g.__signalprismScheduler === this) g.__signalprismScheduler = undefined;
-    clearInterval(this.heartbeat);
-    clearTimeout(this.timer);
+    clearInterval(this.timer);
     this.d.db.prepare("UPDATE scheduler_lock SET owner = NULL WHERE id = 1 AND owner = ?").run(this.owner);
   }
 }
@@ -276,7 +276,7 @@ interface SignalSource {
 export function installSignalHandlers(s: Scheduler, proc: SignalSource = process): void {
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     proc.once(signal, () => {
-      s.stop();
+      s.stopForSignal(signal);
       proc.kill(proc.pid, signal);
     });
   }
@@ -307,7 +307,7 @@ export function startScheduler(db: Database.Database, config: Config): Scheduler
             now, horizons: config.RETURN_HORIZONS, benchmark: config.RETURN_BENCHMARK, budgetMs: config.RETURNS_JOB_BUDGET_MS,
             maxNewTickers: defaultNewTickerBudget(db, provider, now),
           });
-          // A lock held by a script run writes no row, so the next heartbeat tries again.
+          // A lock held by a script run writes no row, so the next tick tries again.
           return report.skippedLock ? undefined : `returns: ${formatReturnsReport(report).join("; ")}`;
         }
       : undefined,

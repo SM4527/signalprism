@@ -46,10 +46,10 @@ describe("daily returns run", () => {
     expect(await s.runReturnsIfDue()).toBe(false); // not the lock holder yet
     s.start();
     await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(runReturns).not.toHaveBeenCalled(); // 04:56 ET
     vi.setSystemTime(new Date(AT_0530));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(runReturns).toHaveBeenCalledTimes(1);
     expect(logs).toContain("returns: ok");
     await vi.advanceTimersByTimeAsync(5 * MIN);
@@ -61,7 +61,7 @@ describe("daily returns run", () => {
     vi.setSystemTime(new Date("2026-12-04T15:00:00Z"));
     const first = make();
     first.s.start();
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(first.runReturns).toHaveBeenCalledTimes(1);
     first.s.stop();
     const second = new Scheduler({ db: first.db, client: new SecClient({ userAgent: "x test@example.invalid" }), urls: { dataUrl: "", archivesUrl: "" }, owner: "b", log: () => {}, runReturns: first.runReturns });
@@ -80,12 +80,12 @@ describe("daily returns run", () => {
     vi.setSystemTime(new Date(AT_0530));
     beatRun(db, script, new Date()); // the script has been running and beating the whole time
     expect(returnsDue(db, new Date())).toBe(true); // the script's row is not "today's run"
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(runReturns).toHaveBeenCalled(); // tried, found the lock taken
     expect(db.prepare("SELECT count(*) FROM returns_run WHERE kind = 'job'").pluck().get()).toBe(0); // and wrote no row
     finishRun(db, script, new Date(), counts, "done");
     runReturns.mockClear();
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(runReturns).toHaveBeenCalledTimes(1);
     expect(db.prepare("SELECT count(*) FROM returns_run WHERE kind = 'job' AND finished_at IS NOT NULL").pluck().get()).toBe(1);
     s.stop();
@@ -96,10 +96,10 @@ describe("daily returns run", () => {
     const { s, runReturns, logs } = make();
     runReturns.mockRejectedValueOnce(new TypeError("secret detail"));
     s.start();
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(logs.some((l) => l === "returns failed: TypeError")).toBe(true);
     expect(logs.join("\n")).not.toContain("secret detail");
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(runReturns).toHaveBeenCalledTimes(2);
     s.stop();
   });
