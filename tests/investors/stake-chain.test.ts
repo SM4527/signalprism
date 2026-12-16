@@ -118,6 +118,10 @@ describe("migration 0025", () => {
     put2.run("s1", "F1", "2026-01-01", "6", null);
     put2.run("s2", "F2", "2026-01-02", "45", "6"); // chained across filers: wrong
     put2.run("s3", "F1", "2026-01-03", "7", "45"); // wrong
+    const person = db.prepare("INSERT INTO stake_person (stake_filing_id, person_cik, name) VALUES (?, ?, 'P')");
+    person.run(1, "F1");
+    person.run(2, "F2");
+    person.run(3, "F1");
     const file = readdirSync("migrations").find((f) => f.startsWith("0025"))!;
     db.prepare("DELETE FROM schema_migrations WHERE name = ?").run(file);
     const logBefore = db.prepare("SELECT count(*) FROM notification_log").pluck().get();

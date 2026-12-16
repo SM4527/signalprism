@@ -7,7 +7,7 @@ import { filingIndexUrl } from "../sec/links.ts";
 import { parseSchedule13, type ParsedStake, type StakeForm } from "../sec/sched13-parser.ts";
 import { saveFilerParseError } from "../store/filings.ts";
 import { isExcluded } from "./excluded.ts";
-import { loadChainStakes, ownCiks, previousStakePct } from "./stake-chain.ts";
+import { classKeyOf, knownCusips, loadChainStakes, personRef, previousStakePct } from "./stake-chain.ts";
 import { markFollowedIssuer, padCik } from "./match.ts";
 
 export type Stake13gMode = "off" | "digest" | "push";
@@ -135,13 +135,18 @@ export function ingestStakeFiling(db: Database.Database, input: StakeInput, now:
   return db.transaction((): StakeResult => {
     const investorId = matchStakeInvestor(db, input.filerCik, stake.persons.map((p) => p.cik), input.investorId);
     const { pct, shares } = stakePctOf(db, stake, investorId);
-    // The same filer's previous filing on this issuer and class, never another filer of the investor.
-    const prev = previousStakePct(loadChainStakes(db, investorId, stake.issuerCik), {
+    // The previous filing in this filing's chain: same investor, issuer and class, overlapping reporting persons.
+    const prev = previousStakePct(loadChainStakes(db, investorId, stake.issuerCik, stake.cusip), {
+      id: 0,
+      investorId,
       issuerCik: stake.issuerCik,
-      cusip6: (stake.cusip ?? "").slice(0, 6),
+      classKey: classKeyOf(new Set([...knownCusips(db, investorId, stake.issuerCik), ...(stake.cusip ? [stake.cusip.trim().toUpperCase()] : [])]), stake.cusip, stake.classTitle),
       filedAt: input.filedAt,
+      eventDate: stake.eventDate ?? "",
       accession: input.accession,
-      own: ownCiks(db, investorId, stake.persons.map((p) => p.cik), input.filerCik),
+      pct: pct ?? "",
+      prevPct: null,
+      persons: stake.persons.map((p) => personRef(p.cik, p.name)),
     });
     const ticker = tickerForCik(db, stake.issuerCik);
 
