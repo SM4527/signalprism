@@ -7,13 +7,13 @@ export const archiveDir = (base: string, cik: string, accession: string) => `${b
 
 export interface F13Docs {
   primaryXml: string;
-  /** Null for a NEW HOLDINGS amendment (never fetched), or when no information table could be found (recorded as `no_info_table`). */
+  /** Null for a 13F-NT / NT/A (a notice has no table), or when no information table could be found (recorded as `no_info_table`; a NEW HOLDINGS stays unapplied). */
   infoTableXml: string | null;
 }
 
 /**
- * Fetch one 13F filing's documents: the primary document, and for anything but a NEW HOLDINGS amendment the filing's
- * `index.json` and the first candidate XML that is an information table. Shared by the poll (`pollF13s`) and
+ * Fetch one 13F filing's documents: the primary document, and for anything but a notice (13F-NT) the filing's
+ * `index.json` and the first candidate XML that is an information table (a NEW HOLDINGS amendment's rows are applied, B4). Shared by the poll (`pollF13s`) and
  * `backfill:13f`, so both read a filing the same way. Throws what the client throws (SecPaused included); the callers decide
  * what a failure means.
  */
@@ -23,7 +23,7 @@ export async function fetchF13Docs(client: SecClient, urls: SecUrls, filerCik: s
   const primaryXml = await client.get(`${dir}/${doc}`);
   let infoTableXml: string | null = null;
   const primary = parseF13Primary(primaryXml);
-  if (primary.ok && primary.primary.amendmentType !== "NEW HOLDINGS") {
+  if (primary.ok && primary.primary.reportType !== "NOTICE") {
     let names: string[] = [];
     const listing = await client.get(`${dir}/index.json`);
     try {

@@ -14,7 +14,10 @@ describe("the real 13F-HR (Pershing Square, 03-31-2026)", () => {
     const r = primary(REAL);
     expect(r).toEqual({
       ok: true,
-      primary: { submissionType: "13F-HR", period: "2026-03-31", amendmentType: null, amendmentNo: null, tableEntryTotal: 11, tableValueTotal: "13714299861" },
+      primary: {
+        submissionType: "13F-HR", reportType: "HOLDINGS", filerFileNumber: "028-11694", coverManagers: [], includedManagers: [],
+        period: "2026-03-31", amendmentType: null, amendmentNo: null, tableEntryTotal: 11, tableValueTotal: "13714299861",
+      },
     });
   });
 
@@ -38,7 +41,10 @@ describe("the real 13F-HR/A (NEW HOLDINGS, 12-31-2024)", () => {
   it("reads isAmendment, amendmentNo and amendmentInfo/amendmentType", () => {
     expect(primary(REAL_A)).toEqual({
       ok: true,
-      primary: { submissionType: "13F-HR/A", period: "2024-12-31", amendmentType: "NEW HOLDINGS", amendmentNo: "1", tableEntryTotal: 1, tableValueTotal: "46533105" },
+      primary: {
+        submissionType: "13F-HR/A", reportType: "HOLDINGS", filerFileNumber: "028-11694", coverManagers: [], includedManagers: [],
+        period: "2024-12-31", amendmentType: "NEW HOLDINGS", amendmentNo: "1", tableEntryTotal: 1, tableValueTotal: "46533105",
+      },
     });
   });
   it("its one-row table parses and matches the summary", () => {

@@ -17,13 +17,13 @@ it("the whole real list has 131 Form 4 and 4/A rows", () => {
   expect(filerEntries(body("filer_pershing.json"), "1900-01-01").form4).toHaveLength(131);
 });
 
-it("records only 13D/13G/13F forms as deferred and ignores the rest", () => {
+it("records only 13D/13G/13F-HR/13F-NT forms as deferred and ignores the rest", () => {
   const r = filerEntries(body("filer_pershing.json"), "2025-12-10");
   const forms = new Set(r.deferred.map((d) => d.form));
-  expect([...forms].every((f) => /^(SCHEDULE 13[DG]|SC 13[DG]|13F-HR)/.test(f))).toBe(true);
+  expect([...forms].every((f) => /^(SCHEDULE 13[DG]|SC 13[DG]|13F-HR|13F-NT)/.test(f))).toBe(true);
   expect(forms.has("SCHEDULE 13D/A")).toBe(true);
   expect(forms.has("13F-HR")).toBe(true);
-  for (const f of ["DFAN14A", "425", "13F-NT", "13FCONP", "3", "CORRESP"]) expect(forms.has(f), f).toBe(false);
+  for (const f of ["DFAN14A", "425", "13FCONP", "3", "CORRESP"]) expect(forms.has(f), f).toBe(false);
 });
 
 it("the sample-activist list yields its Form 4s and deferred filings inside the window only", () => {

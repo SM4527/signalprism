@@ -15,12 +15,13 @@ const NOW = new Date(NOW_ISO);
 const LIST = `/submissions/CIK${ACTIVIST_CIK}.json`;
 type Db = ReturnType<typeof setupInvestorDb>;
 
-interface Entry { accession: string; filedAt: string; form: "13F-HR" | "13F-HR/A"; period: string; dir: string }
+interface Entry { accession: string; filedAt: string; form: "13F-HR" | "13F-HR/A" | "13F-NT"; period: string; dir: string }
 const E = {
   q2: { accession: "0009990088-26-000002", filedAt: "2026-08-14", form: "13F-HR", period: "2026-06-30", dir: "synthetic_hr_older_period" },
   q2r: { accession: "0009990088-26-000007", filedAt: "2026-09-02", form: "13F-HR/A", period: "2026-06-30", dir: "synthetic_hra_restatement" },
   q2n: { accession: "0009990088-26-000008", filedAt: "2026-09-10", form: "13F-HR/A", period: "2026-06-30", dir: "synthetic_hra_new_holdings" },
   q3: { accession: "0009990088-26-000004", filedAt: "2026-11-14", form: "13F-HR", period: "2026-09-30", dir: "synthetic_hr_mixed" },
+  q2nt: { accession: "0009990088-26-000011", filedAt: "2026-08-14", form: "13F-NT", period: "2026-06-30", dir: "synthetic_nt_followed" },
 } satisfies Record<string, Entry>;
 const dir = (a: string) => `/Archives/edgar/data/9999001/${a.replaceAll("-", "")}`;
 
@@ -46,7 +47,7 @@ function serve(entries: Entry[]) {
     const d = dir(e.accession);
     const dated = (x: string) => x.replace(/\d{2}-\d{2}-\d{4}/g, `${e.period.slice(5, 7)}-${e.period.slice(8, 10)}-${e.period.slice(0, 4)}`);
     fake.bodies.set(`${d}/primary_doc.xml`, dated(f13Xml(e.dir, "primary_doc.xml")));
-    fake.bodies.set(`${d}/infotable.xml`, f13Xml(e.dir, "infotable.xml"));
+    if (e.form !== "13F-NT") fake.bodies.set(`${d}/infotable.xml`, f13Xml(e.dir, "infotable.xml"));
     fake.bodies.set(`${d}/index.json`, JSON.stringify({ directory: { item: [{ name: "primary_doc.xml" }, { name: "infotable.xml" }, { name: `${e.accession}-index.htm` }] } }));
   }
 }
@@ -125,7 +126,7 @@ describe("backfill:13f", () => {
     expect(writes(db)).toEqual(snap);
   });
 
-  it("fetches a period's filings oldest first, stores NEW HOLDINGS as metadata (applied = 0) with one request, and the RESTATEMENT replaces", async () => {
+  it("fetches a period's filings oldest first, applies NEW HOLDINGS (its table is fetched and its rows join the report), and the RESTATEMENT replaces", async () => {
     const db = setup();
     serve([E.q2n, E.q2r, E.q2]);
     const r = await run(db, { period: "2026-06-30" });
@@ -133,11 +134,11 @@ describe("backfill:13f", () => {
     expect(paths().filter((p) => p !== LIST)).toEqual([
       ...["primary_doc.xml", "index.json", "infotable.xml"].map((f) => `${acc(E.q2)}/${f}`),
       ...["primary_doc.xml", "index.json", "infotable.xml"].map((f) => `${acc(E.q2r)}/${f}`),
-      `${acc(E.q2n)}/primary_doc.xml`,
+      ...["primary_doc.xml", "index.json", "infotable.xml"].map((f) => `${acc(E.q2n)}/${f}`),
     ]);
-    expect(stored(db).map((f) => [(f as { a: string }).a, (f as { applied: number }).applied])).toEqual([[E.q2.accession, 1], [E.q2r.accession, 1], [E.q2n.accession, 0]]);
-    expect(db.prepare("SELECT count(*) FROM f13_holding WHERE f13_filing_id = (SELECT id FROM f13_filing WHERE accession_no = ?)").pluck().get(E.q2n.accession)).toBe(0);
-    expect(r.text).toContain("NEW HOLDINGS, not applied");
+    expect(stored(db).map((f) => [(f as { a: string }).a, (f as { applied: number }).applied])).toEqual([[E.q2.accession, 1], [E.q2r.accession, 1], [E.q2n.accession, 1]]);
+    expect(db.prepare("SELECT count(*) FROM f13_holding WHERE f13_filing_id = (SELECT id FROM f13_filing WHERE accession_no = ?)").pluck().get(E.q2n.accession)).toBeGreaterThan(0);
+    expect(r.text).not.toContain("not applied");
   });
 
   it("--dry-run reads and prints but writes nothing", async () => {
@@ -156,7 +157,7 @@ describe("backfill:13f", () => {
     serve([E.q3]);
     const r = await run(db, { period: "2026-03-31" });
     expect(r.counts).toMatchObject({ notOnList: 1, stored: 0, errors: 0 });
-    expect(r.text).toContain("no 13F-HR or 13F-HR/A for 2026-03-31");
+    expect(r.text).toContain("no 13F-HR, 13F-HR/A or 13F-NT for 2026-03-31");
     expect(paths()).toEqual([LIST]);
   });
 
@@ -250,13 +251,50 @@ describe("backfill:13f --refetch", () => {
     expect(writes(db)).toEqual(snap);
   });
 
-  it("NEW HOLDINGS filings are listed, not re-read", async () => {
+  it("an applied NEW HOLDINGS is re-read like any holdings filing: identical holdings, nothing to add", async () => {
     const db = setup();
     serve([E.q2n]);
     await run(db, { period: "2026-06-30" });
     fake.requests = [];
     const r = await run(db, { period: "2026-06-30", refetch: true });
-    expect(r.text).toContain("NEW HOLDINGS (not applied until B4)");
-    expect(r.counts.rowsAdded).toBe(0);
+    expect(r.text).toContain("holdings identical");
+    expect(r.counts).toMatchObject({ rowsAdded: 0, newHoldingsApplied: 0, differences: 0 });
+  });
+});
+
+describe("backfill:13f, B4: notices and unapplied NEW HOLDINGS", () => {
+  it("stores a 13F-NT of the period with its primary document only, records completed_via = backfill, sends nothing", async () => {
+    const db = setup();
+    serve([E.q2nt]);
+    const r = await run(db, { period: "2026-06-30" });
+    expect(r.counts).toMatchObject({ stored: 1, errors: 0 });
+    expect(paths()).toEqual([LIST, `${acc(E.q2nt)}/primary_doc.xml`]);
+    expect(db.prepare("SELECT report_type AS t, applied FROM f13_filing").get()).toEqual({ t: "NOTICE", applied: 0 });
+    expect(db.prepare("SELECT status, completed_via AS via FROM f13_period WHERE period = '2026-06-30'").get()).toEqual({ status: "no_previous", via: "backfill" });
+    expect(notifications(db)).toEqual([]);
+  });
+
+  it("--refetch applies a stored NEW HOLDINGS (applied = 0) from its table; --dry-run says so and writes nothing; a second run finds it identical", async () => {
+    const db = setup();
+    serve([E.q2]);
+    await run(db, { period: "2026-06-30" });
+    // The NEW HOLDINGS was stored the way 0.6.x did: metadata only, no rows, applied = 0.
+    serve([E.q2, E.q2n]);
+    db.prepare(
+      `INSERT INTO f13_filing (accession_no, investor_id, filer_cik, period_of_report, filed_at, amendment_type, applied, is_latest, doc_url, created_at)
+       VALUES (?, ?, ?, '2026-06-30', ?, 'NEW HOLDINGS', 0, 0, 'u', 't')`,
+    ).run(E.q2n.accession, investorId(db), ACTIVIST_CIK, E.q2n.filedAt);
+    const snap = writes(db);
+    const dry = await run(db, { period: "2026-06-30", refetch: true, dryRun: true });
+    expect(dry.text).toContain("NEW HOLDINGS would be applied");
+    expect(dry.counts.newHoldingsApplied).toBe(1);
+    expect(writes(db)).toEqual(snap);
+    const real = await run(db, { period: "2026-06-30", refetch: true });
+    expect(real.text).toContain("NEW HOLDINGS applied");
+    expect(db.prepare("SELECT applied FROM f13_filing WHERE accession_no = ?").pluck().get(E.q2n.accession)).toBe(1);
+    expect(db.prepare("SELECT count(*) FROM f13_position WHERE period = '2026-06-30' AND cusip = '265000106'").pluck().get()).toBe(1);
+    const again = await run(db, { period: "2026-06-30", refetch: true });
+    expect(again.counts).toMatchObject({ newHoldingsApplied: 0, differences: 0 });
+    expect(notifications(db)).toEqual([]);
   });
 });

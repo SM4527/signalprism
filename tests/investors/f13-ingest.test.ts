@@ -163,13 +163,17 @@ describe("storing a 13F", () => {
     expect(card?.period).toBe("2026-09-30");
   });
 
-  it("a newer period from either filer moves the latest; ties inside a filer take the newest filing", () => {
+  it("a newer period becomes current only when every expected filer has filed it; ties inside a filer take the newest filing", () => {
     const db = setup();
     second(db, "synthetic_hr_mixed", "F-9", "2026-11-15", "06-30-2026");
     put(db, "synthetic_hr_mixed", "F-1", "2026-11-16", "09-30-2026");
-    expect(latestAccessions(db)).toEqual(["F-1"]);
+    // B4: the second filer filed Q2 so it is expected for Q3; it has not, and the grace is over (NOW is 2026-11-26), so Q3 is
+    // `filer_missing` and the current period stays Q2.
+    expect(latestAccessions(db)).toEqual(["F-9"]);
+    second(db, "synthetic_hr_mixed", "F-8", "2026-11-17", "09-30-2026");
+    expect(latestAccessions(db)).toEqual(["F-1", "F-8"]);
     put(db, "synthetic_hr_mixed", "F-2", "2026-11-20", "09-30-2026");
-    expect(latestAccessions(db)).toEqual(["F-2"]);
+    expect(latestAccessions(db)).toEqual(["F-2", "F-8"]);
   });
 
   it("the real 13F-HR and the real NEW HOLDINGS amendment ingest", () => {

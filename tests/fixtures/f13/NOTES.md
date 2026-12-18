@@ -25,3 +25,10 @@ B3 diff-engine fixtures (`synthetic_chg_*`, sample-activist as filer, made-up is
 
 - `synthetic_chg_prev` / `synthetic_chg_now` - two adjacent quarters covering every kind: KINDLE unchanged (+0.2%), BETA added (+50%), GAMMA trimmed (-40%), DELTA exited, EPSILON new, ZETA a 10-for-1 split (shares 10,000 to 100,000, price 200 to 21, so unchanged), ETA a 1-for-20 reverse split with a new CUSIP (same name, paired by name), THETA a CUSIP change with a new name (paired only once both CUSIPs map to one issuer CIK), IOTA two share classes (CL A and CL C CUSIPs, both kept as separate rows).
 - `synthetic_chg_units_prev` / `synthetic_chg_units_now` - three positions whose `value` in the later quarter is in thousands by mistake (about 1/1000 of the right figure): the value-units flag, no split detection.
+
+B4 fixtures (`synthetic_*`, made-up managers and CIKs; period 09-30-2026, filer sample-activist):
+
+- `synthetic_nt_followed` - 13F-NT whose other manager is `0009999002` (the second filer in the tests): the notice counts as filed and the named manager is followed, so no flag.
+- `synthetic_nt_unfollowed` - 13F-NT naming a manager (`0009999777`, 028-77777) that is not one of the investor's filers: `reported_by_unfollowed` flag.
+- `synthetic_nt_filenumber` - 13F-NT naming a manager by 13F file number only (no CIK, 028-99002): matched against the file number the second filer states on its own filings.
+- `synthetic_hr_combination` - 13F COMBINATION REPORT (same table as `synthetic_hr_mixed`): lists `0009999002` in `summaryPage/otherManagers2Info` (included in this table) and an unrelated manager on the cover.

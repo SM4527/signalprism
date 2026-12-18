@@ -14,6 +14,7 @@ it("creates the retention columns and the B3-B5 tables on a fresh database", () 
   expect(columns(db, "f13_filing")).toEqual(expect.arrayContaining(["amendment_no", "report_type", "other_managers_json", "superseded_by", "parse_warning"]));
   expect(columns(db, "f13_period")).toEqual([
     "investor_id", "period", "status", "deadline", "expected_filers_json", "completed_at", "total_value_usd", "summary_sent_at", "corrected_at", "version", "flags_json",
+    "completed_via", "evaluated_on", "diff_final", // 0032
   ]);
   expect(columns(db, "f13_position")).toEqual([
     "investor_id", "period", "cusip", "cusip6", "issuer_cik", "name_of_issuer", "title_of_class", "shares", "value_usd", "pct_of_portfolio", "sources_json",
@@ -47,11 +48,11 @@ it("upgrades from 0029: existing holdings become SH without put/call, filings de
     report_type: "HOLDINGS", amendment_no: null, other_managers_json: null, superseded_by: null, parse_warning: null,
   });
   expect(db.prepare("SELECT f13_retired_from FROM investor_filer").pluck().get()).toBeNull();
-  // The migration hook builds positions for what is already stored, and sends nothing.
+  // The migration hook (0032's step runs the full pass) builds positions for what is already stored, and sends nothing.
   expect(db.prepare("SELECT period, cusip, shares, value_usd, pct_of_portfolio, sources_json FROM f13_position").all()).toEqual([
     { period: "2026-09-30", cusip: "123456789", shares: "10", value_usd: "100", pct_of_portfolio: "100.0000", sources_json: '{"accessions":["A-1"]}' },
   ]);
-  expect(db.prepare("SELECT period, total_value_usd, status FROM f13_period").all()).toEqual([{ period: "2026-09-30", total_value_usd: "100", status: null }]);
+  expect(db.prepare("SELECT period, total_value_usd, status FROM f13_period").all()).toEqual([{ period: "2026-09-30", total_value_usd: "100", status: "no_previous" }]);
   expect(db.prepare("SELECT count(*) FROM notification_log").pluck().get()).toBe(0);
   expect(db.prepare("SELECT count(*) FROM f13_change").pluck().get()).toBe(0);
 });

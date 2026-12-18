@@ -1,6 +1,6 @@
 /**
  * Usage: npm run backfill:13f -- --period <YYYY-MM-DD> [--investor <slug>] [--refetch] [--dry-run]
- * Fetches the 13F-HR / 13F-HR/A of one past quarter (a quarter end such as 2026-06-30) for each followed filer, applies them
+ * Fetches the 13F-HR / 13F-HR/A / 13F-NT of one past quarter (a quarter end such as 2026-06-30) for each followed filer, applies them
  * oldest first, and rebuilds that period's positions. --refetch re-reads the information tables of filings already stored for
  * that period (reports any holdings difference instead of overwriting; adds the put/call and PRN rows 0.6.x skipped).
  * --dry-run does the reads and writes nothing. It never sends or queues a notification and never changes the current period.
@@ -45,7 +45,7 @@ try {
   );
   console.log(
     `done: ${c.filers} filer${c.filers === 1 ? "" : "s"}, ${c.stored} ${dryRun ? "would be stored" : "stored"}, ${c.alreadyStored} already stored, ` +
-      `${c.notOnList} not on list, ${c.rowsAdded} rows ${dryRun ? "would be added" : "added"}, ${c.differences} with holdings differences, ${c.errors} errors; ${client.requests} requests`,
+      `${c.notOnList} not on list, ${c.rowsAdded} rows ${dryRun ? "would be added" : "added"}, ${c.newHoldingsApplied} NEW HOLDINGS ${dryRun ? "would be applied" : "applied"}, ${c.differences} with holdings differences, ${c.errors} errors; ${client.requests} requests`,
   );
   process.exit(c.errors > 0 || c.differences > 0 ? 1 : 0);
 } catch (e) {

@@ -7,6 +7,7 @@ import { parseForm4 } from "../sec/form4-parser.ts";
 import { SecPaused, type SecClient } from "../sec/client.ts";
 import { filerEntries, form4Url, submissionsUrl } from "../sec/submissions.ts";
 import { F13_MIN_PERIOD } from "../sec/f13-parser.ts";
+import { previousQuarterEnd } from "../investors/f13-deadline.ts";
 import { isLegacyStakeForm, isStakeForm } from "../sec/sched13-parser.ts";
 import { addDays, monthsBefore } from "../signals/dates.ts";
 import { saveFilerParseError } from "../store/filings.ts";
@@ -57,7 +58,7 @@ export async function pollFiler(
       for (const d of found.deferred) record.run(d.accession, filerCik, investorId, d.form, d.filedAt, stamp, d.reportDate);
     })();
     stakes = found.deferred.filter((d) => isStakeForm(d.form) || isLegacyStakeForm(d.form));
-    f13s = found.deferred.filter((d) => d.form === "13F-HR" || d.form === "13F-HR/A");
+    f13s = found.deferred.filter((d) => isF13Form(d.form));
     entries = found.form4
       .filter((e) => !seenFiling.get(e.accession) && !seenError.get(e.accession))
       .sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession));
@@ -184,12 +185,18 @@ async function pollStakes(
   return lastError;
 }
 
+const isF13Form = (form: string) => /^13F-(HR|NT)(\/A)?$/.test(form);
+/** An amendment or a notice (not an original 13F-HR). */
+const isAmendmentOrNotice = (form: string) => form !== "13F-HR";
+
 /**
- * The 13F-HR and 13F-HR/A filings on a filer's list, newest period only. The period comes from the list (`reportDate`),
- * so every filing of an older period (or one before 2022-12-31, or one without a period) is marked processed without a
- * request. The newest period's filings that are not stored yet are fetched oldest first: the primary document, and for
- * anything but a NEW HOLDINGS amendment the filing's `index.json` and information table. A fetch that keeps failing
- * becomes a `filer_parse_error`. A 13F never alerts. SecPaused propagates.
+ * The 13F-HR, 13F-HR/A, 13F-NT and 13F-NT/A filings on a filer's list. The period comes from the list (`reportDate`).
+ * Fetched: every filing of the filer's newest period (a filer that switches to notices counts as filed), and an amendment
+ * or notice of an older period when the investor already has that period stored or it is the quarter before the newest
+ * (expected filers need it). Every other filing of an older period (an original 13F-HR, which `backfill:13f` reads on
+ * request), one before 2022-12-31, or one without a period is marked processed without a request. Unstored filings are fetched
+ * oldest first: the primary document, and for anything but a notice the filing's `index.json` and information table. A
+ * fetch that keeps failing becomes a `filer_parse_error`. A 13F never alerts. SecPaused propagates.
  */
 async function pollF13s(
   db: Database.Database,
@@ -207,10 +214,13 @@ async function pollF13s(
   const isDone = db.prepare("SELECT processed_at IS NOT NULL FROM filer_filing_deferred WHERE accession_no = ?").pluck();
   const stored = db.prepare("SELECT 1 FROM f13_filing WHERE accession_no = ?");
   const failed = db.prepare("SELECT 1 FROM filer_parse_error WHERE accession_no = ?");
+  const storedPeriods = new Set(db.prepare("SELECT DISTINCT period_of_report FROM f13_filing WHERE investor_id = ?").pluck().all(investorId) as string[]);
+  const beforeNewest = previousQuarterEnd(newest);
   let lastError: string | null = null;
   for (const e of [...entries].sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession))) {
     if (isDone.get(e.accession) === 1) continue;
-    if (stored.get(e.accession) || failed.get(e.accession) || !e.reportDate || e.reportDate < F13_MIN_PERIOD || e.reportDate < newest) {
+    const wanted = !!e.reportDate && (e.reportDate >= newest || (isAmendmentOrNotice(e.form) && (storedPeriods.has(e.reportDate) || e.reportDate === beforeNewest)));
+    if (stored.get(e.accession) || failed.get(e.accession) || !e.reportDate || e.reportDate < F13_MIN_PERIOD || !wanted) {
       processed.run(stamp, e.accession);
       continue;
     }

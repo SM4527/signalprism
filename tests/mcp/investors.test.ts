@@ -121,7 +121,8 @@ describe("/api/mcp/signals source and the added fields", () => {
 
   it("shape snapshot (a badged signal and an investor signal)", async () => {
     const r = await get("&source=all&watchedOnly=false");
-    const badged = r.signals.find((s) => s.superinvestor !== null)!;
+    // B4: DNMF is badged too now (merged NEW HOLDINGS); the snapshot keeps the BFLD signal it always showed.
+    const badged = r.signals.find((s) => s.superinvestor !== null && s.ticker === "BFLD")!;
     const mine = r.signals.find((s) => s.source === "investor")!;
     const strip = (s: (typeof r.signals)[number]) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "enrichment" && k !== "returns"));
     expect(shape({ filters: r.filters, signals: [strip(badged), strip(mine)] })).toMatchSnapshot();

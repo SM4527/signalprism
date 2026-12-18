@@ -36,7 +36,7 @@ describe("f13_position", () => {
     const rows = positions(db);
     expect(rows.map((r) => r.cusip)).toEqual(["096710107", "247301100", "828806109", "90000A101", "98999X104"]); // no 300000AB1 (PRN)
     expect(rows.find((r) => r.cusip === "096710107")).toMatchObject({ shares: "125000", value: "2500000", pct: "50.5051", issuer: "0009000002", src: '{"accessions":["F-1"]}' });
-    expect(period(db)).toEqual({ total: "4950000", version: 1, status: null });
+    expect(period(db)).toEqual({ total: "4950000", version: 1, status: "no_previous" });
   });
 
   it("sums per CUSIP across the investor's filers; percentages are of the summed book", () => {
@@ -50,7 +50,7 @@ describe("f13_position", () => {
   it("a combined report is used alone: the filer it includes is not summed again", () => {
     const db = setup();
     put(db, "synthetic_hr_mixed", "F-1", "2026-11-14");
-    db.prepare("UPDATE f13_filing SET other_managers_json = ? WHERE accession_no = 'F-1'").run(JSON.stringify([{ name: "Second filer", fileNumber: "028-1", cik: "9999002" }]));
+    db.prepare("UPDATE f13_filing SET other_managers_json = ? WHERE accession_no = 'F-1'").run(JSON.stringify({ cover: [], included: [{ name: "Second filer", fileNumber: "028-1", cik: "0009999002" }] }));
     put(db, "synthetic_hr_mixed", "F-2", "2026-11-15", { filer: SECOND });
     const bfld = positions(db).find((r) => r.cusip === "096710107");
     expect(bfld).toMatchObject({ shares: "125000", value: "2500000", src: '{"accessions":["F-1"],"combined":true}' });

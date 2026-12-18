@@ -5,17 +5,17 @@ import { filerEntries, submissionsUrl } from "../sec/submissions.ts";
 import type { SecUrls } from "../poll/poll-company.ts";
 import { followedFilers } from "../poll/poll-filer.ts";
 import { fetchF13Docs } from "./f13-fetch.ts";
-import { ingestF13Filing } from "./f13-ingest.ts";
+import { applyNewHoldings, ingestF13Filing } from "./f13-ingest.ts";
 import { refreshF13 } from "./f13-changes.ts";
 import { holdingRows } from "./f13-holdings.ts";
 
 /**
  * `npm run backfill:13f -- --period <YYYY-MM-DD> [--investor <slug>] [--refetch] [--dry-run]` (plan 4.1).
  *
- * For each followed filer (enabled investors): read the filer's submissions list, take its 13F-HR and 13F-HR/A of that
- * period (13F-NT is B4), oldest first, and store what is not stored yet through `ingestF13Filing`, so the filing is read exactly as
- * the poll reads it (`fetchF13Docs`). Idempotent by accession. A NEW HOLDINGS amendment is stored as metadata with
- * `applied = 0`, as the poll does (B4 applies it).
+ * For each followed filer (enabled investors): read the filer's submissions list, take its 13F-HR, 13F-HR/A, 13F-NT and
+ * 13F-NT/A of that period, oldest first, and store what is not stored yet through `ingestF13Filing`, so the filing is read
+ * exactly as the poll reads it (`fetchF13Docs`). Idempotent by accession. A NEW HOLDINGS amendment is applied (its rows join the
+ * filer's report); periods that become complete are recorded as `completed_via = 'backfill'`.
  *
  * What it never does: send or queue anything (no `notification_log`), touch `filer_cursor`, `filer_filing_deferred` or `fetch_failure`,
  * so live polling is unaffected. Ingesting an older period leaves the current period, `is_latest`, the badge and every
@@ -23,7 +23,8 @@ import { holdingRows } from "./f13-holdings.ts";
  *
  * `--refetch`: for filings of that period that are already stored, read the information table again and compare the holdings
  * (SH, no put/call, per CUSIP: shares and value). Any difference is reported and the filing is left untouched. When the holdings are
- * identical, the put/call and PRN rows that 0.6.x skipped are added. `--dry-run`: the GETs happen, nothing is written.
+ * identical, the put/call and PRN rows that 0.6.x skipped are added. A stored NEW HOLDINGS that was never applied (`applied = 0`) gets
+ * its rows now. `--dry-run`: the GETs happen, nothing is written.
  */
 
 export interface BackfillOptions {
@@ -39,6 +40,8 @@ export interface BackfillCounts {
   alreadyStored: number;
   notOnList: number;
   rowsAdded: number;
+  /** NEW HOLDINGS amendments applied (or that would be). */
+  newHoldingsApplied: number;
   differences: number;
   errors: number;
 }
@@ -81,15 +84,37 @@ function holdingDifferences(stored: StoredHolding[], rows: F13Row[]): string[] {
 /** Read the information table of one stored filing again (see the header). Returns the number of rows added (or that would be). */
 function refetchOne(
   db: Database.Database,
-  filing: { id: number; applied: number },
+  filing: { id: number; applied: number; report_type: string },
   accession: string,
   infoTableXml: string | null,
   dryRun: boolean,
+  now: Date,
   log: (line: string) => void,
   counts: BackfillCounts,
 ): void {
+  if (filing.report_type === "NOTICE") {
+    log(`  ${accession}: a notice has no information table, nothing to re-read`);
+    return;
+  }
   if (!filing.applied) {
-    log(`  ${accession}: NEW HOLDINGS (not applied until B4), no information table read`);
+    if (infoTableXml === null) {
+      log(`  ${accession}: NEW HOLDINGS not applied, and no information table was found`);
+      counts.errors++;
+      return;
+    }
+    if (dryRun) {
+      log(`  ${accession}: NEW HOLDINGS would be applied`);
+      counts.newHoldingsApplied++;
+      return;
+    }
+    const r = applyNewHoldings(db, filing.id, infoTableXml, now, "backfill");
+    if (r.status === "applied") {
+      counts.newHoldingsApplied++;
+      log(`  ${accession}: NEW HOLDINGS applied`);
+    } else {
+      counts.errors++;
+      log(`  ${accession}: NEW HOLDINGS table did not parse${r.status === "parse_error" ? ` (${r.error})` : ""}, left unapplied`);
+    }
     return;
   }
   if (infoTableXml === null) {
@@ -141,9 +166,9 @@ export async function backfillF13Period(
 ): Promise<BackfillCounts> {
   if (!QUARTER_END.test(opts.period)) throw new BackfillUsageError("--period must be a quarter end: YYYY-03-31, -06-30, -09-30 or -12-31");
   if (opts.period < F13_MIN_PERIOD) throw new BackfillUsageError(`--period must be ${F13_MIN_PERIOD} or later (older 13Fs report value in thousands)`);
-  const counts: BackfillCounts = { filers: 0, stored: 0, alreadyStored: 0, notOnList: 0, rowsAdded: 0, differences: 0, errors: 0 };
+  const counts: BackfillCounts = { filers: 0, stored: 0, alreadyStored: 0, notOnList: 0, rowsAdded: 0, newHoldingsApplied: 0, differences: 0, errors: 0 };
   const touched = new Set<number>();
-  const find = db.prepare("SELECT id, applied FROM f13_filing WHERE accession_no = ?");
+  const find = db.prepare("SELECT id, applied, report_type FROM f13_filing WHERE accession_no = ?");
   const failed = db.prepare("SELECT 1 FROM filer_parse_error WHERE accession_no = ?");
 
   for (const f of filersFor(db, opts.investorSlug)) {
@@ -152,7 +177,7 @@ export async function backfillF13Period(
     let entries;
     try {
       entries = filerEntries(await client.get(submissionsUrl(urls.dataUrl, f.filerCik)), "2000-01-01").deferred
-        .filter((d) => (d.form === "13F-HR" || d.form === "13F-HR/A") && d.reportDate === opts.period)
+        .filter((d) => /^13F-(HR|NT)(\/A)?$/.test(d.form) && d.reportDate === opts.period)
         .sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession));
     } catch (e) {
       if (e instanceof SecPaused) throw e;
@@ -162,11 +187,11 @@ export async function backfillF13Period(
     }
     if (entries.length === 0) {
       counts.notOnList++;
-      log(`  no 13F-HR or 13F-HR/A for ${opts.period} on the filer's recent list (not filed, or older than the list reaches)`);
+      log(`  no 13F-HR, 13F-HR/A or 13F-NT for ${opts.period} on the filer's recent list (not filed, or older than the list reaches)`);
       continue;
     }
     for (const e of entries) {
-      const stored = find.get(e.accession) as { id: number; applied: number } | undefined;
+      const stored = find.get(e.accession) as { id: number; applied: number; report_type: string } | undefined;
       if (stored && !opts.refetch) {
         counts.alreadyStored++;
         log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): already stored`);
@@ -187,26 +212,26 @@ export async function backfillF13Period(
       }
       if (stored) {
         log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): stored, re-read`);
-        refetchOne(db, stored, e.accession, docs.infoTableXml, opts.dryRun, log, counts);
+        refetchOne(db, stored, e.accession, docs.infoTableXml, opts.dryRun, now, log, counts);
         touched.add(f.investorId);
         continue;
       }
       if (opts.dryRun) {
-        log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): would store${docs.infoTableXml === null ? " (metadata only, or no information table found)" : ""}`);
+        log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): would store${docs.infoTableXml === null ? " (a notice, or no information table found)" : ""}`);
         counts.stored++;
         continue;
       }
-      const r = ingestF13Filing(db, { accession: e.accession, filerCik: f.filerCik, investorId: f.investorId, filedAt: e.filedAt, ...docs }, now);
+      const r = ingestF13Filing(db, { accession: e.accession, filerCik: f.filerCik, investorId: f.investorId, filedAt: e.filedAt, via: "backfill", ...docs }, now);
       touched.add(f.investorId);
       if (r.status === "stored") {
         counts.stored++;
-        log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): stored${r.applied ? "" : " as metadata (NEW HOLDINGS, not applied)"}`);
+        log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): stored${r.applied ? "" : " (a notice, or a NEW HOLDINGS whose table was not found: not applied)"}`);
       } else if (r.status === "parse_error") {
         counts.errors++;
         log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): parse error (${r.error}), recorded`);
       } else log(`  ${e.accession}: duplicate, skipped`);
     }
   }
-  if (!opts.dryRun) for (const id of touched) refreshF13(db, id, opts.period);
+  if (!opts.dryRun) for (const id of touched) refreshF13(db, id, opts.period, { via: "backfill", now });
   return counts;
 }

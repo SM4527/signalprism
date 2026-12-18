@@ -37,8 +37,8 @@ export function form4Entries(body: string, since: string): Form4Entry[] {
   });
 }
 
-/** Forms a followed investor files that are recorded in `filer_filing_deferred`: 13D/13G (10b fetches them) and 13F (10c fetches the newest period only). */
-const DEFERRED_FORM = /^(SCHEDULE 13[DG](\/A)?|SC 13[DG](\/A)?|13F-HR(\/A)?)$/;
+/** Forms a followed investor files that are recorded in `filer_filing_deferred`: 13D/13G (10b fetches them) and 13F-HR/13F-NT (10c fetches the newest period only, B4 adds amendments and notices of stored periods). */
+const DEFERRED_FORM = /^(SCHEDULE 13[DG](\/A)?|SC 13[DG](\/A)?|13F-HR(\/A)?|13F-NT(\/A)?)$/;
 
 export interface FilerEntries {
   /** Form 4 and 4/A entries in the window, same shape as a company's. */
@@ -49,7 +49,7 @@ export interface FilerEntries {
 
 /**
  * What a followed filer's own submissions list holds that M10 wants, filed on or after `since`. Everything else on the
- * list (proxy material, 425, 13F-NT, Form 3...) is ignored. Throws on a surprise shape.
+ * list (proxy material, 425, Form 3...) is ignored. Throws on a surprise shape.
  */
 export function filerEntries(body: string, since: string): FilerEntries {
   const r = schema.parse(JSON.parse(body)).filings.recent;

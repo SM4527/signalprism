@@ -74,6 +74,7 @@ describe("Investor page", () => {
   it("notes a NEW HOLDINGS amendment that is stored but not applied, only for the investor that has one", async () => {
     const id = db.prepare("SELECT id FROM investor WHERE slug = 'sample-activist'").pluck().get() as number;
     const f = db.prepare("SELECT period_of_report FROM f13_filing WHERE investor_id = ? AND is_latest = 1").pluck().get(id) as string;
+    db.prepare("DELETE FROM f13_holding WHERE f13_filing_id IN (SELECT id FROM f13_filing WHERE amendment_type = 'NEW HOLDINGS' AND investor_id = ?)").run(id);
     db.prepare("DELETE FROM f13_filing WHERE amendment_type = 'NEW HOLDINGS' AND investor_id = ?").run(id);
     expect(await page("sample-activist")).not.toContain("new-holdings-note");
     db.prepare(

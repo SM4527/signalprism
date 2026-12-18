@@ -48,7 +48,11 @@ export async function register() {
     const { deliverOnce } = await import("@/lib/notify/runtime");
     await deliverOnce(db, config);
   }
-  const { startScheduler } = await import("@/lib/scheduler");
+  // 13F period statuses depend on the clock: evaluate once at startup in both modes (the sample stack has no scheduler; live
+  // also gets the daily tick). Sends nothing.
+  const { runF13DailyStatuses, startScheduler } = await import("@/lib/scheduler");
+  const f13Line = runF13DailyStatuses(db, new Date());
+  if (f13Line) console.log(`[startup] ${f13Line}`);
   startScheduler(db, config);
   // Upgraded live databases start with no exchange data: load it once in the background (never blocks startup).
   const { ensureTickerExchanges } = await import("@/lib/watchlist/ensure-ticker-map");

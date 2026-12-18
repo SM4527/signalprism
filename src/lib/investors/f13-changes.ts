@@ -2,7 +2,10 @@ import Decimal from "decimal.js";
 import type Database from "better-sqlite3";
 import { isExcluded } from "./excluded.ts";
 import { positionsFor, recomputeF13Positions, reportsFor } from "./f13-positions.ts";
+import { evaluateF13Statuses, missingFilers, type CompletedVia } from "./f13-status.ts";
+import { recomputeLatest13f } from "./latest13f.ts";
 import { normalizeIssuerName } from "./issuer-name.ts";
+import { nextQuarterEnd, previousQuarterEnd } from "./f13-deadline.ts";
 
 /**
  * Quarter-over-quarter 13F changes (plan 6), materialized in `f13_change`.
@@ -244,20 +247,7 @@ export function valueUnitsLookOff(
   return up || down;
 }
 
-const QUARTER_ENDS = ["03-31", "06-30", "09-30", "12-31"];
-
-function quarterShift(period: string, by: 1 | -1): string | null {
-  const m = /^(\d{4})-(\d{2}-\d{2})$/.exec(period);
-  const q = m ? QUARTER_ENDS.indexOf(m[2]!) : -1;
-  if (!m || q < 0) return null;
-  let y = Number(m[1]);
-  let i = q + by;
-  if (i < 0) [i, y] = [3, y - 1];
-  if (i > 3) [i, y] = [0, y + 1];
-  return `${y}-${QUARTER_ENDS[i]}`;
-}
-export const previousQuarterEnd = (period: string) => quarterShift(period, -1);
-export const nextQuarterEnd = (period: string) => quarterShift(period, 1);
+export { previousQuarterEnd, nextQuarterEnd };
 
 interface PositionRow {
   cusip: string;
@@ -273,6 +263,20 @@ const readPositions = (db: Database.Database, investorId: number, period: string
       .prepare("SELECT cusip, issuer_cik, name_of_issuer, shares, value_usd, pct_of_portfolio FROM f13_position WHERE investor_id = ? AND period = ? ORDER BY cusip")
       .all(investorId, period) as PositionRow[]
   ).map((r) => ({ cusip: r.cusip, issuerCik: r.issuer_cik, name: r.name_of_issuer, shares: r.shares, value: r.value_usd, pct: r.pct_of_portfolio }));
+
+/** The accessions behind each position of a period (`sources_json`). */
+function readPositionSources(db: Database.Database, investorId: number, period: string): { cusip: string; accessions: string[] }[] {
+  return (db.prepare("SELECT cusip, sources_json FROM f13_position WHERE investor_id = ? AND period = ?").all(investorId, period) as { cusip: string; sources_json: string }[]).map((r) => {
+    let accessions: string[] = [];
+    try {
+      const v = JSON.parse(r.sources_json) as { accessions?: unknown };
+      if (Array.isArray(v.accessions)) accessions = v.accessions.filter((a): a is string => typeof a === "string");
+    } catch {
+      accessions = [];
+    }
+    return { cusip: r.cusip, accessions };
+  });
+}
 
 interface Flag {
   kind: string;
@@ -334,21 +338,39 @@ export function recomputeF13Changes(db: Database.Database, investorId: number, p
        JOIN investor i ON i.id = a.investor_id
        WHERE a.period = ? AND a.cusip = ? AND a.investor_id <> ? AND i.enabled = 1`,
     );
+    const statusOf = db.prepare("SELECT status FROM f13_period WHERE investor_id = ? AND period = ?").pluck();
+    const filerOf = db.prepare("SELECT filer_cik FROM f13_filing WHERE accession_no = ?").pluck();
     for (const t of targets) {
       del.run(investorId, t);
       const prevQ = previousQuarterEnd(t);
-      if (!stored.has(t) || !prevQ || !stored.has(prevQ)) {
+      const status = statusOf.get(investorId, t) as string | null | undefined;
+      // Never diff across a gap; a `waiting` period has no diff yet (an expected filer has not filed); the first period has none.
+      if (!stored.has(t) || !prevQ || !stored.has(prevQ) || status === "waiting" || status === "no_previous") {
         setFlags(db, investorId, t, []);
         continue;
       }
+      const prevStatus = statusOf.get(investorId, prevQ) as string | null | undefined;
+      // `filer_missing`: the missing filers' previous positions are "not reported", never "exited".
+      let notReported: Set<string> | undefined;
+      if (status === "filer_missing") {
+        const missing = new Set(missingFilers(db, investorId, t));
+        notReported = new Set(
+          readPositionSources(db, investorId, prevQ)
+            .filter((p) => p.accessions.length > 0 && p.accessions.every((a) => missing.has(filerOf.get(a) as string)))
+            .map((p) => p.cusip),
+        );
+      }
+      const prevIncomplete = prevStatus === "waiting" || prevStatus === "filer_missing";
       const flags = valueUnitFlags(db, investorId, t, prevQ);
       setFlags(db, investorId, t, flags);
       const rows = diffPositions(readPositions(db, investorId, prevQ), readPositions(db, investorId, t), {
         valueUnitsOff: flags.length > 0,
+        notReported,
         isExcluded: (cik) => isExcluded(db, investorId, cik),
         others: (previousCusip, cusip) => others.all(t, cusip, prevQ, previousCusip, investorId) as { prev: string; now: string }[],
       });
-      for (const r of rows) {
+      for (const r0 of rows) {
+        const r = prevIncomplete ? { ...r0, note: [r0.note, "previous period incomplete (filer missing)"].filter(Boolean).join("; ") } : r0;
         insert.run(
           investorId, t, r.cusip, prevQ, r.previousCusip, r.kind, r.sharesPrev, r.sharesNow, r.sharesChange, r.sharesChangePct,
           r.valuePrev, r.valueNow, r.pctPrev, r.pctNow, r.splitRatio, +r.excluded, +r.inSummary, r.note,
@@ -358,17 +380,30 @@ export function recomputeF13Changes(db: Database.Database, investorId: number, p
   })();
 }
 
-/** Positions, then changes: the one entry point after an ingest, a filer edit, a backfill or a CUSIP/exclusion change. */
-export function refreshF13(db: Database.Database, investorId: number, period?: string): void {
+export interface RefreshOptions {
+  /** How a period that becomes complete now is recorded (`completed_via`). Default `poll`. */
+  via?: CompletedVia;
+  /** The clock for statuses and flags. Default now. */
+  now?: Date;
+}
+
+/**
+ * The one entry point after an ingest, a filer edit or resolution, a backfill, a daily tick or a CUSIP/exclusion change:
+ * positions, then statuses and flags (all periods, cheap), then changes (gated by status), then `is_latest`. Sends nothing.
+ */
+export function refreshF13(db: Database.Database, investorId: number, period?: string, opts: RefreshOptions = {}): void {
   db.transaction(() => {
+    const now = opts.now ?? new Date();
     recomputeF13Positions(db, investorId, period);
+    evaluateF13Statuses(db, investorId, now, opts.via ?? "poll");
     recomputeF13Changes(db, investorId, period);
+    recomputeLatest13f(db, investorId);
   })();
 }
 
-/** Every investor that has a stored 13F (the 0031 migration step). */
-export function refreshAllF13(db: Database.Database): void {
-  for (const id of db.prepare("SELECT DISTINCT investor_id FROM f13_filing").pluck().all() as number[]) refreshF13(db, id);
+/** Every investor that has a stored 13F (the 0032 migration step and the daily tick). */
+export function refreshAllF13(db: Database.Database, opts: RefreshOptions = {}): void {
+  for (const id of db.prepare("SELECT DISTINCT investor_id FROM f13_filing").pluck().all() as number[]) refreshF13(db, id, undefined, opts);
 }
 
 /** After `cusip_map` changed for these 6-character CUSIPs: refresh every investor holding one (their `issuer_cik` snapshot is stale). */
@@ -376,5 +411,5 @@ export function refreshF13ForCusip6(db: Database.Database, cusip6s: string[]): v
   const q = db.prepare("SELECT DISTINCT investor_id FROM f13_position WHERE cusip6 = ?").pluck();
   const ids = new Set<number>();
   for (const c of cusip6s) for (const id of q.all(c) as number[]) ids.add(id);
-  for (const id of [...ids].sort((a, b) => a - b)) refreshF13(db, id);
+  for (const id of [...ids].sort((a, b) => a - b)) refreshF13(db, id, undefined, { via: "resolution" });
 }

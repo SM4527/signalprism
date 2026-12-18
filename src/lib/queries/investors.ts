@@ -41,8 +41,10 @@ export function listInvestors(db: Database.Database): InvestorRow[] {
   const open = new Map<number, number>(investors.map((i) => [i.id, openIssuers(db, i.id, OPEN_STAKE_MIN_PCT).size]));
   const latest = new Map<number, { period: string; filedAt: string }>();
   for (const r of currentF13Filings(db)) {
+    // The filed date is the base report's (original or RESTATEMENT); a NEW HOLDINGS amendment never sets it (B5 shows "amended <date>").
     const cur = latest.get(r.investorId);
-    latest.set(r.investorId, { period: r.period, filedAt: cur && cur.filedAt > r.filedAt ? cur.filedAt : r.filedAt });
+    const d = r.amendmentType === "NEW HOLDINGS" ? (cur?.filedAt ?? "") : r.filedAt;
+    latest.set(r.investorId, { period: r.period, filedAt: cur && cur.filedAt > d ? cur.filedAt : d });
   }
   const activity = new Map<number, string>();
   const bump = (id: number, d: string | null) => {
@@ -218,7 +220,7 @@ export function getInvestor(db: Database.Database, slug: string): InvestorDetail
   }));
   const trades = tradesOf(db, base.filers.map((f) => f.cik), base.id);
 
-  const used = currentF13Filings(db, base.id).map((l) => ({ id: l.id, period_of_report: l.period, filed_at: l.filedAt, total_value_usd: l.totalValueUsd }));
+  const used = currentF13Filings(db, base.id).map((l) => ({ id: l.id, period_of_report: l.period, filed_at: l.filedAt, amendment_type: l.amendmentType, total_value_usd: l.totalValueUsd }));
   let f13: InvestorDetail["f13"] = null;
   if (used.length > 0) {
     const period = used[0].period_of_report;
@@ -245,7 +247,8 @@ export function getInvestor(db: Database.Database, slug: string): InvestorDetail
       .get(base.id, period) as { accession_no: string; filed_at: string } | undefined;
     f13 = {
       period,
-      filedAt: used.reduce((a, u) => (u.filed_at > a ? u.filed_at : a), ""),
+      // The base report's filed date (latest RESTATEMENT, else the original), never a NEW HOLDINGS amendment's.
+      filedAt: used.filter((u) => u.amendment_type !== "NEW HOLDINGS").reduce((a, u) => (u.filed_at > a ? u.filed_at : a), ""),
       totalValueUsd: total.toFixed(0),
       holdingCount: byCusip.size,
       holdings: top.map((h) => {

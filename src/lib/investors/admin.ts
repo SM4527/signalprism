@@ -2,7 +2,6 @@ import type Database from "better-sqlite3";
 import { FormError } from "../form-action.ts";
 import { previewPin, setManualCusip, unresolvedCusips, type PinPreview } from "./cusip.ts";
 import { recomputeF13Changes, refreshF13, refreshF13ForCusip6 } from "./f13-changes.ts";
-import { recomputeLatest13f } from "./latest13f.ts";
 import { looksLikeCusip, resolveExclusions } from "./seed.ts";
 
 /** Writes behind the Investors screen. Everything throws `FormError` for bad input, so the page shows it and saves nothing. */
@@ -90,9 +89,8 @@ export function updateInvestor(db: Database.Database, input: InvestorInput): voi
       if (have.has(f.cik)) db.prepare("UPDATE investor_filer SET label = ? WHERE filer_cik = ?").run(f.label, f.cik);
       else addFiler(db, row.id, f);
     }
-    // A removed or added filer can change which 13F is the investor's latest.
-    recomputeLatest13f(db, row.id);
-    refreshF13(db, row.id);
+    // A removed or added filer changes the expected filers, the statuses and so which 13F is the investor's current one.
+    refreshF13(db, row.id, undefined, { via: "resolution" });
   })();
 }
 

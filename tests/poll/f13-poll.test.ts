@@ -19,7 +19,7 @@ function setup() {
   return setupInvestorDb();
 }
 
-interface F13Entry { accession: string; filedAt: string; form: "13F-HR" | "13F-HR/A"; period: string; dir: string; }
+interface F13Entry { accession: string; filedAt: string; form: "13F-HR" | "13F-HR/A" | "13F-NT"; period: string; dir: string; }
 const A = {
   old25: { accession: "0009990088-25-000001", filedAt: "2026-02-10", form: "13F-HR", period: "2025-12-31", dir: "synthetic_hr_older_period" },
   old26: { accession: "0009990088-26-000002", filedAt: "2026-08-14", form: "13F-HR", period: "2026-06-30", dir: "synthetic_hr_older_period" },
@@ -27,6 +27,10 @@ const A = {
   q3: { accession: "0009990088-26-000004", filedAt: "2026-11-14", form: "13F-HR", period: "2026-09-30", dir: "synthetic_hr_mixed" },
   q3r: { accession: "0009990088-26-000005", filedAt: "2026-11-20", form: "13F-HR/A", period: "2026-09-30", dir: "synthetic_hra_restatement" },
   q3n: { accession: "0009990088-26-000006", filedAt: "2026-11-22", form: "13F-HR/A", period: "2026-09-30", dir: "synthetic_hra_new_holdings" },
+  // B4: a notice of the newest period, a late NEW HOLDINGS of Q2 (a stored period), and one of Q1 (never stored, not the quarter before the newest).
+  q3nt: { accession: "0009990088-26-000007", filedAt: "2026-11-15", form: "13F-NT", period: "2026-09-30", dir: "synthetic_nt_followed" },
+  q2n: { accession: "0009990088-26-000008", filedAt: "2026-11-25", form: "13F-HR/A", period: "2026-06-30", dir: "synthetic_hra_new_holdings" },
+  q1n: { accession: "0009990088-26-000009", filedAt: "2026-11-25", form: "13F-HR/A", period: "2026-03-31", dir: "synthetic_hra_new_holdings" },
 } satisfies Record<string, F13Entry>;
 const dir = (a: string) => `/Archives/edgar/data/9999001/${a.replaceAll("-", "")}`;
 
@@ -47,7 +51,7 @@ function serve(entries: F13Entry[]) {
     // The period in the XML follows the list's, so a fixture can stand in for any quarter.
     const dated = (x: string) => x.replace(/\d{2}-\d{2}-\d{4}/g, `${e.period.slice(5, 7)}-${e.period.slice(8, 10)}-${e.period.slice(0, 4)}`);
     fake.bodies.set(`${d}/primary_doc.xml`, e.dir === "synthetic_hr_pre2023" ? f13Xml(e.dir, "primary_doc.xml") : dated(f13Xml(e.dir, "primary_doc.xml")));
-    fake.bodies.set(`${d}/infotable.xml`, f13Xml(e.dir, "infotable.xml"));
+    if (e.form !== "13F-NT") fake.bodies.set(`${d}/infotable.xml`, f13Xml(e.dir, "infotable.xml"));
     fake.bodies.set(`${d}/index.json`, JSON.stringify({ directory: { item: [{ name: "primary_doc.xml" }, { name: "infotable.xml" }, { name: `${e.accession}-index.htm` }] } }));
   }
 }
@@ -91,16 +95,16 @@ describe("13F polling", () => {
     expect(fake.requests.map((r) => r.path)).toEqual([LIST]);
   });
 
-  it("a NEW HOLDINGS amendment costs one request: the primary document only", async () => {
+  it("a NEW HOLDINGS amendment is fetched like a holdings filing (primary, index, table) and applied", async () => {
     const db = setup();
     serve([A.q3, A.q3n]);
     const { client } = testClient();
     await poll(db, client);
     const n = A.q3n.accession.replaceAll("-", "");
-    expect(archivePaths().filter((p) => p.startsWith(n))).toEqual([`${n}/primary_doc.xml`]);
+    expect(archivePaths().filter((p) => p.startsWith(n))).toEqual([`${n}/primary_doc.xml`, `${n}/index.json`, `${n}/infotable.xml`]);
     expect(states(db)).toEqual([
       { a: A.q3.accession, applied: 1, latest: 1, type: null },
-      { a: A.q3n.accession, applied: 0, latest: 0, type: "NEW HOLDINGS" },
+      { a: A.q3n.accession, applied: 1, latest: 1, type: "NEW HOLDINGS" },
     ]);
   });
 
@@ -188,5 +192,38 @@ describe("13F polling", () => {
     const { client } = testClient();
     await poll(db, client);
     expect(db.prepare("SELECT count(*) FROM f13_filing").pluck().get()).toBe(0);
+  });
+
+  it("B4: a 13F-NT of the newest period is fetched (primary document only) and stored as a notice that counts as filed", async () => {
+    const db = setup();
+    serve([A.old26, A.q3nt]);
+    const { client } = testClient();
+    await poll(db, client);
+    const n = A.q3nt.accession.replaceAll("-", "");
+    expect(archivePaths().filter((p) => p.startsWith(n))).toEqual([`${n}/primary_doc.xml`]);
+    expect(db.prepare("SELECT report_type AS t, applied, period_of_report AS p FROM f13_filing WHERE accession_no = ?").get(A.q3nt.accession)).toEqual({ t: "NOTICE", applied: 0, p: "2026-09-30" });
+    expect(notifications(db)).toEqual([]);
+  });
+
+  it("B4: a late amendment of a period the investor already has is fetched; one of an unstored older period is not; an idle cycle is one request", async () => {
+    const db = setup();
+    serve([A.old26]);
+    const { client } = testClient();
+    await poll(db, client);
+    fake.requests = [];
+    serve([A.old26, A.q3, A.q2n, A.q1n]);
+    await poll(db, client);
+    const acc = (a: string) => a.replaceAll("-", "");
+    expect(archivePaths().filter((p) => /^00099900(88)/.test(p))).toEqual([
+      `${acc(A.q3.accession)}/primary_doc.xml`, `${acc(A.q3.accession)}/index.json`, `${acc(A.q3.accession)}/infotable.xml`,
+      `${acc(A.q2n.accession)}/primary_doc.xml`, `${acc(A.q2n.accession)}/index.json`, `${acc(A.q2n.accession)}/infotable.xml`,
+    ]);
+    expect(db.prepare("SELECT count(*) FROM f13_filing WHERE accession_no = ?").pluck().get(A.q1n.accession)).toBe(0);
+    expect(db.prepare("SELECT processed_at IS NOT NULL FROM filer_filing_deferred WHERE accession_no = ?").pluck().get(A.q1n.accession)).toBe(1);
+    expect(db.prepare("SELECT count(*) FROM f13_position WHERE period = '2026-06-30' AND cusip = '265000106'").pluck().get()).toBe(1);
+    fake.requests = [];
+    await poll(db, client);
+    expect(fake.requests.map((r) => r.path)).toEqual([LIST]);
+    expect(notifications(db)).toEqual([]);
   });
 });

@@ -9,6 +9,8 @@ import type { PollOptions, SecUrls } from "./poll/poll-company.ts";
 import { releaseSending } from "./notify/deliver.ts";
 import { defaultNewTickerBudget, formatReport as formatReturnsReport, runFill } from "./returns/fill.ts";
 import { returnsDue } from "./returns/schedule.ts";
+import { refreshAllF13 } from "./investors/f13-changes.ts";
+import { evaluateAllF13Statuses, f13StatusesDue } from "./investors/f13-status.ts";
 import { buildPriceProvider } from "./enrich/providers.ts";
 import { runRetentionIfDue } from "./retention.ts";
 import { deliverOnce } from "./notify/runtime.ts";
@@ -44,6 +46,12 @@ export interface SchedulerDeps {
    * holds the lock and only when due (`returnsDue`). May return a line to log.
    */
   runReturns?: (now: Date) => Promise<string | void>;
+  /**
+   * The daily 13F status evaluation (B4): a period becomes `filer_missing` on the right day without a new filing. Called from
+   * the tick only (`pulse`), never from a poll, only while this process holds the lock and only when due (`f13StatusesDue`:
+   * some period was not evaluated on this Eastern day). Sends nothing. May return a line to log (counts only).
+   */
+  runF13Statuses?: (now: Date) => string | void;
 }
 
 export type TickResult = "ran" | "skipped_running" | "not_owner" | "paused";
@@ -60,6 +68,7 @@ export class Scheduler {
   private held: boolean | null = null;
   private timer?: NodeJS.Timeout;
   private returnsRunning = false;
+  private f13Running = false;
   /** Epoch ms before which the clock does not start another poll after a failed one; `poll:now` ignores it. */
   private retryAfter = 0;
   private owner: string;
@@ -201,6 +210,7 @@ export class Scheduler {
       // Quiet hours end and digests fall due between polls, so delivery also runs on the tick (a poll delivers by itself).
       if (!polled) void this.runDelivery();
       void this.runReturnsIfDue();
+      this.runF13StatusesIfDue();
     } catch (e) {
       this.log(`tick failed: ${(e as Error).name}`);
     }
@@ -234,6 +244,24 @@ export class Scheduler {
       return false;
     } finally {
       this.returnsRunning = false;
+    }
+  }
+
+  /** Run the daily 13F status evaluation when due. Single-flight, lock-holder only, never part of a poll. Returns whether it ran. */
+  runF13StatusesIfDue(): boolean {
+    if (!this.held || !this.d.runF13Statuses || this.f13Running) return false;
+    const now = this.now();
+    if (!f13StatusesDue(this.d.db, now)) return false;
+    this.f13Running = true;
+    try {
+      const line = this.d.runF13Statuses(now);
+      if (line) this.log(line);
+      return true;
+    } catch (e) {
+      this.log(`13F statuses failed: ${(e as Error).name}`);
+      return false;
+    } finally {
+      this.f13Running = false;
     }
   }
 
@@ -282,6 +310,19 @@ export function installSignalHandlers(s: Scheduler, proc: SignalSource = process
   }
 }
 
+/**
+ * The daily 13F pass and the startup pass (both modes): re-evaluate every investor's period statuses against the clock, then
+ * rebuild what depends on them (changes, current period). Recorded as `migration`, never a poll or a resolution, so no
+ * summary can come from it. Counts only in the log line.
+ */
+export function runF13DailyStatuses(db: Database.Database, now: Date): string | undefined {
+  const before = evaluateAllF13Statuses(db, now, "migration");
+  if (before.periods === 0) return undefined;
+  refreshAllF13(db, { via: "migration", now });
+  const flags = db.prepare("SELECT count(*) FROM f13_filer_issue WHERE resolved_at IS NULL").pluck().get() as number;
+  return `13F statuses: ${before.periods} periods, ${before.changed} changed, ${flags} open flags`;
+}
+
 const g = globalThis as { __signalprismScheduler?: Scheduler };
 
 /** Start the poller once per process, in live mode only. Mock mode never touches the network. */
@@ -311,6 +352,7 @@ export function startScheduler(db: Database.Database, config: Config): Scheduler
           return report.skippedLock ? undefined : `returns: ${formatReturnsReport(report).join("; ")}`;
         }
       : undefined,
+    runF13Statuses: (now) => runF13DailyStatuses(db, now),
     maintain: (now) => {
       const r = runRetentionIfDue(db, config, now);
       if (r) return `retention: ${r.pollRuns} poll runs, ${r.notifications} notifications, ${r.fetchFailures} failed fetches, ${r.auditLines} audit lines, ${r.companies} companies removed`;
