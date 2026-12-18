@@ -175,3 +175,8 @@ Plan: `.notes/13F_CHANGES_PLAN.md`. One session per step (B2–B5), plan mode fi
 **API:** fields exactly as plan section 11.1, and the two changes endpoints in 11.2 (`/api/mcp/investor/[slug]/changes`, `/api/mcp/changes`; read by prism-mcp 0.11.0's new `signalprism_investor_changes` tool), with snapshot tests. They must match what prism-mcp 0.10.2 accepts; any shape change after that release needs another acceptance release, so stop and tell the user first.
 
 **Release:** version 0.7.0. README "Followed investors" gains a short "Quarter-over-quarter changes" paragraph (summed across filers, amendments merged, missing-filer flags, split and CUSIP handling, 45-day lag, not recommendations) and the two scripts in the scripts section. Screenshots from the sample stack only.
+
+
+## Tooling
+
+Run tools from `node_modules`, never via `npx`: `npm test`, `npm run lint`, `node_modules/.bin/tsc --noEmit`, `node_modules/.bin/vitest`. Don't add dependencies or fetch from npm without asking first.

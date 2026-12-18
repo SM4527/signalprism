@@ -17,5 +17,6 @@ export function mcpGet<Q extends z.ZodType>(
   if (!parsed.success) return NextResponse.json({ error: z.prettifyError(parsed.error) }, { status: 400 });
   const config = loadConfig();
   const body = run({ db: getDb(config.DB_PATH), config, query: parsed.data as z.infer<Q> });
+  if (body instanceof Response) return body; // a builder with its own error body (e.g. 404 period_not_on_file)
   return body === null ? NextResponse.json({ error: "Not found" }, { status: 404 }) : NextResponse.json(body);
 }

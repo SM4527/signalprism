@@ -84,7 +84,7 @@ export interface IssuerRef {
  * issuer) with no `cusip_map` ticker keeps that row's ticker, so the list agrees with the rest of the app. The name is the one given (the 13F name for a 13F
  * row, the subject company name for a stake row); trades, which carry none, use the company or SEC name.
  */
-function issuerRef(db: Database.Database, cik: string | null, givenName: string | null = null, cusip6: string | null = null): IssuerRef {
+export function issuerRef(db: Database.Database, cik: string | null, givenName: string | null = null, cusip6: string | null = null): IssuerRef {
   const c = cik
     ? (db.prepare("SELECT ticker, name, active, in_direct, in_funds FROM company WHERE cik = ?").get(cik) as
         | { ticker: string; name: string | null; active: number; in_direct: number; in_funds: number }
@@ -104,6 +104,8 @@ function issuerRef(db: Database.Database, cik: string | null, givenName: string 
 
 export interface StakeRow {
   accession: string;
+  /** The filer CIK that filed it (an investor can have several). */
+  filerCik: string | null;
   formType: string;
   issuer: IssuerRef;
   /** Percent of class (highest reporting person); null for a legacy filing. */
@@ -201,12 +203,13 @@ export function getInvestor(db: Database.Database, slug: string): InvestorDetail
   const stakes = (
     db
       .prepare(
-        `SELECT accession_no, form_type, issuer_cik, issuer_name, cusip, stake_pct, prev_stake_pct, event_date, filed_at, is_legacy, doc_url
+        `SELECT accession_no, filer_cik, form_type, issuer_cik, issuer_name, cusip, stake_pct, prev_stake_pct, event_date, filed_at, is_legacy, doc_url
          FROM stake_filing WHERE investor_id = ? ORDER BY filed_at DESC, accession_no DESC LIMIT 200`,
       )
       .all(base.id) as Record<string, string | number | null>[]
   ).map((r): StakeRow => ({
     accession: r.accession_no as string,
+    filerCik: (r.filer_cik as string | null) ?? null,
     formType: r.form_type as string,
     issuer: issuerRef(db, r.issuer_cik as string | null, r.issuer_name as string | null, (r.cusip as string | null)?.slice(0, 6) ?? null),
     stakePct: r.stake_pct as string | null,
@@ -286,12 +289,13 @@ export function recentEvents(db: Database.Database, today: string, days: number)
     const stakes = (
       db
         .prepare(
-          `SELECT accession_no, form_type, issuer_cik, issuer_name, cusip, stake_pct, prev_stake_pct, event_date, filed_at, is_legacy, doc_url
+          `SELECT accession_no, filer_cik, form_type, issuer_cik, issuer_name, cusip, stake_pct, prev_stake_pct, event_date, filed_at, is_legacy, doc_url
            FROM stake_filing WHERE investor_id = ? AND filed_at >= ? ORDER BY filed_at DESC, accession_no DESC LIMIT 100`,
         )
         .all(inv.id, since) as Record<string, string | number | null>[]
     ).map((r): StakeRow => ({
       accession: r.accession_no as string,
+      filerCik: (r.filer_cik as string | null) ?? null,
       formType: r.form_type as string,
       issuer: issuerRef(db, r.issuer_cik as string | null, r.issuer_name as string | null, (r.cusip as string | null)?.slice(0, 6) ?? null),
       stakePct: r.stake_pct as string | null,

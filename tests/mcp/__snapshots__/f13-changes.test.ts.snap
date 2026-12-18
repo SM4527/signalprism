@@ -1,0 +1,297 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`/api/mcp/investor/[slug] (11.1) > a newest quarter that is waiting: f13Period is that quarter, changes is the newest quarter with a diff (each keeps its own period) 1`] = `
+{
+  "changes": [
+    "2026-09-30",
+    true,
+  ],
+  "f13Period": [
+    "2026-12-31",
+    "waiting",
+  ],
+}
+`;
+
+exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/changes 1`] = `
+{
+  "investors": [
+    {
+      "counts": "null",
+      "displayName": "string",
+      "items": [],
+      "itemsMatching": "number",
+      "slug": "string",
+      "status": "string",
+    },
+    {
+      "counts": {
+        "added": "number",
+        "exited": "number",
+        "new": "number",
+        "notReported": "number",
+        "trimmed": "number",
+        "unchanged": "number",
+      },
+      "displayName": "string",
+      "items": [
+        {
+          "amended": "boolean",
+          "cusip": "string",
+          "excluded": "boolean",
+          "kind": "string",
+          "name": "string",
+          "note": "string",
+          "pctOfPortfolioNow": "null",
+          "pctOfPortfolioPrev": "string",
+          "previousCusip": "null",
+          "sharesChange": "string",
+          "sharesChangePct": "null",
+          "sharesNow": "null",
+          "sharesPrev": "string",
+          "splitRatio": "null",
+          "ticker": "string",
+          "valueUsdNow": "null",
+          "valueUsdPrev": "string",
+        },
+        {
+          "amended": "boolean",
+          "cusip": "string",
+          "excluded": "boolean",
+          "kind": "string",
+          "name": "string",
+          "note": "string",
+          "pctOfPortfolioNow": "string",
+          "pctOfPortfolioPrev": "null",
+          "previousCusip": "null",
+          "sharesChange": "string",
+          "sharesChangePct": "null",
+          "sharesNow": "string",
+          "sharesPrev": "null",
+          "splitRatio": "null",
+          "ticker": "null",
+          "valueUsdNow": "string",
+          "valueUsdPrev": "null",
+        },
+        {
+          "amended": "boolean",
+          "cusip": "string",
+          "excluded": "boolean",
+          "kind": "string",
+          "name": "string",
+          "note": "string",
+          "pctOfPortfolioNow": "string",
+          "pctOfPortfolioPrev": "null",
+          "previousCusip": "null",
+          "sharesChange": "string",
+          "sharesChangePct": "null",
+          "sharesNow": "string",
+          "sharesPrev": "null",
+          "splitRatio": "null",
+          "ticker": "string",
+          "valueUsdNow": "string",
+          "valueUsdPrev": "null",
+        },
+        {
+          "amended": "boolean",
+          "cusip": "string",
+          "excluded": "boolean",
+          "kind": "string",
+          "name": "string",
+          "note": "string",
+          "pctOfPortfolioNow": "string",
+          "pctOfPortfolioPrev": "string",
+          "previousCusip": "null",
+          "sharesChange": "string",
+          "sharesChangePct": "string",
+          "sharesNow": "string",
+          "sharesPrev": "string",
+          "splitRatio": "null",
+          "ticker": "string",
+          "valueUsdNow": "string",
+          "valueUsdPrev": "string",
+        },
+      ],
+      "itemsMatching": "number",
+      "slug": "string",
+      "status": "string",
+    },
+  ],
+  "period": "string",
+  "previousPeriod": "string",
+}
+`;
+
+exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/changes with a filer_missing quarter 1`] = `
+{
+  "investors": [
+    {
+      "counts": "null",
+      "displayName": "string",
+      "items": [],
+      "itemsMatching": "number",
+      "slug": "string",
+      "status": "string",
+    },
+  ],
+  "period": "string",
+  "previousPeriod": "string",
+}
+`;
+
+exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/investor/[slug]/changes 1`] = `
+{
+  "availablePeriods": [
+    "string",
+  ],
+  "changes": {
+    "correctedAt": "null",
+    "counts": {
+      "added": "number",
+      "exited": "number",
+      "new": "number",
+      "notReported": "number",
+      "trimmed": "number",
+      "unchanged": "number",
+    },
+    "final": "boolean",
+    "items": [
+      {
+        "amended": "boolean",
+        "cusip": "string",
+        "excluded": "boolean",
+        "kind": "string",
+        "name": "string",
+        "note": "string",
+        "pctOfPortfolioNow": "null",
+        "pctOfPortfolioPrev": "string",
+        "previousCusip": "null",
+        "sharesChange": "string",
+        "sharesChangePct": "null",
+        "sharesNow": "null",
+        "sharesPrev": "string",
+        "splitRatio": "null",
+        "ticker": "string",
+        "valueUsdNow": "null",
+        "valueUsdPrev": "string",
+      },
+      {
+        "amended": "boolean",
+        "cusip": "string",
+        "excluded": "boolean",
+        "kind": "string",
+        "name": "string",
+        "note": "string",
+        "pctOfPortfolioNow": "string",
+        "pctOfPortfolioPrev": "null",
+        "previousCusip": "null",
+        "sharesChange": "string",
+        "sharesChangePct": "null",
+        "sharesNow": "string",
+        "sharesPrev": "null",
+        "splitRatio": "null",
+        "ticker": "null",
+        "valueUsdNow": "string",
+        "valueUsdPrev": "null",
+      },
+      {
+        "amended": "boolean",
+        "cusip": "string",
+        "excluded": "boolean",
+        "kind": "string",
+        "name": "string",
+        "note": "string",
+        "pctOfPortfolioNow": "string",
+        "pctOfPortfolioPrev": "null",
+        "previousCusip": "null",
+        "sharesChange": "string",
+        "sharesChangePct": "null",
+        "sharesNow": "string",
+        "sharesPrev": "null",
+        "splitRatio": "null",
+        "ticker": "string",
+        "valueUsdNow": "string",
+        "valueUsdPrev": "null",
+      },
+      {
+        "amended": "boolean",
+        "cusip": "string",
+        "excluded": "boolean",
+        "kind": "string",
+        "name": "string",
+        "note": "string",
+        "pctOfPortfolioNow": "string",
+        "pctOfPortfolioPrev": "string",
+        "previousCusip": "null",
+        "sharesChange": "string",
+        "sharesChangePct": "string",
+        "sharesNow": "string",
+        "sharesPrev": "string",
+        "splitRatio": "null",
+        "ticker": "string",
+        "valueUsdNow": "string",
+        "valueUsdPrev": "string",
+      },
+    ],
+    "itemsMatching": "number",
+    "itemsTotal": "number",
+    "period": "string",
+    "previousPeriod": "string",
+    "summarySentAt": "null",
+  },
+  "f13Period": {
+    "deadline": "string",
+    "filers": [
+      {
+        "accession": "string",
+        "cik": "string",
+        "label": "string",
+        "state": "string",
+      },
+    ],
+    "period": "string",
+    "previousPeriod": "string",
+    "status": "string",
+  },
+  "investor": {
+    "displayName": "string",
+    "slug": "string",
+  },
+}
+`;
+
+exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/investor/[slug]/changes for a quarter with no diff, and a 404 period_not_on_file 1`] = `
+{
+  "availablePeriods": [
+    "string",
+  ],
+  "changes": "null",
+  "f13Period": {
+    "deadline": "string",
+    "filers": [
+      {
+        "accession": "string",
+        "cik": "string",
+        "label": "string",
+        "state": "string",
+      },
+    ],
+    "period": "string",
+    "previousPeriod": "null",
+    "status": "string",
+  },
+  "investor": {
+    "displayName": "string",
+    "slug": "string",
+  },
+}
+`;
+
+exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/investor/[slug]/changes for a quarter with no diff, and a 404 period_not_on_file 2`] = `
+{
+  "availablePeriods": [
+    "string",
+  ],
+  "error": "string",
+}
+`;

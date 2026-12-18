@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ClustersResponse, InvestorResponse, InvestorsResponse, SignalsResponse, StatusResponse, TickerResponse } from "@/lib/mcp/schemas";
+import { AllChangesResponse, ClustersResponse, InvestorChangesResponse, InvestorResponse, InvestorsResponse, SignalsResponse, StatusResponse, TickerResponse } from "@/lib/mcp/schemas";
 
 const DIR = join(process.cwd(), "tests", "fixtures", "mcp");
 const read = (name: string) => JSON.parse(readFileSync(join(DIR, name), "utf8"));
@@ -21,6 +21,20 @@ describe("captured fixtures match the exported schemas", () => {
     ["ticker-SMPLX.json", TickerResponse],
     ["ticker-FRNW.json", TickerResponse],
   ] as const)("%s", (file, schema) => {
+    expect(schema.safeParse(read(file)).success).toBe(true);
+  });
+});
+
+describe("captured 13F changes fixtures (present once the capture script ran on the sample stack)", () => {
+  it.each([
+    ["investor-changes-sample-activist.json", InvestorChangesResponse],
+    ["investor-changes-sample-activist-all.json", InvestorChangesResponse],
+    ["investor-changes-sample-activist-filer-missing.json", InvestorChangesResponse],
+    ["changes.json", AllChangesResponse],
+    ["changes-all.json", AllChangesResponse],
+    ["changes-filer-missing.json", AllChangesResponse],
+  ] as const)("%s", (file, schema) => {
+    if (!existsSync(join(DIR, file))) return; // not captured yet: the user runs scripts/capture-mcp-fixtures.sh
     expect(schema.safeParse(read(file)).success).toBe(true);
   });
 });

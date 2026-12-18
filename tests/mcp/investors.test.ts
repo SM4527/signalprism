@@ -167,7 +167,7 @@ describe("/api/mcp/ticker: investors and followed-only issuers", () => {
 describe("/api/mcp/status investors", () => {
   it("counts only, camelCase, lastPollAt in the as_of format or null", async () => {
     const s = StatusResponse.parse((await call(statusRoute as never, "/api/mcp/status")).body);
-    expect(Object.keys(s.investors)).toEqual(["followed", "lastPollAt", "unresolvedCusips", "unresolvedExclusions", "parseErrors"]);
+    expect(Object.keys(s.investors)).toEqual(["followed", "lastPollAt", "unresolvedCusips", "unresolvedExclusions", "parseErrors", "f13"]);
     expect(s.investors.followed).toBe(5);
     expect(s.investors.unresolvedExclusions).toBeGreaterThan(0); // Icahn's tickers are not in the sample map
     expect(s.investors.lastPollAt === null || /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET$/.test(s.investors.lastPollAt)).toBe(true);

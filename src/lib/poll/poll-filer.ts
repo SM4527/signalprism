@@ -118,7 +118,7 @@ export async function pollFiler(
     lastAccession = entry.accession;
   }
   const stakeError = await pollStakes(db, client, urls, filerCik, investorId, stakes, backfill, now, counts);
-  const f13Error = await pollF13s(db, client, urls, filerCik, investorId, f13s, now, counts);
+  const f13Error = await pollF13s(db, client, urls, filerCik, investorId, f13s, now, counts, backfill ? undefined : options.notify13f);
   setFilerCursor(db, filerCik, stamp, lastAccession, lastError ?? stakeError ?? f13Error, true);
   return counts;
 }
@@ -196,7 +196,8 @@ const isAmendmentOrNotice = (form: string) => form !== "13F-HR";
  * (expected filers need it). Every other filing of an older period (an original 13F-HR, which `backfill:13f` reads on
  * request), one before 2022-12-31, or one without a period is marked processed without a request. Unstored filings are fetched
  * oldest first: the primary document, and for anything but a notice the filing's `index.json` and information table. A
- * fetch that keeps failing becomes a `filer_parse_error`. A 13F never alerts. SecPaused propagates.
+ * fetch that keeps failing becomes a `filer_parse_error`. A 13F filing itself never alerts; outside the filer's first poll (backfill) and mock
+ * mode, one that completes a quarter queues the quarter summary (`f13-summary.ts`). SecPaused propagates.
  */
 async function pollF13s(
   db: Database.Database,
@@ -207,6 +208,7 @@ async function pollF13s(
   entries: StakeEntry[],
   now: Date,
   counts: PollCounts,
+  notify?: { mock: boolean },
 ): Promise<string | null> {
   const stamp = now.toISOString();
   const newest = entries.reduce<string>((m, e) => (e.reportDate && e.reportDate > m ? e.reportDate : m), "");
@@ -246,7 +248,7 @@ async function pollF13s(
       }
       continue;
     }
-    const result = ingestF13Filing(db, { accession: e.accession, filerCik, investorId, filedAt: e.filedAt, primaryXml, infoTableXml }, now);
+    const result = ingestF13Filing(db, { accession: e.accession, filerCik, investorId, filedAt: e.filedAt, primaryXml, infoTableXml, notify }, now);
     if (result.status === "stored") counts.filingsNew++;
     processed.run(stamp, e.accession);
   }

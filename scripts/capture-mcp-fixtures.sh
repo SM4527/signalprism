@@ -52,6 +52,15 @@ fetch "signals?days=400&source=all" signals-all-sources.json
 fetch "ticker/SMPLX?source=all" ticker-SMPLX.json
 # 0.6.1: FRNW is in a followed 13F but not on the watch list: 200 with tracked false
 fetch "ticker/FRNW" ticker-FRNW.json
+# 13F quarter-over-quarter changes (SignalPrism 0.7.0, for prism-mcp 0.11.0): the per-investor and all-investor endpoints, with the
+# default parameters, every kind, and the partly filed quarter (2026-06-30: a filer is missing). The sample's three quarters are fixed.
+all_kinds="new,added,trimmed,exited,unchanged,not_reported"
+fetch "investor/sample-activist/changes" investor-changes-sample-activist.json
+fetch "investor/sample-activist/changes?kinds=$all_kinds&limit=50" investor-changes-sample-activist-all.json
+fetch "investor/sample-activist/changes?period=2026-06-30&kinds=$all_kinds&limit=50" investor-changes-sample-activist-filer-missing.json
+fetch "changes" changes.json
+fetch "changes?kinds=$all_kinds&limit=50" changes-all.json
+fetch "changes?period=2026-06-30" changes-filer-missing.json
 
 for f in "$tmp"/*.json; do mv -f "$f" "$out/$(basename "$f")"; done
-echo "captured status, signals, clusters, ticker-IRBR, ticker-GSBD, investors, investor-sample-activist, signals-all-sources, ticker-SMPLX, ticker-FRNW"
+echo "captured status, signals, clusters, ticker-IRBR, ticker-GSBD, investors, investor-sample-activist, signals-all-sources, ticker-SMPLX, ticker-FRNW, investor-changes-sample-activist (3), changes (3)"

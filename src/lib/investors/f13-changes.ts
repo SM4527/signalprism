@@ -6,6 +6,7 @@ import { evaluateF13Statuses, missingFilers, type CompletedVia } from "./f13-sta
 import { recomputeLatest13f } from "./latest13f.ts";
 import { normalizeIssuerName } from "./issuer-name.ts";
 import { nextQuarterEnd, previousQuarterEnd } from "./f13-deadline.ts";
+import { affectedPeriods, queueF13Notifications, type NotifyContext } from "./f13-summary.ts";
 
 /**
  * Quarter-over-quarter 13F changes (plan 6), materialized in `f13_change`.
@@ -385,11 +386,17 @@ export interface RefreshOptions {
   via?: CompletedVia;
   /** The clock for statuses and flags. Default now. */
   now?: Date;
+  /**
+   * Opt in to 13F summaries and corrections (`f13-summary.ts`). Absent = nothing is queued: backfills, migrations, startup and the
+   * daily tick never pass it. A pin, CUSIP or exclusion change passes trigger `refresh`, which may only correct a sent summary.
+   */
+  notify?: NotifyContext;
 }
 
 /**
  * The one entry point after an ingest, a filer edit or resolution, a backfill, a daily tick or a CUSIP/exclusion change:
- * positions, then statuses and flags (all periods, cheap), then changes (gated by status), then `is_latest`. Sends nothing.
+ * positions, then statuses and flags (all periods, cheap), then changes (gated by status), then `is_latest`. Sends nothing; it
+ * queues `held` 13F summaries/corrections only when the caller passes `opts.notify`.
  */
 export function refreshF13(db: Database.Database, investorId: number, period?: string, opts: RefreshOptions = {}): void {
   db.transaction(() => {
@@ -398,6 +405,7 @@ export function refreshF13(db: Database.Database, investorId: number, period?: s
     evaluateF13Statuses(db, investorId, now, opts.via ?? "poll");
     recomputeF13Changes(db, investorId, period);
     recomputeLatest13f(db, investorId);
+    if (opts.notify) queueF13Notifications(db, investorId, opts.notify, now, period ? affectedPeriods(period) : undefined);
   })();
 }
 

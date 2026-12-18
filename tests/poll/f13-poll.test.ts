@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPollStatus, pollAll } from "@/lib/poll/poll-all";
+import type { PollOptions } from "@/lib/poll/poll-company";
 import { ACTIVIST_CIK, f13Xml, notifications, setupInvestorDb } from "../investors/helpers";
 import { FakeSec, NOW_ISO, testClient } from "./fake-sec";
 
@@ -55,8 +56,8 @@ function serve(entries: F13Entry[]) {
     fake.bodies.set(`${d}/index.json`, JSON.stringify({ directory: { item: [{ name: "primary_doc.xml" }, { name: "infotable.xml" }, { name: `${e.accession}-index.htm` }] } }));
   }
 }
-async function poll(db: Db, client: ReturnType<typeof testClient>["client"]) {
-  const r = await pollAll(db, client, fake.urls, NOW);
+async function poll(db: Db, client: ReturnType<typeof testClient>["client"], options: PollOptions = {}) {
+  const r = await pollAll(db, client, fake.urls, NOW, options);
   if (r === "paused") throw new Error("paused");
   return r;
 }
@@ -225,5 +226,37 @@ describe("13F polling", () => {
     await poll(db, client);
     expect(fake.requests.map((r) => r.path)).toEqual([LIST]);
     expect(notifications(db)).toEqual([]);
+  });
+});
+
+describe("13F quarter summary from a live poll (B5a)", () => {
+  const f13Rows = (db: Db) => db.prepare("SELECT dedup_key AS key, status, digest FROM notification_log WHERE kind = 'f13'").all();
+
+  it("a quarter completed by a later poll queues one held summary; the filer's first poll (backfill) and mock mode never do", async () => {
+    const live = { notify13f: { mock: false } };
+    const db = setup();
+    serve([A.old26]);
+    const { client } = testClient();
+    await poll(db, client, live); // the filer's first poll: backfill, nothing queued
+    expect(f13Rows(db)).toEqual([]);
+    serve([A.old26, A.q3]);
+    await poll(db, client, live);
+    expect(f13Rows(db)).toEqual([{ key: expect.stringMatching(/^f13:sum:\d+:2026-09-30$/), status: "held", digest: 1 }]);
+    await poll(db, client, live);
+    expect(f13Rows(db)).toHaveLength(1);
+
+    const first = setup(); // both quarters on the first poll: all of it is backfill
+    serve([A.old26, A.q3]);
+    await poll(first, testClient().client, live);
+    expect(f13Rows(first)).toEqual([]);
+
+    for (const options of [{ notify13f: { mock: true } }, {}]) {
+      const other = setup();
+      serve([A.old26]);
+      await poll(other, testClient().client, options);
+      serve([A.old26, A.q3]);
+      await poll(other, testClient().client, options);
+      expect(f13Rows(other)).toEqual([]);
+    }
   });
 });

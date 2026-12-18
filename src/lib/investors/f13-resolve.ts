@@ -1,9 +1,10 @@
 import type Database from "better-sqlite3";
 import { refreshF13 } from "./f13-changes.ts";
+import { notifyContext } from "./f13-summary.ts";
 
 /**
  * Resolutions for the 13F filer flags (plan 7). Functions only; B5 adds the buttons. Each one writes, then refreshes the
- * investor (positions, statuses, changes, current period) with `completed_via = 'resolution'`. None sends anything.
+ * investor (positions, statuses, changes, current period) with `completed_via = 'resolution'`. Each may queue the held quarter summary (or a correction) it completes (`f13-summary.ts`), never in mock mode.
  *
  * - `retireFiler`: the filer stays for 13D/13G and Form 4 polling but is no longer expected for 13F from `fromPeriod` on.
  * - `ignoreForPeriod`: a known late filer: not expected for that one period.
@@ -31,7 +32,7 @@ export function retireFiler(db: Database.Database, slug: string, filerCik: strin
     db.prepare(
       "UPDATE f13_filer_issue SET resolved_at = ?, resolution = 'retired' WHERE investor_id = ? AND filer_cik = ? AND kind = '13f_missing' AND resolved_at IS NULL AND period >= ?",
     ).run(now.toISOString(), investorId, filerCik, fromPeriod);
-    refreshF13(db, investorId, undefined, { via: "resolution", now });
+    refreshF13(db, investorId, undefined, { via: "resolution", now, notify: notifyContext("resolution", { id: `retired:${filerCik}:${fromPeriod}` }) });
   })();
 }
 
@@ -46,12 +47,12 @@ export function ignoreForPeriod(db: Database.Database, slug: string, filerCik: s
         investorId, filerCik, period, now.toISOString(), now.toISOString(),
       );
     }
-    refreshF13(db, investorId, undefined, { via: "resolution", now });
+    refreshF13(db, investorId, undefined, { via: "resolution", now, notify: notifyContext("resolution", { id: `ignored:${filerCik}:${period}` }) });
   })();
 }
 
 export function resolveAddedFiler(db: Database.Database, slug: string, now: Date): void {
   const row = db.prepare("SELECT id FROM investor WHERE slug = ?").get(slug) as { id: number } | undefined;
   if (!row) throw new ResolveError("unknown investor");
-  refreshF13(db, row.id, undefined, { via: "resolution", now });
+  refreshF13(db, row.id, undefined, { via: "resolution", now, notify: notifyContext("resolution") });
 }

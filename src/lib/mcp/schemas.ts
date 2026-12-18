@@ -164,6 +164,7 @@ export const IssuerItem = z.strictObject({
 
 export const StakeItem = z.strictObject({
   accession: z.string(),
+  filerCik: z.string().nullable().optional().describe("The followed filer CIK that filed it"),
   formType: z.string().describe('"SCHEDULE 13D", "SCHEDULE 13D/A", "SCHEDULE 13G", "SCHEDULE 13G/A" or a legacy "SC 13D"/"SC 13G" form'),
   issuer: IssuerItem,
   stakePct: z.string().nullable().describe("Highest percent of class among the investor's reporting persons, percent as decimal string; null for a legacy filing"),
@@ -191,6 +192,50 @@ export const TradeItem = z.strictObject({
   secUrl: z.string(),
 });
 
+const kindText = z.string().describe("new, added, trimmed, exited, unchanged or not_reported (a plain string: more kinds may come)");
+const countInt = z.number().int().min(0);
+
+export const ChangeItem = z.strictObject({
+  ticker: z.string().nullable().describe("Null when the issuer is unresolved"),
+  name: z.string().describe("The issuer's name as the 13F gives it"),
+  cusip: z.string(),
+  previousCusip: z.string().nullable().describe("Set when the CUSIP changed and the old and new rows were paired"),
+  kind: kindText,
+  sharesPrev: z.string().nullable(),
+  sharesNow: z.string().nullable(),
+  sharesChange: z.string().nullable().describe("Split-adjusted share change, decimal string; kind comes from shares, never value"),
+  sharesChangePct: z.string().nullable().describe("Percent, 4 decimals"),
+  valueUsdPrev: usd("Reported value, previous quarter").nullable(),
+  valueUsdNow: usd("Reported value, this quarter").nullable(),
+  pctOfPortfolioPrev: z.string().nullable().describe("Percent of the investor's 13F portfolio, 4 decimals"),
+  pctOfPortfolioNow: z.string().nullable(),
+  splitRatio: z.string().nullable().describe('e.g. "10-for-1" when a split was detected from the filings'),
+  amended: z.boolean(),
+  excluded: z.boolean().describe("The issuer is excluded for this investor: diffed and shown, never in summaries"),
+  note: z.string().nullable().describe('Split check, "CUSIP changed", "previous period incomplete (filer missing)"'),
+});
+
+export const ChangeCounts = z.strictObject({ new: countInt, added: countInt, trimmed: countInt, exited: countInt, unchanged: countInt, notReported: countInt });
+
+export const F13PeriodItem = z.strictObject({
+  period: etDate("Quarter end"),
+  previousPeriod: etDate("Previous quarter end").nullable(),
+  status: z.string().describe("complete, waiting, filer_missing or no_previous (a plain string)"),
+  deadline: etDate("13F deadline (45 days after quarter end, rolled past weekends and federal holidays)").nullable(),
+  filers: z.array(z.strictObject({ cik: z.string(), label: z.string(), state: z.string().describe("filed, waiting, missing, reported_elsewhere, retired or ignored"), accession: z.string().nullable() })),
+});
+
+export const ChangesItem = z.strictObject({
+  period: etDate("Quarter end"),
+  previousPeriod: etDate("Previous quarter end").nullable(),
+  final: z.boolean().describe("This period and the previous one are complete: the diff will not move except by an amendment"),
+  counts: ChangeCounts,
+  items: z.array(ChangeItem),
+  itemsTotal: countInt,
+  summarySentAt: etTime("When the quarter summary was queued").nullable(),
+  correctedAt: etTime("When the last correction was queued").nullable(),
+});
+
 export const HoldingItem = z.strictObject({
   cusip: z.string(),
   nameOfIssuer: z.string(),
@@ -212,6 +257,8 @@ export const InvestorSummaryItem = z.strictObject({
   latest13f: z.strictObject({ period: etDate("Period of report"), filedAt: etDate("Filed") }).nullable(),
   openStakes: z.number().int().describe("Issuers where the last structured 13D/13G filing is at least 5% of the class"),
   lastActivity: etDate("Newest stake, Form 4 or 13F filing").nullable(),
+  latestChanges: z.strictObject({ period: etDate("Quarter end"), previousPeriod: etDate("Previous quarter end").nullable(), final: z.boolean(), counts: ChangeCounts }).nullable().optional().describe("Counts of the newest quarter that has a diff"),
+  filerIssues: z.array(z.strictObject({ filerCik: z.string(), label: z.string(), period: etDate("Quarter end"), kind: z.string(), detail: z.string().nullable() })).nullable().optional().describe("Open filer flags (13F missing, holdings reported by an unfollowed manager)"),
   recent: z.strictObject({ stakes: z.array(StakeItem), trades: z.array(TradeItem) }).describe("Filed within the requested days"),
 });
 
@@ -243,6 +290,9 @@ export const InvestorResponse = z.strictObject({
     .describe("A 13F is a past position up to 45 days old, not a recommendation"),
   excludedIssuers: z.array(z.strictObject({ issuer: IssuerItem, addedBy: z.enum(["ticker", "cusip", "manual"]), sourceValue: z.string().nullable() })),
   unresolvedExclusions: z.array(z.string()).describe("Exclusions that did not resolve to a company yet"),
+  f13Period: F13PeriodItem.nullable().optional().describe("The newest stored 13F quarter with its status and each filer's state, so a partly filed quarter or a missing filer is visible"),
+  changes: ChangesItem.nullable().optional().describe("Quarter-over-quarter changes of that quarter; null when it has no diff (no_previous, waiting). Positions are summed across the investor's filers"),
+  optionRowsCount: countInt.nullable().optional().describe("Put/call and PRN rows of the current 13F, stored and never counted as holdings"),
 });
 
 export const BigInvestorItem = z.strictObject({
@@ -256,6 +306,11 @@ export const BigInvestorItem = z.strictObject({
     .nullable()
     .describe("Open stake: last structured 13D/13G filing at or above 5%"),
   f13: z.strictObject({ period: etDate("Period of report"), shares: z.string(), valueUsd: usd("Reported value") }).nullable().describe("Holding in the latest 13F"),
+  change: z
+    .strictObject({ period: etDate("Quarter end"), previousPeriod: etDate("Previous quarter end").nullable(), kind: kindText, sharesChange: z.string().nullable(), sharesChangePct: z.string().nullable(), splitRatio: z.string().nullable() })
+    .nullable()
+    .optional()
+    .describe("This issuer's change in the investor's current quarter"),
   trades: z.array(TradeItem),
 });
 
@@ -308,10 +363,40 @@ export const StatusResponse = z.strictObject({
       unresolvedCusips: z.number().int(),
       unresolvedExclusions: z.number().int(),
       parseErrors: z.number().int().describe("Filer filings stored as a parse error"),
+      f13: z
+        .strictObject({ wavePeriod: etDate("Newest quarter whose 13F deadline is in the last 120 days or ahead"), deadline: etDate("Its deadline"), complete: countInt, waiting: countInt, filersMissing: countInt })
+        .nullable()
+        .optional()
+        .describe("The current 13F filing wave"),
     })
     .describe("Followed investors: counts only"),
 });
 
+export const InvestorChangesResponse = z.strictObject({
+  investor: z.strictObject({ slug: z.string(), displayName: z.string() }),
+  f13Period: F13PeriodItem.nullable(),
+  changes: ChangesItem.extend({ itemsMatching: countInt.describe("Items of the period matching `kinds`, before `limit`") }).nullable().describe("Null when the period has no diff (no_previous, waiting). counts and itemsTotal are for the whole period"),
+  availablePeriods: z.array(z.string()).describe("Stored quarters, newest first"),
+});
+
+export const AllChangesResponse = z.strictObject({
+  period: etDate("Quarter end").nullable(),
+  previousPeriod: etDate("Previous quarter end").nullable(),
+  investors: z.array(
+    z.strictObject({
+      slug: z.string(),
+      displayName: z.string(),
+      status: z.string().describe("complete, waiting, filer_missing, no_previous, or not_on_file when the investor has no such quarter"),
+      counts: ChangeCounts.nullable(),
+      itemsMatching: countInt,
+      items: z.array(ChangeItem),
+    }),
+  ),
+});
+
+export type ChangeItem = z.infer<typeof ChangeItem>;
+export type InvestorChangesResponse = z.infer<typeof InvestorChangesResponse>;
+export type AllChangesResponse = z.infer<typeof AllChangesResponse>;
 export type InvestorsResponse = z.infer<typeof InvestorsResponse>;
 export type InvestorResponse = z.infer<typeof InvestorResponse>;
 export type BigInvestorItem = z.infer<typeof BigInvestorItem>;

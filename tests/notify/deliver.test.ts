@@ -310,3 +310,43 @@ describe("followed-investor stake rows (13D/13G)", () => {
     expect(status(db).map((s) => [s.status, s.digest])).toEqual([["sent", 0], ["held", 1]]);
   });
 });
+
+describe("13F summary rows (kind f13)", () => {
+  function holdF13(db: Db, o: { title: string; digest?: 0 | 1; createdAt?: string }): number {
+    const payload = { title: o.title, body: "body", url: "https://www.sec.gov/x", priority: 0 };
+    return db
+      .prepare(
+        `INSERT INTO notification_log (kind, dedup_key, status, priority, digest, payload_json, created_at, f13_investor_id, f13_period)
+         VALUES ('f13', ?, 'held', 0, ?, ?, ?, NULL, '2026-09-30')`,
+      )
+      .run(`f13:sum:${++seq}`, o.digest ?? 0, JSON.stringify(payload), o.createdAt ?? "2026-11-26T15:00:00Z").lastInsertRowid as number;
+  }
+
+  it("a digest-mode row waits for the summary time and goes out inside the digest", async () => {
+    const db = setup({ digest: 0 });
+    holdF13(db, { title: "Pershing Square · 13F Q3 2026 · 1 new", digest: 1, createdAt: NOON_ET });
+    expect((await run(db, "2026-11-27T18:00:00Z")).sent).toBe(0);
+    expect(status(db)[0]).toMatchObject({ status: "held", digest: 1 });
+    const r = await run(db, "2026-11-28T14:00:00Z"); // 09:00 ET next day
+    expect(r.sent).toBe(1);
+    expect(fake.requests.map((q) => q.form?.title)).toEqual([expect.stringContaining("digest")]);
+    expect(status(db).map((s) => s.status)).toEqual(["sent", "sent"]);
+  });
+
+  it("a push-mode row is held in quiet hours and counts against the shared daily cap", async () => {
+    const db = setup({ daily_cap: 1, digest: 0, quiet_start: "22:00", quiet_end: "07:00" });
+    holdF13(db, { title: "Pershing Square · 13F Q3 2026 · 1 new" });
+    expect((await run(db, "2026-11-27T04:00:00Z")).sent).toBe(0); // 23:00 ET
+    hold(db, { kind: "signal" });
+    expect((await run(db, NOON_ET)).sent).toBe(1); // the f13 row took the day's one slot
+    expect(status(db).map((s) => [s.status, s.digest])).toEqual([["sent", 0], ["held", 1]]);
+  });
+
+  it("a row stuck in 'sending' goes back to held (at-least-once)", async () => {
+    const db = setup({ digest: 0 });
+    const id = holdF13(db, { title: "x" });
+    db.prepare("UPDATE notification_log SET status = 'sending' WHERE id = ?").run(id);
+    expect(releaseSending(db)).toBe(1);
+    expect(status(db)[0].status).toBe("held");
+  });
+});

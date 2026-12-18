@@ -337,6 +337,7 @@ export function startScheduler(db: Database.Database, config: Config): Scheduler
     urls,
     pollOptions: {
       maxAgeDays: config.ALERT_MAX_AGE_DAYS,
+      notify13f: { mock: config.DATA_MODE !== "live" },
       enrich: buildEnricher(db, config, getSecClient(config), urls.dataUrl) ?? undefined,
     },
     deliver: () => deliverOnce(db, config, () => scheduler.holdsLock),

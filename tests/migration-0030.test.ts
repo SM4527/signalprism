@@ -15,6 +15,7 @@ it("creates the retention columns and the B3-B5 tables on a fresh database", () 
   expect(columns(db, "f13_period")).toEqual([
     "investor_id", "period", "status", "deadline", "expected_filers_json", "completed_at", "total_value_usd", "summary_sent_at", "corrected_at", "version", "flags_json",
     "completed_via", "evaluated_on", "diff_final", // 0032
+    "summary_items_json", // 0033
   ]);
   expect(columns(db, "f13_position")).toEqual([
     "investor_id", "period", "cusip", "cusip6", "issuer_cik", "name_of_issuer", "title_of_class", "shares", "value_usd", "pct_of_portfolio", "sources_json",

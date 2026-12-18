@@ -94,6 +94,13 @@ exports[`/api/mcp/signals source and the added fields > shape snapshot (a badged
 
 exports[`/api/mcp/status investors > counts only, camelCase, lastPollAt in the as_of format or null 1`] = `
 {
+  "f13": {
+    "complete": "number",
+    "deadline": "string",
+    "filersMissing": "number",
+    "waiting": "number",
+    "wavePeriod": "string",
+  },
   "followed": "number",
   "lastPollAt": "null",
   "parseErrors": "number",
@@ -106,6 +113,14 @@ exports[`/api/mcp/ticker: investors and followed-only issuers > shape snapshot 1
 {
   "investors": [
     {
+      "change": {
+        "kind": "string",
+        "period": "string",
+        "previousPeriod": "string",
+        "sharesChange": "string",
+        "sharesChangePct": "null",
+        "splitRatio": "null",
+      },
       "displayName": "string",
       "excluded": "boolean",
       "f13": {
@@ -145,6 +160,100 @@ exports[`/api/mcp/ticker: investors and followed-only issuers > shape snapshot 1
 exports[`GET /api/mcp/investor/[slug] > shape snapshot 1`] = `
 {
   "asOf": "string",
+  "changes": {
+    "correctedAt": "null",
+    "counts": {
+      "added": "number",
+      "exited": "number",
+      "new": "number",
+      "notReported": "number",
+      "trimmed": "number",
+      "unchanged": "number",
+    },
+    "final": "boolean",
+    "items": [
+      {
+        "amended": "boolean",
+        "cusip": "string",
+        "excluded": "boolean",
+        "kind": "string",
+        "name": "string",
+        "note": "string",
+        "pctOfPortfolioNow": "null",
+        "pctOfPortfolioPrev": "string",
+        "previousCusip": "null",
+        "sharesChange": "string",
+        "sharesChangePct": "null",
+        "sharesNow": "null",
+        "sharesPrev": "string",
+        "splitRatio": "null",
+        "ticker": "string",
+        "valueUsdNow": "null",
+        "valueUsdPrev": "string",
+      },
+      {
+        "amended": "boolean",
+        "cusip": "string",
+        "excluded": "boolean",
+        "kind": "string",
+        "name": "string",
+        "note": "string",
+        "pctOfPortfolioNow": "string",
+        "pctOfPortfolioPrev": "null",
+        "previousCusip": "null",
+        "sharesChange": "string",
+        "sharesChangePct": "null",
+        "sharesNow": "string",
+        "sharesPrev": "null",
+        "splitRatio": "null",
+        "ticker": "null",
+        "valueUsdNow": "string",
+        "valueUsdPrev": "null",
+      },
+      {
+        "amended": "boolean",
+        "cusip": "string",
+        "excluded": "boolean",
+        "kind": "string",
+        "name": "string",
+        "note": "string",
+        "pctOfPortfolioNow": "string",
+        "pctOfPortfolioPrev": "null",
+        "previousCusip": "null",
+        "sharesChange": "string",
+        "sharesChangePct": "null",
+        "sharesNow": "string",
+        "sharesPrev": "null",
+        "splitRatio": "null",
+        "ticker": "string",
+        "valueUsdNow": "string",
+        "valueUsdPrev": "null",
+      },
+      {
+        "amended": "boolean",
+        "cusip": "string",
+        "excluded": "boolean",
+        "kind": "string",
+        "name": "string",
+        "note": "string",
+        "pctOfPortfolioNow": "string",
+        "pctOfPortfolioPrev": "string",
+        "previousCusip": "null",
+        "sharesChange": "string",
+        "sharesChangePct": "string",
+        "sharesNow": "string",
+        "sharesPrev": "string",
+        "splitRatio": "null",
+        "ticker": "string",
+        "valueUsdNow": "string",
+        "valueUsdPrev": "string",
+      },
+    ],
+    "itemsTotal": "number",
+    "period": "string",
+    "previousPeriod": "string",
+    "summarySentAt": "null",
+  },
   "displayName": "string",
   "enabled": "boolean",
   "excludedIssuers": [
@@ -184,12 +293,27 @@ exports[`GET /api/mcp/investor/[slug] > shape snapshot 1`] = `
     "period": "string",
     "totalValueUsd": "string",
   },
+  "f13Period": {
+    "deadline": "string",
+    "filers": [
+      {
+        "accession": "string",
+        "cik": "string",
+        "label": "string",
+        "state": "string",
+      },
+    ],
+    "period": "string",
+    "previousPeriod": "string",
+    "status": "string",
+  },
   "filers": [
     {
       "cik": "string",
       "label": "string",
     },
   ],
+  "optionRowsCount": "number",
   "slug": "string",
   "stakes": [
     {
@@ -197,6 +321,7 @@ exports[`GET /api/mcp/investor/[slug] > shape snapshot 1`] = `
       "eventDate": "string",
       "excluded": "boolean",
       "filedAt": "string",
+      "filerCik": "string",
       "formType": "string",
       "isLegacy": "boolean",
       "issuer": {
@@ -247,6 +372,15 @@ exports[`GET /api/mcp/investors > shape snapshot 1`] = `
     {
       "displayName": "string",
       "enabled": "boolean",
+      "filerIssues": [
+        {
+          "detail": "string",
+          "filerCik": "string",
+          "kind": "string",
+          "label": "string",
+          "period": "string",
+        },
+      ],
       "filers": [
         {
           "cik": "string",
@@ -258,6 +392,19 @@ exports[`GET /api/mcp/investors > shape snapshot 1`] = `
         "filedAt": "string",
         "period": "string",
       },
+      "latestChanges": {
+        "counts": {
+          "added": "number",
+          "exited": "number",
+          "new": "number",
+          "notReported": "number",
+          "trimmed": "number",
+          "unchanged": "number",
+        },
+        "final": "boolean",
+        "period": "string",
+        "previousPeriod": "string",
+      },
       "openStakes": "number",
       "recent": {
         "stakes": [
@@ -266,6 +413,7 @@ exports[`GET /api/mcp/investors > shape snapshot 1`] = `
             "eventDate": "string",
             "excluded": "boolean",
             "filedAt": "string",
+            "filerCik": "string",
             "formType": "string",
             "isLegacy": "boolean",
             "issuer": {

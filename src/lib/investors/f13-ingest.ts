@@ -5,6 +5,7 @@ import { parseF13InfoTable, parseF13Primary, type F13Holding, type F13Row } from
 import { saveFilerParseError } from "../store/filings.ts";
 import { resolveCusips, type ResolveCounts } from "./cusip.ts";
 import { refreshF13 } from "./f13-changes.ts";
+import { affectedPeriods, queueF13Notifications } from "./f13-summary.ts";
 import type { CompletedVia } from "./f13-status.ts";
 import { padCik } from "./match.ts";
 
@@ -19,6 +20,8 @@ export interface F13Input {
   infoTableXml: string | null;
   /** How a period that becomes complete through this filing is recorded. Default `poll`. */
   via?: CompletedVia;
+  /** Live poll only: queue the quarter summary/correction this filing may complete. Absent for backfill and the sample seed. */
+  notify?: { mock: boolean };
 }
 
 export type F13Result =
@@ -97,11 +100,16 @@ export function ingestF13Filing(db: Database.Database, input: F13Input, now: Dat
     // Positions, statuses, changes and the latest flags of this period (and the quarter after it) only. Nothing else:
     // a backfilled older period changes no alert and no cursor.
     const opts = { via: input.via ?? "poll", now };
+    const notify = input.notify
+      ? { mock: input.notify.mock, trigger: "poll" as const, cause: { accession: input.accession, filedAt: input.filedAt, period: p.period } }
+      : undefined;
     refreshF13(db, input.investorId, p.period, opts);
     const isLatest = db.prepare("SELECT is_latest FROM f13_filing WHERE id = ?").pluck().get(id) === 1;
     const counts = isLatest ? resolveCusips(db, holdings, now) : { resolved: 0, unresolved: 0 };
     // A fresh CUSIP resolution changes `issuer_cik` (a snapshot on the positions): one more pass.
-    if (counts.resolved > 0) refreshF13(db, input.investorId, p.period, opts);
+    // A resolution can mark an issuer excluded, so a summary is queued only from the final state (never before it).
+    if (counts.resolved > 0) refreshF13(db, input.investorId, p.period, { ...opts, notify });
+    else if (notify) queueF13Notifications(db, input.investorId, notify, now, affectedPeriods(p.period));
     return { status: "stored", f13FilingId: id, applied, isLatest, ...counts };
   })();
 }

@@ -11,7 +11,7 @@ export async function register() {
   const db = getDb(config.DB_PATH);
   // Only an empty mock database is marked as a sample build; a mock-mode file with filings in it is left unmarked.
   if (config.DATA_MODE === "mock" && db.prepare("SELECT count(*) FROM filing").pluck().get() === 0) markSampleDb(db);
-  seedDefaults(db, config.PUSH_PORTFOLIO_HINT, config.INVESTOR_F4_MIN_VALUE, config.INVESTOR_13G_MODE);
+  seedDefaults(db, config.PUSH_PORTFOLIO_HINT, config.INVESTOR_F4_MIN_VALUE, config.INVESTOR_13G_MODE, config.INVESTOR_13F_SUMMARY_MODE);
   const { reclassifyPlanBuys } = await import("@/lib/signals/reclassify");
   const reclassified = reclassifyPlanBuys(db, new Date().toISOString().slice(0, 10));
   if (reclassified > 0) console.log(`[startup] reclassified plan buys in ${reclassified} filings`);
