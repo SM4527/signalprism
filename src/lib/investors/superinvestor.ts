@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 import type Database from "better-sqlite3";
 import { addDays } from "../signals/dates.ts";
 import { isExcluded } from "./excluded.ts";
-import { LATEST_13F_IDS_SQL } from "./latest13f.ts";
+import { CURRENT_13F_FILING_IDS_SQL, holdingRows } from "./f13-holdings.ts";
 import { chainLatest, loadChainStakes } from "./stake-chain.ts";
 
 /** A 13F counts when its period ended no more than this many days before the signal's transaction date. */
@@ -38,7 +38,7 @@ export function superinvestorBasis(db: Database.Database, issuerCik: string, txn
        JOIN investor i ON i.id = f.investor_id
        JOIN f13_holding h ON h.f13_filing_id = f.id
        JOIN cusip_map m ON m.cusip6 = h.cusip6
-       WHERE f.id IN (${LATEST_13F_IDS_SQL}) AND i.enabled = 1 AND m.issuer_cik = ?
+       WHERE f.id IN (${CURRENT_13F_FILING_IDS_SQL}) AND ${holdingRows("h")} AND i.enabled = 1 AND m.issuer_cik = ?
          AND f.period_of_report <= ? AND f.period_of_report >= ?`,
     )
     .all(issuerCik, txnDate, earliest) as { id: number; name: string; period: string }[];

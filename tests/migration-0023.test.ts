@@ -13,9 +13,11 @@ it("creates the 13F tables and the new columns on a fresh database", () => {
   migrate(db);
   expect(columns(db, "f13_filing")).toEqual([
     "id", "accession_no", "investor_id", "filer_cik", "period_of_report", "filed_at", "amendment_type", "applied", "is_latest",
-    "total_value_usd", "row_count", "doc_url", "created_at",
+    "total_value_usd", "row_count", "doc_url", "created_at", "amendment_no", "report_type", "other_managers_json", "superseded_by", "parse_warning",
   ]);
-  expect(columns(db, "f13_holding")).toEqual(["id", "f13_filing_id", "cusip", "cusip6", "name_of_issuer", "title_of_class", "value_usd", "shares"]);
+  expect(columns(db, "f13_holding")).toEqual([
+    "id", "f13_filing_id", "cusip", "cusip6", "name_of_issuer", "title_of_class", "value_usd", "shares", "put_call", "ssh_prn_type",
+  ]);
   expect(columns(db, "filer_filing_deferred")).toEqual(expect.arrayContaining(["report_date", "processed_at"]));
   expect(columns(db, "signal")).toContain("superinvestor_json");
   db.prepare("INSERT INTO investor (slug, display_name, created_at) VALUES ('a', 'A', 't')").run();

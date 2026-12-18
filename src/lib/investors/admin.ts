@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { FormError } from "../form-action.ts";
 import { previewPin, setManualCusip, unresolvedCusips, type PinPreview } from "./cusip.ts";
+import { recomputeF13Positions } from "./f13-positions.ts";
 import { recomputeLatest13f } from "./latest13f.ts";
 import { looksLikeCusip, resolveExclusions } from "./seed.ts";
 
@@ -91,6 +92,7 @@ export function updateInvestor(db: Database.Database, input: InvestorInput): voi
     }
     // A removed or added filer can change which 13F is the investor's latest.
     recomputeLatest13f(db, row.id);
+    recomputeF13Positions(db, row.id);
   })();
 }
 

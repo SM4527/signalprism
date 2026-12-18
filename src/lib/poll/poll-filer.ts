@@ -1,11 +1,12 @@
 import type Database from "better-sqlite3";
 import { ingestFiling } from "../ingest.ts";
+import { fetchF13Docs } from "../investors/f13-fetch.ts";
 import { ingestF13Filing } from "../investors/f13-ingest.ts";
 import { ingestStakeFiling } from "../investors/stake-ingest.ts";
 import { parseForm4 } from "../sec/form4-parser.ts";
 import { SecPaused, type SecClient } from "../sec/client.ts";
 import { filerEntries, form4Url, submissionsUrl } from "../sec/submissions.ts";
-import { F13_MIN_PERIOD, indexFileNames, infoTableCandidates, isF13InfoTable, parseF13Primary } from "../sec/f13-parser.ts";
+import { F13_MIN_PERIOD } from "../sec/f13-parser.ts";
 import { isLegacyStakeForm, isStakeForm } from "../sec/sched13-parser.ts";
 import { addDays, monthsBefore } from "../signals/dates.ts";
 import { saveFilerParseError } from "../store/filings.ts";
@@ -183,8 +184,6 @@ async function pollStakes(
   return lastError;
 }
 
-const archiveDir = (base: string, cik: string, accession: string) => `${base}/Archives/edgar/data/${Number(cik)}/${accession.replaceAll("-", "")}`;
-
 /**
  * The 13F-HR and 13F-HR/A filings on a filer's list, newest period only. The period comes from the list (`reportDate`),
  * so every filing of an older period (or one before 2022-12-31, or one without a period) is marked processed without a
@@ -215,29 +214,10 @@ async function pollF13s(
       processed.run(stamp, e.accession);
       continue;
     }
-    const dir = archiveDir(urls.archivesUrl, filerCik, e.accession);
     let primaryXml: string;
     let infoTableXml: string | null = null;
     try {
-      if (!e.doc) throw new Error("no XML document");
-      primaryXml = await client.get(`${dir}/${e.doc}`);
-      const primary = parseF13Primary(primaryXml);
-      if (primary.ok && primary.primary.amendmentType !== "NEW HOLDINGS") {
-        let names: string[] = [];
-        const listing = await client.get(`${dir}/index.json`);
-        try {
-          names = indexFileNames(listing);
-        } catch {
-          // Surprise shape: no candidates, recorded as no_info_table.
-        }
-        for (const name of infoTableCandidates(names)) {
-          const body = await client.get(`${dir}/${name}`);
-          if (isF13InfoTable(body)) {
-            infoTableXml = body;
-            break;
-          }
-        }
-      }
+      ({ primaryXml, infoTableXml } = await fetchF13Docs(client, urls, filerCik, e.accession, e.doc));
     } catch (err) {
       if (err instanceof SecPaused) throw err;
       counts.errors++;

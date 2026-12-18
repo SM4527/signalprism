@@ -40,12 +40,30 @@ export interface F13Holding {
   shares: string;
 }
 
+/** One information-table row, aggregated per (cusip, putCall, sshPrnType). Every row is stored; see `isHolding`. */
+export interface F13Row extends F13Holding {
+  putCall: "Put" | "Call" | null;
+  /** Upper case: `SH` (shares) or `PRN` (principal amount). */
+  sshPrnType: string;
+}
+
+/** The one definition of a holding: an `SH` row without put/call. Everything else is stored but never counted. */
+export const isHolding = (r: { putCall: string | null; sshPrnType: string }): boolean => r.sshPrnType === "SH" && r.putCall === null;
+
+/** The same definition for SQL on `f13_holding` (column names; prefix them with an alias when joining). */
+export const HOLDING_SQL = "ssh_prn_type = 'SH' AND put_call IS NULL";
+
 export interface F13Table {
+  /** Every row, aggregated per (cusip, putCall, sshPrnType). */
+  rows: F13Row[];
+  /** The holdings (`isHolding` rows). */
   holdings: F13Holding[];
   /** Rows kept (SH, no putCall), before aggregation. */
   shRows: number;
-  /** Rows skipped: a put/call row, or a PRN (or other) amount type. */
+  /** Rows that are not holdings: a put/call row, a PRN (or other) amount type, or a row skipped for an unknown putCall. */
   skippedRows: number;
+  /** Rows skipped because `putCall` was neither Put nor Call: not stored, never a holding (a warning on the filing). */
+  unknownPutCallRows: number;
 }
 
 export type ParseF13PrimaryResult = { ok: true; primary: F13Primary } | { ok: false; error: string };
@@ -154,43 +172,55 @@ export function isF13InfoTable(source: string): boolean {
 }
 
 /**
- * Parse the information table. Holdings = rows with `SH` and no `putCall`, aggregated per 9-character CUSIP (several
- * sub-managers or discretion types); put/call and PRN rows are skipped. One malformed row fails the whole table.
+ * Parse the information table. Every row is kept, aggregated per (9-character CUSIP, put/call, SH/PRN) (several
+ * sub-managers or discretion types); holdings = the `SH` rows without `putCall` (`isHolding`). One malformed row fails
+ * the whole table, except a row whose `putCall` is neither Put nor Call: it is skipped (not stored) and counted.
  */
 export function parseF13InfoTable(source: string): ParseF13TableResult {
   try {
     if (XMLValidator.validate(source) !== true) return { ok: false, error: "malformed_xml" };
     const parsed = tableDoc.safeParse(xml.parse(source));
     if (!parsed.success) return { ok: false, error: "schema" };
-    const byCusip = new Map<string, F13Holding & { _v: Decimal; _s: Decimal }>();
+    const byKey = new Map<string, F13Row & { _v: Decimal; _s: Decimal }>();
     let shRows = 0;
     let skippedRows = 0;
+    let unknownPutCallRows = 0;
     for (const r of parsed.data.informationTable.infoTable ?? []) {
       const cusip = r.cusip.trim().toUpperCase();
       if (!/^[0-9A-Z]{9}$/.test(cusip)) return { ok: false, error: "cusip" };
       if (!digits(r.value) || !digits(r.shrsOrPrnAmt.sshPrnamt)) return { ok: false, error: "number" };
-      if (r.putCall?.trim() || r.shrsOrPrnAmt.sshPrnamtType.trim().toUpperCase() !== "SH") {
+      const rawPutCall = r.putCall?.trim().toUpperCase();
+      if (rawPutCall && rawPutCall !== "PUT" && rawPutCall !== "CALL") {
+        unknownPutCallRows++;
         skippedRows++;
         continue;
       }
-      shRows++;
-      const cur = byCusip.get(cusip);
+      const putCall = rawPutCall ? (rawPutCall === "PUT" ? "Put" : "Call") : null;
+      const sshPrnType = r.shrsOrPrnAmt.sshPrnamtType.trim().toUpperCase();
+      if (!sshPrnType) return { ok: false, error: "number" };
+      if (isHolding({ putCall, sshPrnType })) shRows++;
+      else skippedRows++;
+      const key = `${cusip}|${putCall ?? ""}|${sshPrnType}`;
+      const cur = byKey.get(key);
       const value = new Decimal(r.value.trim());
       const shares = new Decimal(r.shrsOrPrnAmt.sshPrnamt.trim());
       if (cur) {
         cur._v = cur._v.plus(value);
         cur._s = cur._s.plus(shares);
       } else {
-        byCusip.set(cusip, {
+        byKey.set(key, {
           cusip, cusip6: cusip.slice(0, 6), nameOfIssuer: r.nameOfIssuer, titleOfClass: r.titleOfClass?.trim() || null,
-          valueUsd: "", shares: "", _v: value, _s: shares,
+          valueUsd: "", shares: "", putCall, sshPrnType, _v: value, _s: shares,
         });
       }
     }
-    const holdings = [...byCusip.values()]
+    const rows = [...byKey.values()]
       .map(({ _v, _s, ...h }) => ({ ...h, valueUsd: _v.toFixed(0), shares: _s.toFixed(0) }))
-      .sort((a, b) => new Decimal(b.valueUsd).cmp(a.valueUsd) || a.cusip.localeCompare(b.cusip));
-    return { ok: true, table: { holdings, shRows, skippedRows } };
+      .sort((a, b) => new Decimal(b.valueUsd).cmp(a.valueUsd) || a.cusip.localeCompare(b.cusip) || (a.putCall ?? "").localeCompare(b.putCall ?? "") || a.sshPrnType.localeCompare(b.sshPrnType));
+    const holdings = rows.filter(isHolding).map((r) => ({
+      cusip: r.cusip, cusip6: r.cusip6, nameOfIssuer: r.nameOfIssuer, titleOfClass: r.titleOfClass, valueUsd: r.valueUsd, shares: r.shares,
+    }));
+    return { ok: true, table: { rows, holdings, shRows, skippedRows, unknownPutCallRows } };
   } catch {
     return { ok: false, error: "schema" };
   }

@@ -1,0 +1,262 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { recomputeF13Positions } from "@/lib/investors/f13-positions";
+import { BackfillUsageError, backfillF13Period, type BackfillOptions } from "@/lib/investors/f13-backfill";
+import { getInvestor, investorsForIssuer, listInvestors, listUnresolvedCusips } from "@/lib/queries/investors";
+import { pollAll } from "@/lib/poll/poll-all";
+import { ACTIVIST_CIK, f13Xml, investorId, notifications, setupInvestorDb } from "./helpers";
+import { FakeSec, NOW_ISO, testClient } from "../poll/fake-sec";
+
+const fake = new FakeSec();
+beforeAll(() => fake.start());
+afterAll(() => fake.stop());
+const NOW = new Date(NOW_ISO);
+const LIST = `/submissions/CIK${ACTIVIST_CIK}.json`;
+type Db = ReturnType<typeof setupInvestorDb>;
+
+interface Entry { accession: string; filedAt: string; form: "13F-HR" | "13F-HR/A"; period: string; dir: string }
+const E = {
+  q2: { accession: "0009990088-26-000002", filedAt: "2026-08-14", form: "13F-HR", period: "2026-06-30", dir: "synthetic_hr_older_period" },
+  q2r: { accession: "0009990088-26-000007", filedAt: "2026-09-02", form: "13F-HR/A", period: "2026-06-30", dir: "synthetic_hra_restatement" },
+  q2n: { accession: "0009990088-26-000008", filedAt: "2026-09-10", form: "13F-HR/A", period: "2026-06-30", dir: "synthetic_hra_new_holdings" },
+  q3: { accession: "0009990088-26-000004", filedAt: "2026-11-14", form: "13F-HR", period: "2026-09-30", dir: "synthetic_hr_mixed" },
+} satisfies Record<string, Entry>;
+const dir = (a: string) => `/Archives/edgar/data/9999001/${a.replaceAll("-", "")}`;
+
+function setup() {
+  fake.rules = [];
+  fake.requests = [];
+  fake.bodies.clear();
+  return setupInvestorDb();
+}
+
+/** The filer's list with these 13F entries (with `reportDate`) on top of the sample list, and each filing's documents. */
+function serve(entries: Entry[]) {
+  const l = JSON.parse(readFileSync(join(process.cwd(), "tests", "fixtures", "submissions", "CIK0009999001.json"), "utf8"));
+  const r = l.filings.recent;
+  r.reportDate = Array(r.accessionNumber.length).fill("");
+  r.accessionNumber.unshift(...entries.map((e) => e.accession));
+  r.filingDate.unshift(...entries.map((e) => e.filedAt));
+  r.form.unshift(...entries.map((e) => e.form));
+  r.primaryDocument.unshift(...entries.map(() => "xslForm13F_X02/primary_doc.xml"));
+  r.reportDate.unshift(...entries.map((e) => e.period));
+  fake.bodies.set(LIST, JSON.stringify(l));
+  for (const e of entries) {
+    const d = dir(e.accession);
+    const dated = (x: string) => x.replace(/\d{2}-\d{2}-\d{4}/g, `${e.period.slice(5, 7)}-${e.period.slice(8, 10)}-${e.period.slice(0, 4)}`);
+    fake.bodies.set(`${d}/primary_doc.xml`, dated(f13Xml(e.dir, "primary_doc.xml")));
+    fake.bodies.set(`${d}/infotable.xml`, f13Xml(e.dir, "infotable.xml"));
+    fake.bodies.set(`${d}/index.json`, JSON.stringify({ directory: { item: [{ name: "primary_doc.xml" }, { name: "infotable.xml" }, { name: `${e.accession}-index.htm` }] } }));
+  }
+}
+
+const urls = () => fake.urls;
+async function run(db: Db, opts: Partial<BackfillOptions> & { period: string }) {
+  const { client } = testClient();
+  const lines: string[] = [];
+  const counts = await backfillF13Period(db, client, urls(), { refetch: false, dryRun: false, ...opts }, NOW, (l) => lines.push(l));
+  return { counts, lines, text: lines.join("\n") };
+}
+const paths = () => fake.requests.map((r) => r.path.replace("/Archives/edgar/data/9999001/", ""));
+const acc = (e: Entry) => e.accession.replaceAll("-", "");
+async function livePoll(db: Db) {
+  const { client } = testClient();
+  const r = await pollAll(db, client, fake.urls, NOW);
+  if (r === "paused") throw new Error("paused");
+}
+
+/** What live polling and the alerts hang on, plus what the readers show. */
+function live(db: Db) {
+  const issuers = db.prepare("SELECT DISTINCT issuer_cik FROM cusip_map ORDER BY issuer_cik").pluck().all() as string[];
+  return {
+    cursors: db.prepare("SELECT * FROM filer_cursor ORDER BY filer_cik").all(),
+    deferred: db.prepare("SELECT * FROM filer_filing_deferred ORDER BY accession_no").all(),
+    fetchFailures: db.prepare("SELECT * FROM fetch_failure").all(),
+    notifications: notifications(db),
+    latest: db.prepare("SELECT accession_no, is_latest FROM f13_filing WHERE is_latest = 1").all(),
+    detail: getInvestor(db, "sample-activist"),
+    list: listInvestors(db),
+    cards: issuers.map((c) => investorsForIssuer(db, c)),
+    unresolved: listUnresolvedCusips(db, { includeDismissed: true }),
+    signals: db.prepare("SELECT id, score, superinvestor_json FROM signal ORDER BY id").all(),
+  };
+}
+const stored = (db: Db) => db.prepare("SELECT accession_no AS a, period_of_report AS period, applied, is_latest AS latest FROM f13_filing ORDER BY filed_at, id").all();
+const rowCount = (db: Db) => db.prepare("SELECT count(*) FROM f13_holding").pluck().get() as number;
+const writes = (db: Db) => ({
+  filings: db.prepare("SELECT * FROM f13_filing ORDER BY id").all(),
+  holdings: rowCount(db),
+  positions: db.prepare("SELECT count(*) FROM f13_position").pluck().get(),
+  periods: db.prepare("SELECT * FROM f13_period").all(),
+  errors: db.prepare("SELECT count(*) FROM filer_parse_error").pluck().get(),
+});
+
+describe("backfill:13f", () => {
+  it("stores an older period after Q3 is live: the readers, flags, cursors, queue and alerts are exactly as they were", async () => {
+    const db = setup();
+    serve([E.q3]);
+    await livePoll(db);
+    const before = live(db);
+    expect(before.detail?.f13?.period).toBe("2026-09-30");
+    serve([E.q2, E.q3]);
+    fake.requests = [];
+    const r = await run(db, { period: "2026-06-30" });
+    expect(r.counts).toMatchObject({ filers: 1, stored: 1, errors: 0, differences: 0 });
+    expect(paths()).toEqual([LIST, `${acc(E.q2)}/primary_doc.xml`, `${acc(E.q2)}/index.json`, `${acc(E.q2)}/infotable.xml`]);
+    expect(stored(db)).toEqual([
+      { a: E.q2.accession, period: "2026-06-30", applied: 1, latest: 0 },
+      { a: E.q3.accession, period: "2026-09-30", applied: 1, latest: 1 },
+    ]);
+    expect(db.prepare("SELECT count(*) FROM f13_position WHERE period = '2026-06-30'").pluck().get()).toBeGreaterThan(0);
+    expect(live(db)).toEqual(before);
+    expect(notifications(db)).toEqual([]);
+  });
+
+  it("is idempotent: a second run reads only the list and stores nothing", async () => {
+    const db = setup();
+    serve([E.q2]);
+    await run(db, { period: "2026-06-30" });
+    const snap = writes(db);
+    fake.requests = [];
+    const r = await run(db, { period: "2026-06-30" });
+    expect(r.counts).toMatchObject({ stored: 0, alreadyStored: 1 });
+    expect(paths()).toEqual([LIST]);
+    expect(writes(db)).toEqual(snap);
+  });
+
+  it("fetches a period's filings oldest first, stores NEW HOLDINGS as metadata (applied = 0) with one request, and the RESTATEMENT replaces", async () => {
+    const db = setup();
+    serve([E.q2n, E.q2r, E.q2]);
+    const r = await run(db, { period: "2026-06-30" });
+    expect(r.counts.stored).toBe(3);
+    expect(paths().filter((p) => p !== LIST)).toEqual([
+      ...["primary_doc.xml", "index.json", "infotable.xml"].map((f) => `${acc(E.q2)}/${f}`),
+      ...["primary_doc.xml", "index.json", "infotable.xml"].map((f) => `${acc(E.q2r)}/${f}`),
+      `${acc(E.q2n)}/primary_doc.xml`,
+    ]);
+    expect(stored(db).map((f) => [(f as { a: string }).a, (f as { applied: number }).applied])).toEqual([[E.q2.accession, 1], [E.q2r.accession, 1], [E.q2n.accession, 0]]);
+    expect(db.prepare("SELECT count(*) FROM f13_holding WHERE f13_filing_id = (SELECT id FROM f13_filing WHERE accession_no = ?)").pluck().get(E.q2n.accession)).toBe(0);
+    expect(r.text).toContain("NEW HOLDINGS, not applied");
+  });
+
+  it("--dry-run reads and prints but writes nothing", async () => {
+    const db = setup();
+    serve([E.q2, E.q2r]);
+    const snap = writes(db);
+    const r = await run(db, { period: "2026-06-30", dryRun: true });
+    expect(r.counts).toMatchObject({ stored: 2, errors: 0 });
+    expect(r.text).toContain("would store");
+    expect(writes(db)).toEqual(snap);
+    expect(notifications(db)).toEqual([]);
+  });
+
+  it("a period that is not on the filer's list is reported, with no further request", async () => {
+    const db = setup();
+    serve([E.q3]);
+    const r = await run(db, { period: "2026-03-31" });
+    expect(r.counts).toMatchObject({ notOnList: 1, stored: 0, errors: 0 });
+    expect(r.text).toContain("no 13F-HR or 13F-HR/A for 2026-03-31");
+    expect(paths()).toEqual([LIST]);
+  });
+
+  it("a fetch failure stores nothing, records nothing and says to run again; a parse error is recorded like the poll does", async () => {
+    const db = setup();
+    serve([E.q2]);
+    fake.rules = [{ match: `${acc(E.q2)}/infotable.xml`, status: 404, times: 99 }] as typeof fake.rules;
+    const failed = await run(db, { period: "2026-06-30" });
+    expect(failed.counts.errors).toBe(1);
+    expect(failed.text).toContain("run again");
+    expect(db.prepare("SELECT count(*) FROM f13_filing").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT count(*) FROM fetch_failure").pluck().get()).toBe(0);
+    fake.rules = [];
+    fake.bodies.set(`${dir(E.q2.accession)}/infotable.xml`, f13Xml("synthetic_hr_bad_value", "infotable.xml"));
+    const bad = await run(db, { period: "2026-06-30" });
+    expect(bad.counts.errors).toBe(1);
+    expect(bad.text).toContain("parse error (number)");
+    expect(db.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(1);
+  });
+
+  it("the live poll still ignores an older period: after a backfill it asks only for the list", async () => {
+    const db = setup();
+    serve([E.q2, E.q3]);
+    await livePoll(db);
+    fake.requests = [];
+    await run(db, { period: "2026-06-30" });
+    fake.requests = [];
+    await livePoll(db);
+    expect(paths()).toEqual([LIST]);
+  });
+
+  it("rejects an unknown investor, a disabled one, and a period that is not a quarter end or is too old", async () => {
+    const db = setup();
+    serve([E.q2]);
+    await expect(run(db, { period: "2026-06-30", investorSlug: "nobody" })).rejects.toBeInstanceOf(BackfillUsageError);
+    db.prepare("UPDATE investor SET enabled = 0").run();
+    await expect(run(db, { period: "2026-06-30", investorSlug: "sample-activist" })).rejects.toThrow(/disabled/);
+    db.prepare("UPDATE investor SET enabled = 1").run();
+    await expect(run(db, { period: "2026-06-29" })).rejects.toThrow(/quarter end/);
+    await expect(run(db, { period: "2022-09-30" })).rejects.toThrow(/or later/);
+    expect(fake.requests).toEqual([]);
+    expect((await run(db, { period: "2026-06-30", investorSlug: "sample-activist" })).counts.filers).toBe(1);
+  });
+});
+
+describe("backfill:13f --refetch", () => {
+  /** A Q3 as 0.6.x stored it: SH rows only. */
+  async function legacy() {
+    const db = setup();
+    serve([E.q3]);
+    await run(db, { period: "2026-09-30" });
+    db.prepare("DELETE FROM f13_holding WHERE put_call IS NOT NULL OR ssh_prn_type <> 'SH'").run();
+    return db;
+  }
+  const holdingsOf = (db: Db) => db.prepare("SELECT cusip, shares, value_usd FROM f13_holding WHERE put_call IS NULL AND ssh_prn_type = 'SH' ORDER BY cusip").all();
+
+  it("adds the put/call and PRN rows 0.6.x skipped; the holdings come out identical", async () => {
+    const db = await legacy();
+    expect(rowCount(db)).toBe(5);
+    const holdings = holdingsOf(db);
+    const live0 = live(db);
+    fake.requests = [];
+    const r = await run(db, { period: "2026-09-30", refetch: true });
+    expect(r.counts).toMatchObject({ rowsAdded: 2, differences: 0, errors: 0, stored: 0 });
+    expect(rowCount(db)).toBe(7);
+    expect(holdingsOf(db)).toEqual(holdings);
+    expect(db.prepare("SELECT put_call, ssh_prn_type FROM f13_holding WHERE put_call IS NOT NULL OR ssh_prn_type <> 'SH' ORDER BY ssh_prn_type").all()).toEqual([{ put_call: null, ssh_prn_type: "PRN" }, { put_call: "Put", ssh_prn_type: "SH" }]);
+    expect(live(db)).toEqual(live0);
+    // Again: nothing left to add.
+    expect((await run(db, { period: "2026-09-30", refetch: true })).counts.rowsAdded).toBe(0);
+    expect(rowCount(db)).toBe(7);
+  });
+
+  it("--dry-run --refetch says what it would add and adds nothing", async () => {
+    const db = await legacy();
+    const r = await run(db, { period: "2026-09-30", refetch: true, dryRun: true });
+    expect(r.counts.rowsAdded).toBe(2);
+    expect(r.text).toContain("would be added");
+    expect(rowCount(db)).toBe(5);
+  });
+
+  it("a holdings difference is reported and the filing is left untouched", async () => {
+    const db = await legacy();
+    db.prepare("UPDATE f13_holding SET shares = '1' WHERE cusip = '096710107'").run();
+    recomputeF13Positions(db, investorId(db));
+    const snap = writes(db);
+    const r = await run(db, { period: "2026-09-30", refetch: true });
+    expect(r.counts).toMatchObject({ differences: 1, rowsAdded: 0 });
+    expect(r.text).toContain("HOLDINGS DIFFER");
+    expect(r.text).toContain("096710107: stored 1 sh");
+    expect(writes(db)).toEqual(snap);
+  });
+
+  it("NEW HOLDINGS filings are listed, not re-read", async () => {
+    const db = setup();
+    serve([E.q2n]);
+    await run(db, { period: "2026-06-30" });
+    fake.requests = [];
+    const r = await run(db, { period: "2026-06-30", refetch: true });
+    expect(r.text).toContain("NEW HOLDINGS (not applied until B4)");
+    expect(r.counts.rowsAdded).toBe(0);
+  });
+});

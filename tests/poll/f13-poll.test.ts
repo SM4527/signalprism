@@ -104,7 +104,7 @@ describe("13F polling", () => {
     ]);
   });
 
-  it("a newer period arrives later: only it is fetched, the older holdings are pruned, the filing rows stay", async () => {
+  it("a newer period arrives later: only it is fetched, the older period keeps its rows", async () => {
     const db = setup();
     serve([A.old26]);
     const { client } = testClient();
@@ -119,7 +119,7 @@ describe("13F polling", () => {
       { a: A.old26.accession, applied: 1, latest: 0, type: null },
       { a: A.q3.accession, applied: 1, latest: 1, type: null },
     ]);
-    expect(db.prepare("SELECT count(*) FROM f13_holding WHERE f13_filing_id = (SELECT id FROM f13_filing WHERE accession_no = ?)").pluck().get(A.old26.accession)).toBe(0);
+    expect(db.prepare("SELECT count(*) FROM f13_holding WHERE f13_filing_id = (SELECT id FROM f13_filing WHERE accession_no = ?)").pluck().get(A.old26.accession)).toBe(2);
   });
 
   it("the older period is never fetched when the newer one is already known (the first run on a long list)", async () => {

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { pickListedTicker } from "../enrich/price-ticker.ts";
-import { LATEST_13F_IDS_SQL } from "./latest13f.ts";
+import { CURRENT_13F_FILING_IDS_SQL, holdingRows } from "./f13-holdings.ts";
 import { padCik } from "./match.ts";
 
 /**
@@ -104,7 +104,7 @@ export function previewPin(db: Database.Database, cusip: string, target: string)
     (db
       .prepare(
         `SELECT h.name_of_issuer FROM f13_holding h JOIN f13_filing f ON f.id = h.f13_filing_id
-         WHERE h.cusip6 = ? ORDER BY f.period_of_report DESC, f.filed_at DESC, h.id DESC LIMIT 1`,
+         WHERE h.cusip6 = ? AND ${holdingRows("h")} ORDER BY f.period_of_report DESC, f.filed_at DESC, h.id DESC LIMIT 1`,
       )
       .pluck()
       .get(cusip.trim().toUpperCase().slice(0, 6)) as string | undefined) ?? null;
@@ -144,7 +144,7 @@ export function unresolvedCusips(db: Database.Database, filerCik: string): Unres
       `SELECT DISTINCT h.cusip6, h.name_of_issuer AS nameOfIssuer, h.cusip, f.period_of_report AS period
        FROM f13_filing f JOIN f13_holding h ON h.f13_filing_id = f.id
        LEFT JOIN cusip_map m ON m.cusip6 = h.cusip6
-       WHERE f.filer_cik = ? AND f.id IN (${LATEST_13F_IDS_SQL}) AND m.cusip6 IS NULL
+       WHERE f.filer_cik = ? AND f.id IN (${CURRENT_13F_FILING_IDS_SQL}) AND ${holdingRows("h")} AND m.cusip6 IS NULL
        ORDER BY h.name_of_issuer, h.cusip`,
     )
     .all(padCik(filerCik)) as UnresolvedCusip[];

@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { D } from "./enrich/metric.ts";
+import { recomputeAllF13Positions } from "./investors/f13-positions.ts";
 import { recomputeStakeChains } from "./investors/stake-chain.ts";
 
 const RATIO_COLUMNS = ["pe_ttm", "pe_at_insider_price", "pb", "pct_vs_dma", "pos_52w"] as const;
@@ -33,4 +34,6 @@ export const AFTER_MIGRATION: Record<string, (db: Database.Database) => void> = 
   "0015_enrichment_ratio_4dp.sql": (db) => void normalizeRatioStrings(db),
   "0025_stake_prev_same_filer.sql": (db) => void recomputeStakeChains(db),
   "0029_stake_chain_persons.sql": (db) => void recomputeStakeChains(db),
+  // Existing 13Fs get their f13_position / f13_period rows. Recompute only reads and writes those two tables: it sends nothing.
+  "0030_f13_retention.sql": (db) => recomputeAllF13Positions(db),
 };

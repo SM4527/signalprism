@@ -28,7 +28,7 @@ async function sampleDb(f13 = true) {
 }
 
 describe("the sample stack's 13F", () => {
-  it("stores the manifest: the older period pruned, the RESTATEMENT latest, NEW HOLDINGS unapplied, the malformed ones as parse errors", async () => {
+  it("stores the manifest: every period kept, the RESTATEMENT latest, NEW HOLDINGS unapplied, the malformed ones as parse errors", async () => {
     const db = await sampleDb();
     expect(db.prepare("SELECT accession_no AS a, amendment_type AS type, applied, is_latest AS latest FROM f13_filing ORDER BY filed_at").all()).toEqual([
       { a: "9999999999-26-000307", type: null, applied: 1, latest: 0 }, // the old filer's Q (its 13F moved to the other filer)
@@ -42,7 +42,10 @@ describe("the sample stack's 13F", () => {
       { accession_no: "9999999999-26-000305", error: "malformed_xml" },
       { accession_no: "9999999999-26-000306", error: "malformed_xml" },
     ]);
-    expect(db.prepare("SELECT count(*) FROM f13_holding").pluck().get()).toBe(8); // 5 + 1 of the latest, 2 of the old filer's kept filing
+    // Nothing is pruned (B2): every row of every applied filing is stored, put/call and PRN rows included. The holdings
+    // (SH, no put/call) are the 8 the readers always saw: 5 + 1 of the latest, 2 of the old filer's kept filing.
+    expect(db.prepare("SELECT count(*) FROM f13_holding").pluck().get()).toBe(17);
+    expect(db.prepare("SELECT count(*) FROM f13_holding WHERE ssh_prn_type = 'SH' AND put_call IS NULL AND f13_filing_id IN (SELECT id FROM f13_filing WHERE is_latest = 1 OR accession_no = '9999999999-26-000307')").pluck().get()).toBe(8);
     expect(notifications(db).filter((n) => n.kind !== "stake" && n.kind !== "investor" && n.kind !== "signal" && n.kind !== "cluster")).toEqual([]);
   });
 

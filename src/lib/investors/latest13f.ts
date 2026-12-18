@@ -1,43 +1,16 @@
 import type Database from "better-sqlite3";
 
 /**
- * The 13F filings that count as an investor's latest, in one place. An investor's latest period is the newest
- * `period_of_report` among the newest applied filing of each of its current filers; every filer whose newest filing is
- * at that period is latest (their holdings are summed by the readers). A filer whose newest filing is an older period is
- * not latest. Inside one filer: newest period, then newest `filed_at`, then highest id.
+ * `is_latest` is the stored flag behind the current filings (`f13-holdings.ts` is where readers get them). An investor's
+ * latest period is the newest `period_of_report` among the newest applied filing of each of its current filers; every
+ * filer whose newest filing is at that period is latest (their holdings are summed by the readers). A filer whose newest
+ * filing is an older period is not latest. Inside one filer: newest period, then newest `filed_at`, then highest id.
  */
 
-/** SQL for the ids of all latest filings (use as `f.id IN (${LATEST_13F_IDS_SQL})`): the only read definition. */
-export const LATEST_13F_IDS_SQL = "SELECT id FROM f13_filing WHERE is_latest = 1 AND applied = 1";
-
-export interface LatestFiling {
-  id: number;
-  investorId: number;
-  filerCik: string;
-  period: string;
-  filedAt: string;
-  totalValueUsd: string | null;
-}
-
-/** Latest filings of one investor, or of all investors; ordered by period, then filed date, then id. */
-export function latest13fFilings(db: Database.Database, investorId?: number): LatestFiling[] {
-  return (
-    db
-      .prepare(
-        `SELECT id, investor_id, filer_cik, period_of_report, filed_at, total_value_usd FROM f13_filing
-         WHERE id IN (${LATEST_13F_IDS_SQL}) ${investorId === undefined ? "" : "AND investor_id = ?"}
-         ORDER BY period_of_report, filed_at, id`,
-      )
-      .all(...(investorId === undefined ? [] : [investorId])) as {
-      id: number; investor_id: number; filer_cik: string; period_of_report: string; filed_at: string; total_value_usd: string | null;
-    }[]
-  ).map((r) => ({ id: r.id, investorId: r.investor_id, filerCik: r.filer_cik, period: r.period_of_report, filedAt: r.filed_at, totalValueUsd: r.total_value_usd }));
-}
-
 /**
- * Set `is_latest` for one investor and drop the holdings of every filing that is not its filer's newest applied filing
- * (those rows stay; a filer removed later cannot strand the investor without holdings). Only the investor's current
- * filers (`investor_filer`) count. Idempotent. Returns the ids of the latest filings.
+ * Set `is_latest` for one investor. Nothing is deleted: every period's rows stay (B2), so backfilling an older period
+ * never changes which filings are latest. Only the investor's current filers (`investor_filer`) count. Idempotent.
+ * Returns the ids of the latest filings.
  */
 export function recomputeLatest13f(db: Database.Database, investorId: number): number[] {
   const rows = db
@@ -55,10 +28,5 @@ export function recomputeLatest13f(db: Database.Database, investorId: number): n
   db.prepare("UPDATE f13_filing SET is_latest = 0 WHERE investor_id = ? AND is_latest = 1").run(investorId);
   const set = db.prepare("UPDATE f13_filing SET is_latest = 1 WHERE id = ?");
   for (const id of latest) set.run(id);
-  const keep = [...best.values()].map((b) => b.id);
-  const drop = db.prepare("DELETE FROM f13_holding WHERE f13_filing_id = ?");
-  for (const r of db.prepare("SELECT id FROM f13_filing WHERE investor_id = ?").pluck().all(investorId) as number[]) {
-    if (!keep.includes(r)) drop.run(r);
-  }
   return latest;
 }

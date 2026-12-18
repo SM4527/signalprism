@@ -4,6 +4,8 @@ Real, saved by the user (public filings; not chosen from anyone's holdings):
 
 - `0001172661-26-002336/` - original `13F-HR`, period 03-31-2026, 11 rows, all `SH`, no `putCall`; `value` in whole dollars; `tableValueTotal` equals the sum of the rows.
 - `0001172661-25-001497/` - `13F-HR/A`, amendment type `NEW HOLDINGS` (period 12-31-2024): one row, `isAmendment`, `amendmentNo`, `amendmentInfo/amendmentType` as parsed.
+- `0001595082-26-000027/` - real `13F-HR/A` NEW HOLDINGS (Davidson Kempner, period 2025-09-30, filed 2026-02-17, amendment 1, `confDeniedExpired` true; confidential-treatment positions from the 2025-11-14 original). Kellanova has SH, Put and Call rows on one CUSIP (only SH counts as a holding); Steelcase CL A. Empty FIGI column.
+- `0001415889-25-021636/` - real `13F-NT` (Invik S.A., CIK 0001897270, period 2025-06-30, filed 2025-08-13), primary doc only. Report type 13F NOTICE; one other manager reporting for it: Kinnevik AB (publ), 028-22117, CIK 0001766574.
 
 Synthetic (`synthetic_*/`, sample-activist as filer, made-up issuers and CUSIPs; each has `primary_doc.xml` and `infotable.xml`):
 
