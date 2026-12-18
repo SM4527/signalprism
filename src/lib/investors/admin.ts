@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { FormError } from "../form-action.ts";
 import { previewPin, setManualCusip, unresolvedCusips, type PinPreview } from "./cusip.ts";
-import { recomputeF13Positions } from "./f13-positions.ts";
+import { recomputeF13Changes, refreshF13, refreshF13ForCusip6 } from "./f13-changes.ts";
 import { recomputeLatest13f } from "./latest13f.ts";
 import { looksLikeCusip, resolveExclusions } from "./seed.ts";
 
@@ -92,7 +92,7 @@ export function updateInvestor(db: Database.Database, input: InvestorInput): voi
     }
     // A removed or added filer can change which 13F is the investor's latest.
     recomputeLatest13f(db, row.id);
-    recomputeF13Positions(db, row.id);
+    refreshF13(db, row.id);
   })();
 }
 
@@ -121,6 +121,7 @@ export function removeExclusion(db: Database.Database, slug: string, target: { c
     ? db.prepare("DELETE FROM investor_excluded_issuer WHERE investor_id = ? AND issuer_cik = ?").run(id, target.cik).changes
     : db.prepare("DELETE FROM investor_exclusion_unresolved WHERE investor_id = ? AND source_value = ?").run(id, target.value ?? "").changes;
   if (changes === 0) throw new FormError("no such exclusion");
+  recomputeF13Changes(db, id); // `excluded` and `in_summary` follow the list
 }
 
 /** A pin whose SEC company name differs from the 13F name: nothing is saved until the user confirms. */
@@ -174,5 +175,6 @@ export function confirmCusip(db: Database.Database, cusip6: string, now: Date): 
     .prepare("UPDATE cusip_map SET confirmed = 1, updated_at = ? WHERE cusip6 = ? AND source = 'name'")
     .run(now.toISOString(), cusip6.trim().toUpperCase()).changes;
   if (changes === 0) throw new FormError("no unconfirmed match for that CUSIP");
+  refreshF13ForCusip6(db, [cusip6.trim().toUpperCase()]);
 }
 

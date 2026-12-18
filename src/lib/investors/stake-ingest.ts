@@ -7,6 +7,7 @@ import { filingIndexUrl } from "../sec/links.ts";
 import { parseSchedule13, type ParsedStake, type StakeForm } from "../sec/sched13-parser.ts";
 import { saveFilerParseError } from "../store/filings.ts";
 import { isExcluded } from "./excluded.ts";
+import { refreshF13ForCusip6 } from "./f13-changes.ts";
 import { classKeyOf, knownCusips, loadChainStakes, personRef, previousStakePct } from "./stake-chain.ts";
 import { markFollowedIssuer, padCik } from "./match.ts";
 
@@ -88,6 +89,7 @@ function stakePctOf(db: Database.Database, stake: ParsedStake, investorId: numbe
 
 function writeCusipMap(db: Database.Database, cusip: string | null, issuerCik: string, ticker: string | null, now: string): void {
   if (!cusip || cusip.length < 6) return;
+  const before = db.prepare("SELECT issuer_cik FROM cusip_map WHERE cusip6 = ?").pluck().get(cusip.slice(0, 6)) as string | undefined;
   // A 13D/13G row is confirmed and replaces a name guess; it never overwrites a manual row or another issuer's 13dg row.
   db.prepare(
     `INSERT INTO cusip_map (cusip6, issuer_cik, ticker, source, confirmed, updated_at) VALUES (?, ?, ?, '13dg', 1, ?)
@@ -95,6 +97,8 @@ function writeCusipMap(db: Database.Database, cusip: string | null, issuerCik: s
        confirmed = 1, updated_at = excluded.updated_at
      WHERE cusip_map.source = 'name' OR (cusip_map.source = '13dg' AND cusip_map.issuer_cik = excluded.issuer_cik)`,
   ).run(cusip.slice(0, 6), issuerCik, ticker, now);
+  const after = db.prepare("SELECT issuer_cik FROM cusip_map WHERE cusip6 = ?").pluck().get(cusip.slice(0, 6)) as string | undefined;
+  if (after !== before) refreshF13ForCusip6(db, [cusip.slice(0, 6)]); // 13F positions hold an issuer_cik snapshot
 }
 
 const seen = (db: Database.Database, accession: string) =>

@@ -6,7 +6,7 @@ import type { SecUrls } from "../poll/poll-company.ts";
 import { followedFilers } from "../poll/poll-filer.ts";
 import { fetchF13Docs } from "./f13-fetch.ts";
 import { ingestF13Filing } from "./f13-ingest.ts";
-import { recomputeF13Positions } from "./f13-positions.ts";
+import { refreshF13 } from "./f13-changes.ts";
 import { holdingRows } from "./f13-holdings.ts";
 
 /**
@@ -207,6 +207,6 @@ export async function backfillF13Period(
       } else log(`  ${e.accession}: duplicate, skipped`);
     }
   }
-  if (!opts.dryRun) for (const id of touched) recomputeF13Positions(db, id, opts.period);
+  if (!opts.dryRun) for (const id of touched) refreshF13(db, id, opts.period);
   return counts;
 }

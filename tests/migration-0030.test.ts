@@ -13,14 +13,14 @@ it("creates the retention columns and the B3-B5 tables on a fresh database", () 
   expect(columns(db, "f13_holding")).toEqual(expect.arrayContaining(["put_call", "ssh_prn_type"]));
   expect(columns(db, "f13_filing")).toEqual(expect.arrayContaining(["amendment_no", "report_type", "other_managers_json", "superseded_by", "parse_warning"]));
   expect(columns(db, "f13_period")).toEqual([
-    "investor_id", "period", "status", "deadline", "expected_filers_json", "completed_at", "total_value_usd", "summary_sent_at", "corrected_at", "version",
+    "investor_id", "period", "status", "deadline", "expected_filers_json", "completed_at", "total_value_usd", "summary_sent_at", "corrected_at", "version", "flags_json",
   ]);
   expect(columns(db, "f13_position")).toEqual([
     "investor_id", "period", "cusip", "cusip6", "issuer_cik", "name_of_issuer", "title_of_class", "shares", "value_usd", "pct_of_portfolio", "sources_json",
   ]);
   expect(columns(db, "f13_change")).toEqual([
     "investor_id", "period", "cusip", "prev_period", "previous_cusip", "kind", "shares_prev", "shares_now", "shares_change", "shares_change_pct",
-    "value_prev", "value_now", "pct_prev", "pct_now", "split_ratio", "amended", "excluded", "in_summary",
+    "value_prev", "value_now", "pct_prev", "pct_now", "split_ratio", "amended", "excluded", "in_summary", "note",
   ]);
   expect(columns(db, "f13_filer_issue")).toEqual(["id", "investor_id", "filer_cik", "period", "kind", "detail_json", "detected_at", "resolved_at", "resolution"]);
   expect(columns(db, "investor_filer")).toContain("f13_retired_from");

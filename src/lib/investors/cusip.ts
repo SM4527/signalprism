@@ -1,6 +1,8 @@
 import type Database from "better-sqlite3";
 import { pickListedTicker } from "../enrich/price-ticker.ts";
+import { refreshF13ForCusip6 } from "./f13-changes.ts";
 import { CURRENT_13F_FILING_IDS_SQL, holdingRows } from "./f13-holdings.ts";
+import { normalizeIssuerName } from "./issuer-name.ts";
 import { padCik } from "./match.ts";
 
 /**
@@ -10,23 +12,7 @@ import { padCik } from "./match.ts";
  * exactly one issuer CIK, unconfirmed). Ambiguous or no match: no row, the CUSIP stays unresolved and is counted.
  */
 
-/** Trailing tokens dropped from an issuer name, repeatedly (INC, CORP, CO, LTD, PLC, HOLDINGS, COM, NEW + long forms). */
-const SUFFIXES = new Set([
-  "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "LTD", "LIMITED", "PLC", "HOLDINGS", "HLDGS", "COM", "NEW",
-]);
-
-/** Uppercase, `&` to AND, punctuation to spaces, then trailing suffix tokens and a trailing `CL A` / `CLASS A` dropped. */
-export function normalizeIssuerName(name: string): string {
-  const t = name.toUpperCase().replaceAll("&", " AND ").replace(/[^A-Z0-9]+/g, " ").trim().split(" ").filter(Boolean);
-  for (;;) {
-    const last = t.at(-1);
-    const prev = t.at(-2);
-    if (last !== undefined && t.length > 1 && SUFFIXES.has(last)) t.pop();
-    else if (last !== undefined && last.length === 1 && (prev === "CL" || prev === "CLASS") && t.length > 2) t.length -= 2;
-    else break;
-  }
-  return t.join(" ");
-}
+export { normalizeIssuerName };
 
 export interface ResolveCounts {
   /** CUSIPs that already had a map row, or got one now. */
@@ -126,6 +112,7 @@ export function setManualCusip(db: Database.Database, cusip: string, target: str
      ON CONFLICT (cusip6) DO UPDATE SET issuer_cik = excluded.issuer_cik, ticker = excluded.ticker, source = 'manual',
        confirmed = 1, updated_at = excluded.updated_at`,
   ).run(cusip6, row.cik, row.ticker, now.toISOString());
+  refreshF13ForCusip6(db, [cusip6]); // the 13F positions hold an issuer_cik snapshot
   return true;
 }
 

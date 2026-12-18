@@ -28,6 +28,18 @@ async function sampleDb(f13 = true) {
 }
 
 describe("the sample stack's 13F", () => {
+  it("has real f13_change rows: three adjacent quarters (Q-2, Q-1, now), each diffed against the one before", async () => {
+    const db = await sampleDb();
+    const rows = db.prepare("SELECT period, prev_period AS prev, kind, count(*) AS n FROM f13_change GROUP BY period, kind ORDER BY period, kind").all();
+    expect(rows).toEqual([
+      { period: "2026-06-30", prev: "2026-03-31", kind: "unchanged", n: 2 },
+      { period: "2026-09-30", prev: "2026-06-30", kind: "added", n: 1 },
+      { period: "2026-09-30", prev: "2026-06-30", kind: "exited", n: 1 },
+      { period: "2026-09-30", prev: "2026-06-30", kind: "new", n: 5 },
+    ]);
+    expect(db.prepare("SELECT count(*) FROM notification_log WHERE f13_investor_id IS NOT NULL").pluck().get()).toBe(0);
+  });
+
   it("stores the manifest: every period kept, the RESTATEMENT latest, NEW HOLDINGS unapplied, the malformed ones as parse errors", async () => {
     const db = await sampleDb();
     expect(db.prepare("SELECT accession_no AS a, amendment_type AS type, applied, is_latest AS latest FROM f13_filing ORDER BY filed_at").all()).toEqual([

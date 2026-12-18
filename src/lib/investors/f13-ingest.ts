@@ -4,7 +4,7 @@ import { filingIndexUrl } from "../sec/links.ts";
 import { parseF13InfoTable, parseF13Primary, type F13Holding, type F13Row } from "../sec/f13-parser.ts";
 import { saveFilerParseError } from "../store/filings.ts";
 import { resolveCusips, type ResolveCounts } from "./cusip.ts";
-import { recomputeF13Positions } from "./f13-positions.ts";
+import { refreshF13 } from "./f13-changes.ts";
 import { recomputeLatest13f } from "./latest13f.ts";
 import { padCik } from "./match.ts";
 
@@ -86,9 +86,9 @@ export function ingestF13Filing(db: Database.Database, input: F13Input, now: Dat
     const latest = recomputeLatest13f(db, input.investorId);
     const isLatest = latest.includes(id);
     const counts = isLatest ? resolveCusips(db, holdings, now) : { resolved: 0, unresolved: 0 };
-    // Positions of this period only (after the CUSIP resolution, so issuer_cik is as fresh as it gets). Nothing else:
+    // Positions and changes of this period (and the quarter after it) only (after the CUSIP resolution, so issuer_cik is as fresh as it gets). Nothing else:
     // a backfilled older period changes no latest flag, no alert and no cursor.
-    recomputeF13Positions(db, input.investorId, p.period);
+    refreshF13(db, input.investorId, p.period);
     return { status: "stored", f13FilingId: id, applied, isLatest, ...counts };
   })();
 }

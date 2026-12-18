@@ -20,3 +20,8 @@ Synthetic (`synthetic_*/`, sample-activist as filer, made-up issuers and CUSIPs;
 - `synthetic_malformed_primary` - truncated primary document: `parse_error`.
 - `synthetic_malformed_infotable` - truncated information table: `parse_error`.
 - `synthetic_hr_untracked` - one holding (Fernwood Dynamics) of an issuer that is in the ticker map but not on any watch list: the Ticker page and `/api/mcp/ticker` answer `tracked: false` with the Big investors card.
+
+B3 diff-engine fixtures (`synthetic_chg_*`, sample-activist as filer, made-up issuers and CUSIPs; prev = period 06-30-2026, now = 09-30-2026):
+
+- `synthetic_chg_prev` / `synthetic_chg_now` - two adjacent quarters covering every kind: KINDLE unchanged (+0.2%), BETA added (+50%), GAMMA trimmed (-40%), DELTA exited, EPSILON new, ZETA a 10-for-1 split (shares 10,000 to 100,000, price 200 to 21, so unchanged), ETA a 1-for-20 reverse split with a new CUSIP (same name, paired by name), THETA a CUSIP change with a new name (paired only once both CUSIPs map to one issuer CIK), IOTA two share classes (CL A and CL C CUSIPs, both kept as separate rows).
+- `synthetic_chg_units_prev` / `synthetic_chg_units_now` - three positions whose `value` in the later quarter is in thousands by mistake (about 1/1000 of the right figure): the value-units flag, no split detection.

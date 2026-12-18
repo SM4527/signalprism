@@ -18,14 +18,14 @@ import { padCik } from "./match.ts";
  * Idempotent: running it again changes nothing (the period's `version` moves only when its positions change).
  */
 
-interface Report {
+export interface Report {
   filingId: number;
   accession: string;
   filerCik: string;
   includes: Set<string>;
 }
 
-interface Pos {
+export interface Pos {
   cusip: string;
   cusip6: string;
   name: string;
@@ -48,7 +48,7 @@ function includedFilers(json: string | null): Set<string> {
 }
 
 /** The reports that count for one period: one per current filer, minus any filer another kept report already includes. */
-function reportsFor(db: Database.Database, investorId: number, period: string): { kept: Report[]; combined: boolean } {
+export function reportsFor(db: Database.Database, investorId: number, period: string): { kept: Report[]; combined: boolean } {
   const current = new Set(db.prepare("SELECT filer_cik FROM investor_filer WHERE investor_id = ?").pluck().all(investorId) as string[]);
   const rows = db
     .prepare(
@@ -69,7 +69,7 @@ function reportsFor(db: Database.Database, investorId: number, period: string): 
   return { kept: sorted.filter((r) => !dropped.has(r.filerCik)), combined: dropped.size > 0 };
 }
 
-function positionsFor(db: Database.Database, kept: Report[]): Pos[] {
+export function positionsFor(db: Database.Database, kept: Report[]): Pos[] {
   const byCusip = new Map<string, Pos>();
   const read = db.prepare(
     `SELECT cusip, cusip6, name_of_issuer, title_of_class, value_usd, shares FROM f13_holding h WHERE h.f13_filing_id = ? AND ${holdingRows("h")} ORDER BY h.id`,
