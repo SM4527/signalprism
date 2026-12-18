@@ -28,11 +28,13 @@ export function saveParseError(
  * A Form 4 from a filer's list that could not be fetched or parsed. `filing.issuer_cik` is NOT NULL and the issuer is
  * unknown before parsing, so it goes to its own table. The accession counts as seen and is never retried.
  */
-export function saveFilerParseError(db: Database.Database, accession: string, filerCik: string, filedAt: string, error: string): void {
+export function saveFilerParseError(db: Database.Database, accession: string, filerCik: string, filedAt: string, error: string, now: Date = new Date()): void {
   const investorId = (db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(filerCik) as number | undefined) ?? null;
   db.prepare("INSERT OR IGNORE INTO filer_parse_error (accession_no, filer_cik, investor_id, filed_at, error) VALUES (?, ?, ?, ?, ?)").run(
     accession, filerCik, investorId, filedAt, error,
   );
+  // A retry that fails again keeps the newest error class; `retried_at` is when the error was last recorded (the live poll's 24 h retry cap).
+  db.prepare("UPDATE filer_parse_error SET error = ?, retried_at = ? WHERE accession_no = ?").run(error, now.toISOString(), accession);
 }
 
 /** Store a parsed filing with its owners and every line (audit). Idempotent on accession. */

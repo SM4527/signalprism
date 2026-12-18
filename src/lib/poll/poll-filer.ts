@@ -185,6 +185,7 @@ async function pollStakes(
   return lastError;
 }
 
+const RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 const isF13Form = (form: string) => /^13F-(HR|NT)(\/A)?$/.test(form);
 /** An amendment or a notice (not an original 13F-HR). */
 const isAmendmentOrNotice = (form: string) => form !== "13F-HR";
@@ -215,19 +216,30 @@ async function pollF13s(
   const processed = db.prepare("UPDATE filer_filing_deferred SET processed_at = ? WHERE accession_no = ? AND processed_at IS NULL");
   const isDone = db.prepare("SELECT processed_at IS NOT NULL FROM filer_filing_deferred WHERE accession_no = ?").pluck();
   const stored = db.prepare("SELECT 1 FROM f13_filing WHERE accession_no = ?");
-  const failed = db.prepare("SELECT 1 FROM filer_parse_error WHERE accession_no = ?");
+  // A recorded parse error is retried by the live poll at most once per 24 hours (`retried_at`; NULL = never retried).
+  const failedRow = db.prepare("SELECT retried_at FROM filer_parse_error WHERE accession_no = ?");
+  const failed = { get: (a: string) => failedRow.get(a) as { retried_at: string | null } | undefined };
+  const retryDue = (a: string) => {
+    const f = failed.get(a);
+    return !!f && (f.retried_at === null || now.getTime() - Date.parse(f.retried_at) >= RETRY_AFTER_MS);
+  };
+  const markRetried = db.prepare("UPDATE filer_parse_error SET retried_at = ? WHERE accession_no = ?");
   const storedPeriods = new Set(db.prepare("SELECT DISTINCT period_of_report FROM f13_filing WHERE investor_id = ?").pluck().all(investorId) as string[]);
   const beforeNewest = previousQuarterEnd(newest);
   let lastError: string | null = null;
   for (const e of [...entries].sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession))) {
-    if (isDone.get(e.accession) === 1) continue;
+    // A filing with a recorded parse error is read again (the cause may be fixed) when its last try is 24 hours old; its error is cleared when it stores.
+    const hasError = !!failed.get(e.accession);
+    if (hasError && !retryDue(e.accession)) continue;
+    if (isDone.get(e.accession) === 1 && !hasError) continue;
     const wanted = !!e.reportDate && (e.reportDate >= newest || (isAmendmentOrNotice(e.form) && (storedPeriods.has(e.reportDate) || e.reportDate === beforeNewest)));
-    if (stored.get(e.accession) || failed.get(e.accession) || !e.reportDate || e.reportDate < F13_MIN_PERIOD || !wanted) {
+    if (stored.get(e.accession) || !e.reportDate || e.reportDate < F13_MIN_PERIOD || !wanted) {
       processed.run(stamp, e.accession);
       continue;
     }
     let primaryXml: string;
     let infoTableXml: string | null = null;
+    if (hasError) markRetried.run(stamp, e.accession);
     try {
       ({ primaryXml, infoTableXml } = await fetchF13Docs(client, urls, filerCik, e.accession, e.doc));
     } catch (err) {

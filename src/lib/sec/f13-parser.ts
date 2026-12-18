@@ -48,6 +48,8 @@ export interface F13Primary {
   /** `summaryPage`: what the filing says its table holds (a cross-check, whole dollars as a decimal string). */
   tableEntryTotal: number | null;
   tableValueTotal: string | null;
+  /** A holdings report (HOLDINGS/COMBINATION) whose summary totals are missing or empty: the holdings still come from the table. A notice never sets it. */
+  summaryTotalsMissing: boolean;
 }
 
 export interface F13Holding {
@@ -101,6 +103,9 @@ const xml = new XMLParser({
 
 const text = z.string().optional();
 
+/** An empty element (`<x/>`, or only whitespace) is the same as an absent one: fast-xml-parser reads it as "". */
+const absentIfEmpty = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), schema.optional());
+
 const managerRow = z.looseObject({ name: text, cik: text, form13FFileNumber: text });
 const managerList = z.looseObject({ otherManager: z.array(managerRow).optional() });
 
@@ -114,18 +119,18 @@ const primaryDoc = z.looseObject({
       coverPage: z.looseObject({
         isAmendment: text,
         amendmentNo: text,
-        amendmentInfo: z.looseObject({ amendmentType: text }).optional(),
+        amendmentInfo: absentIfEmpty(z.looseObject({ amendmentType: text })),
         reportType: text,
         form13FFileNumber: text,
-        otherManagersInfo: managerList.optional(),
+        otherManagersInfo: absentIfEmpty(managerList),
       }),
-      summaryPage: z
-        .looseObject({
+      summaryPage: absentIfEmpty(
+        z.looseObject({
           tableEntryTotal: text,
           tableValueTotal: text,
-          otherManagers2Info: z.looseObject({ otherManager2: z.array(z.looseObject({ otherManager: z.array(managerRow).optional() })).optional() }).optional(),
-        })
-        .optional(),
+          otherManagers2Info: absentIfEmpty(z.looseObject({ otherManager2: z.array(z.looseObject({ otherManager: z.array(managerRow).optional() })).optional() })),
+        }),
+      ),
     }),
   }),
 });
@@ -191,8 +196,9 @@ export function parseF13Primary(source: string): ParseF13PrimaryResult {
     }
 
     const summary = formData.summaryPage;
-    const entries = summary?.tableEntryTotal?.trim();
-    const total = summary?.tableValueTotal?.trim();
+    // An empty total (`<tableEntryTotal/>`) is a missing one, for every report type.
+    const entries = summary?.tableEntryTotal?.trim() || undefined;
+    const total = summary?.tableValueTotal?.trim() || undefined;
     if ((entries !== undefined && !digits(entries)) || (total !== undefined && !digits(total))) return { ok: false, error: "summary" };
     const manager = (m: z.infer<typeof managerRow>): F13Manager | null => {
       const name = m.name?.trim() ?? "";
@@ -225,6 +231,7 @@ export function parseF13Primary(source: string): ParseF13PrimaryResult {
         amendmentNo: cover.amendmentNo?.trim() || null,
         tableEntryTotal: entries === undefined ? null : Number(entries),
         tableValueTotal: total === undefined ? null : new Decimal(total).toString(),
+        summaryTotalsMissing: !notice && (entries === undefined || total === undefined),
       },
     };
   } catch {

@@ -29,6 +29,7 @@ B3 diff-engine fixtures (`synthetic_chg_*`, sample-activist as filer, made-up is
 B4 fixtures (`synthetic_*`, made-up managers and CIKs; period 09-30-2026, filer sample-activist):
 
 - `synthetic_nt_followed` - 13F-NT whose other manager is `0009999002` (the second filer in the tests): the notice counts as filed and the named manager is followed, so no flag.
+- `synthetic_nt_empty_summary` - 13F-NT like `synthetic_nt_followed` (made-up filer 0009999001, other manager Sample Activist Advisers LLC, CIK 0009999002) whose `summaryPage` is present but empty (`<otherIncludedManagersCount/><tableEntryTotal/><tableValueTotal/>`), as on a real notice that failed with "summary" in 0.7.0: read as a NOTICE with no totals.
 - `synthetic_nt_unfollowed` - 13F-NT naming a manager (`0009999777`, 028-77777) that is not one of the investor's filers: `reported_by_unfollowed` flag.
 - `synthetic_nt_filenumber` - 13F-NT naming a manager by 13F file number only (no CIK, 028-99002): matched against the file number the second filer states on its own filings.
 - `synthetic_hr_combination` - 13F COMBINATION REPORT (same table as `synthetic_hr_mixed`): lists `0009999002` in `summaryPage/otherManagers2Info` (included in this table) and an unrelated manager on the cover.

@@ -16,7 +16,7 @@ describe("the real 13F-HR (Pershing Square, 03-31-2026)", () => {
       ok: true,
       primary: {
         submissionType: "13F-HR", reportType: "HOLDINGS", filerFileNumber: "028-11694", coverManagers: [], includedManagers: [],
-        period: "2026-03-31", amendmentType: null, amendmentNo: null, tableEntryTotal: 11, tableValueTotal: "13714299861",
+        period: "2026-03-31", amendmentType: null, amendmentNo: null, tableEntryTotal: 11, tableValueTotal: "13714299861", summaryTotalsMissing: false,
       },
     });
   });
@@ -43,7 +43,7 @@ describe("the real 13F-HR/A (NEW HOLDINGS, 12-31-2024)", () => {
       ok: true,
       primary: {
         submissionType: "13F-HR/A", reportType: "HOLDINGS", filerFileNumber: "028-11694", coverManagers: [], includedManagers: [],
-        period: "2024-12-31", amendmentType: "NEW HOLDINGS", amendmentNo: "1", tableEntryTotal: 1, tableValueTotal: "46533105",
+        period: "2024-12-31", amendmentType: "NEW HOLDINGS", amendmentNo: "1", tableEntryTotal: 1, tableValueTotal: "46533105", summaryTotalsMissing: false,
       },
     });
   });
@@ -152,6 +152,24 @@ describe("synthetic cases", () => {
   it("a 13F-HR/A without an amendment type is a parse error", () => {
     const x = f13Xml(REAL_A, "primary_doc.xml").replace(/<amendmentInfo>[\s\S]*?<\/amendmentInfo>/, "");
     expect(err(parseF13Primary(x))).toBe("amendment_type");
+  });
+
+  it("an empty summaryPage (every child an empty element) is read: a NOTICE with no totals, no error", () => {
+    const r = primary("synthetic_nt_empty_summary");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.primary).toMatchObject({ reportType: "NOTICE", tableEntryTotal: null, tableValueTotal: null, summaryTotalsMissing: false });
+    expect(r.primary.coverManagers).toEqual([{ name: "Sample Activist Advisers LLC", cik: "0009999002", fileNumber: "028-99002" }]);
+    const bare = f13Xml("synthetic_nt_empty_summary", "primary_doc.xml").replace(/<summaryPage>.*<\/summaryPage>/, "<summaryPage/>");
+    expect(parseF13Primary(bare).ok).toBe(true);
+  });
+
+  it("a holdings report with empty or whitespace summary totals is read and flagged, never failed", () => {
+    for (const summary of ["<tableEntryTotal/><tableValueTotal/>", "<tableEntryTotal> </tableEntryTotal><tableValueTotal>  </tableValueTotal>"]) {
+      const x = f13Xml(REAL, "primary_doc.xml").replace(/<tableEntryTotal>[\s\S]*?<\/tableValueTotal>/, summary);
+      const r = parseF13Primary(x);
+      if (!r.ok) throw new Error(r.error);
+      expect(r.primary).toMatchObject({ reportType: "HOLDINGS", tableEntryTotal: null, tableValueTotal: null, summaryTotalsMissing: true });
+    }
   });
 
   it("surprises become parse errors, never throws", () => {

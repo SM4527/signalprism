@@ -201,7 +201,9 @@ describe("parse errors", () => {
     expect(put(db, dir, "E-1", "2026-11-14", undefined, withTable)).toEqual({ status: "parse_error", error });
     expect(db.prepare("SELECT count(*) FROM f13_filing").pluck().get()).toBe(0);
     expect(db.prepare("SELECT error, investor_id FROM filer_parse_error WHERE accession_no = 'E-1'").get()).toEqual({ error, investor_id: investorId(db) });
-    expect(put(db, dir, "E-1", "2026-11-14", undefined, withTable)).toEqual({ status: "duplicate" });
+    // A recorded error is read again, not skipped as a duplicate; it stays one row.
+    expect(put(db, dir, "E-1", "2026-11-14", undefined, withTable)).toEqual({ status: "parse_error", error });
+    expect(db.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(1);
   });
 
   it("a parse error leaves the stored latest as it was", () => {
