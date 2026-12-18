@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { normalizeTicker } from "../sec/ticker.ts";
+import { recomputeF13Changes } from "./f13-changes.ts";
 import { padCik } from "./match.ts";
 
 export const SAMPLE_INVESTORS_PATH = join(process.cwd(), "config", "investors.sample.json");
@@ -65,6 +66,7 @@ const isResolvedOrListed = (db: Database.Database, investorId: number, ticker: s
 export function resolveExclusions(db: Database.Database, now: Date): number {
   const rows = db.prepare("SELECT investor_id, source_value FROM investor_exclusion_unresolved").all() as { investor_id: number; source_value: string }[];
   let resolved = 0;
+  const touched = new Set<number>();
   db.transaction(() => {
     for (const r of rows) {
       let cik = db.prepare("SELECT cik FROM ticker_map WHERE ticker = ?").pluck().get(r.source_value) as string | undefined;
@@ -82,7 +84,9 @@ export function resolveExclusions(db: Database.Database, now: Date): number {
       ).run(r.investor_id, cik, by, r.source_value, now.toISOString());
       db.prepare("DELETE FROM investor_exclusion_unresolved WHERE investor_id = ? AND source_value = ?").run(r.investor_id, r.source_value);
       resolved++;
+      touched.add(r.investor_id);
     }
+    for (const id of touched) recomputeF13Changes(db, id); // `excluded` and `in_summary` follow the list
   })();
   return resolved;
 }

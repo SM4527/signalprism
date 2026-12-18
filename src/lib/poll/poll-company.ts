@@ -28,6 +28,8 @@ export interface PollOptions {
   enrich?: Enricher;
   /** Time left for awaiting enrichment fetches in this poll (set by `pollAll`). */
   enrichBudget?: PollBudget;
+  /** 13F summaries and corrections from a live poll of a followed filer. Absent (tests, the sample) = never queued. */
+  notify13f?: { mock: boolean };
 }
 
 /** A fetch that fails in a first poll stays historical when a later poll retries it. */

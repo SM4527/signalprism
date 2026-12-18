@@ -13,9 +13,24 @@ Follow a short list of big investors by filer CIK (add them on the **Investors**
 - **Backfill never pushes:** a new investor or filer is backfilled over 12 months, oldest first, silently; disabling and enabling an investor does not repeat it.
 - **API:** `/api/mcp/investors`, `/investor/[slug]`, and `source`, `investor_id` and `superinvestor` on signals, `investors` on `/ticker/[symbol]` and `/status` ([details](API.md)). **Needs the prism-mcp release that accepts these fields.** Only booleans (`onWatchlist`, `heldVia`) describe your holdings, never amounts.
 
+## Quarter-over-quarter changes (0.7.0)
+
+Each 13F period of a followed investor is compared with the quarter before: **new, added, trimmed, exited or unchanged**, with shares before and after, the change in percent, the value and the position's share of the reported portfolio. The Investor page shows the table above the holdings, with filter chips and a picker for any stored quarter that has a diff; the Investors tab has a "Latest changes" column; a held ticker's Big investors card says what the investor did there ("added 1.2M sh (+15%), Q3 2026").
+
+- **Summed across the investor's filers, amendments merged.** An investor's position is the sum of its filers' reports (a 13F-HR/A restatement replaces the original; one that adds holdings is merged); a combined report that already includes another of its filers is used alone.
+- **A missing filer is flagged, never read as exits.** A quarter is complete only when every filer expected from the previous quarter has filed (a 13F-NT counts), 45 days after quarter end plus three business days of grace. Until then the quarter is "waiting"; after that the filer is flagged on the Investors tab with three buttons: **Retired for 13F from <quarter>**, **Ignore for this period**, and, when a notice names a manager you do not follow, **Add filer**, which only prefills the Edit form for you to review and save. Positions of a missing filer show as "not reported", and a quarter that depends on an incomplete one is marked "not final".
+- **Splits and CUSIP changes.** Kinds come from share counts, never value. A split is recognised from the implied prices in the two filings and shown with its ratio ("split-adjusted 10-for-1"); a CUSIP change is paired by issuer or by exact name ("CUSIP changed"); a price move that looks like a split without matching shares gets a "price suggests a split; check" note. Values reported in thousands by mistake are flagged and compared on shares only. Put/call and principal-amount rows are listed under "Options and other rows (not counted)" and never enter a diff.
+- **A quarter summary** (one message per investor and quarter, when its 13Fs are all in and the diff is final, from a filing at most 14 days old; plus a correction when an amendment or a resolution changes it) follows **`INVESTOR_13F_SUMMARY_MODE`** (off, digest or push; default **digest**), set on Rules. Nothing is sent when you upgrade, from a backfill, or on the sample stack; excluded issuers are shown but never in a summary. `npm run f13:summary -- --investor <slug> --period <YYYY-MM-DD>` prints the exact text a summary would have and why it would or would not be sent; it never sends.
+- **A 13F is a past position up to 45 days old** (a quarter that ended a while ago), so a change is not news and not a recommendation.
+- `npm run backfill:13f -- --period <YYYY-MM-DD> [--investor <slug>] [--dry-run] [--refetch]` fetches an older quarter of each followed filer, silently. The sample stack includes a second synthetic investor, "Sample Splits Fund", with three quarters that show every note.
+
 [Investors](screenshots/investors.png)
 
 [An Investor page](screenshots/investor.png)
+
+[Quarter-over-quarter changes of an investor](screenshots/investor-changes.png)
+
+[Filer flags with their resolution buttons](screenshots/investors-flags.png)
 
 [Big investors card on the Ticker page](screenshots/big-investors.png)
 

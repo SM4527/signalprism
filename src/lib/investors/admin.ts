@@ -1,8 +1,9 @@
 import type Database from "better-sqlite3";
 import { FormError } from "../form-action.ts";
 import { previewPin, setManualCusip, unresolvedCusips, type PinPreview } from "./cusip.ts";
-import { recomputeLatest13f } from "./latest13f.ts";
+import { recomputeF13Changes, refreshF13, refreshF13ForCusip6 } from "./f13-changes.ts";
 import { looksLikeCusip, resolveExclusions } from "./seed.ts";
+import { investorsHoldingCusip6, notifyContext, queueRefresh } from "./f13-summary.ts";
 
 /** Writes behind the Investors screen. Everything throws `FormError` for bad input, so the page shows it and saves nothing. */
 
@@ -89,8 +90,8 @@ export function updateInvestor(db: Database.Database, input: InvestorInput): voi
       if (have.has(f.cik)) db.prepare("UPDATE investor_filer SET label = ? WHERE filer_cik = ?").run(f.label, f.cik);
       else addFiler(db, row.id, f);
     }
-    // A removed or added filer can change which 13F is the investor's latest.
-    recomputeLatest13f(db, row.id);
+    // A removed or added filer changes the expected filers, the statuses and so which 13F is the investor's current one.
+    refreshF13(db, row.id, undefined, { via: "resolution", notify: notifyContext("resolution") });
   })();
 }
 
@@ -108,6 +109,7 @@ export function addExclusion(db: Database.Database, slug: string, rawValue: stri
   if (!/^[0-9A-Z.\-]{1,9}$/.test(value)) throw new FormError("a ticker or CUSIP uses letters and digits only");
   db.prepare("INSERT OR IGNORE INTO investor_exclusion_unresolved (investor_id, source_value, created_at) VALUES (?, ?, ?)").run(id, value, now.toISOString());
   resolveExclusions(db, now);
+  queueRefresh(db, [id], now); // an exclusion can only correct a summary that was already sent
   return db.prepare("SELECT 1 FROM investor_exclusion_unresolved WHERE investor_id = ? AND source_value = ?").get(id, value) ? "unresolved" : "resolved";
 }
 
@@ -119,6 +121,8 @@ export function removeExclusion(db: Database.Database, slug: string, target: { c
     ? db.prepare("DELETE FROM investor_excluded_issuer WHERE investor_id = ? AND issuer_cik = ?").run(id, target.cik).changes
     : db.prepare("DELETE FROM investor_exclusion_unresolved WHERE investor_id = ? AND source_value = ?").run(id, target.value ?? "").changes;
   if (changes === 0) throw new FormError("no such exclusion");
+  recomputeF13Changes(db, id); // `excluded` and `in_summary` follow the list
+  queueRefresh(db, [id], new Date());
 }
 
 /** A pin whose SEC company name differs from the 13F name: nothing is saved until the user confirms. */
@@ -144,6 +148,7 @@ export function pinCusip(db: Database.Database, cusip: string, ticker: string, n
   if (!preview.match && !opts.confirm) throw new PinMismatch(preview);
   if (!setManualCusip(db, c, ticker, now)) throw new FormError("not a CUSIP");
   resolveExclusions(db, now);
+  queueRefresh(db, investorsHoldingCusip6(db, [c.slice(0, 6)]), now);
   return preview;
 }
 
@@ -172,5 +177,7 @@ export function confirmCusip(db: Database.Database, cusip6: string, now: Date): 
     .prepare("UPDATE cusip_map SET confirmed = 1, updated_at = ? WHERE cusip6 = ? AND source = 'name'")
     .run(now.toISOString(), cusip6.trim().toUpperCase()).changes;
   if (changes === 0) throw new FormError("no unconfirmed match for that CUSIP");
+  refreshF13ForCusip6(db, [cusip6.trim().toUpperCase()]);
+  queueRefresh(db, investorsHoldingCusip6(db, [cusip6.trim().toUpperCase()]), now);
 }
 

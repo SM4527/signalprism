@@ -85,5 +85,18 @@
     "excludeTickers": [
       "SMPLX"
     ]
+  },
+  {
+    "slug": "sample-splits",
+    "displayName": "Sample Splits Fund (synthetic)",
+    "style": "quant",
+    "filers": [
+      {
+        "cik": "0009999021",
+        "label": "Sample Splits Fund LP"
+      }
+    ],
+    "enabled": true,
+    "excludeTickers": []
   }
 ]

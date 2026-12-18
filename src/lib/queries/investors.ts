@@ -4,7 +4,7 @@ import { isExcluded } from "../investors/excluded.ts";
 import { chainLatest, loadChainStakes, openIssuers } from "../investors/stake-chain.ts";
 import { labelTicker } from "../investors/label.ts";
 import { unresolvedCusips } from "../investors/cusip.ts";
-import { LATEST_13F_IDS_SQL, latest13fFilings } from "../investors/latest13f.ts";
+import { CURRENT_13F_FILING_IDS_SQL, currentF13Filings, holdingRows } from "../investors/f13-holdings.ts";
 import { addDays } from "../signals/dates.ts";
 
 /** An open stake is a last structured 13D/13G filing at or above this percent of the class. */
@@ -40,9 +40,11 @@ export function listInvestors(db: Database.Database): InvestorRow[] {
   // Open: any of the investor's filers' latest filing on the issuer is at or above 5% (per-filer chains, `stake-chain.ts`).
   const open = new Map<number, number>(investors.map((i) => [i.id, openIssuers(db, i.id, OPEN_STAKE_MIN_PCT).size]));
   const latest = new Map<number, { period: string; filedAt: string }>();
-  for (const r of latest13fFilings(db)) {
+  for (const r of currentF13Filings(db)) {
+    // The filed date is the base report's (original or RESTATEMENT); a NEW HOLDINGS amendment never sets it (B5 shows "amended <date>").
     const cur = latest.get(r.investorId);
-    latest.set(r.investorId, { period: r.period, filedAt: cur && cur.filedAt > r.filedAt ? cur.filedAt : r.filedAt });
+    const d = r.amendmentType === "NEW HOLDINGS" ? (cur?.filedAt ?? "") : r.filedAt;
+    latest.set(r.investorId, { period: r.period, filedAt: cur && cur.filedAt > d ? cur.filedAt : d });
   }
   const activity = new Map<number, string>();
   const bump = (id: number, d: string | null) => {
@@ -82,7 +84,7 @@ export interface IssuerRef {
  * issuer) with no `cusip_map` ticker keeps that row's ticker, so the list agrees with the rest of the app. The name is the one given (the 13F name for a 13F
  * row, the subject company name for a stake row); trades, which carry none, use the company or SEC name.
  */
-function issuerRef(db: Database.Database, cik: string | null, givenName: string | null = null, cusip6: string | null = null): IssuerRef {
+export function issuerRef(db: Database.Database, cik: string | null, givenName: string | null = null, cusip6: string | null = null): IssuerRef {
   const c = cik
     ? (db.prepare("SELECT ticker, name, active, in_direct, in_funds FROM company WHERE cik = ?").get(cik) as
         | { ticker: string; name: string | null; active: number; in_direct: number; in_funds: number }
@@ -102,6 +104,8 @@ function issuerRef(db: Database.Database, cik: string | null, givenName: string 
 
 export interface StakeRow {
   accession: string;
+  /** The filer CIK that filed it (an investor can have several). */
+  filerCik: string | null;
   formType: string;
   issuer: IssuerRef;
   /** Percent of class (highest reporting person); null for a legacy filing. */
@@ -199,12 +203,13 @@ export function getInvestor(db: Database.Database, slug: string): InvestorDetail
   const stakes = (
     db
       .prepare(
-        `SELECT accession_no, form_type, issuer_cik, issuer_name, cusip, stake_pct, prev_stake_pct, event_date, filed_at, is_legacy, doc_url
+        `SELECT accession_no, filer_cik, form_type, issuer_cik, issuer_name, cusip, stake_pct, prev_stake_pct, event_date, filed_at, is_legacy, doc_url
          FROM stake_filing WHERE investor_id = ? ORDER BY filed_at DESC, accession_no DESC LIMIT 200`,
       )
       .all(base.id) as Record<string, string | number | null>[]
   ).map((r): StakeRow => ({
     accession: r.accession_no as string,
+    filerCik: (r.filer_cik as string | null) ?? null,
     formType: r.form_type as string,
     issuer: issuerRef(db, r.issuer_cik as string | null, r.issuer_name as string | null, (r.cusip as string | null)?.slice(0, 6) ?? null),
     stakePct: r.stake_pct as string | null,
@@ -218,12 +223,12 @@ export function getInvestor(db: Database.Database, slug: string): InvestorDetail
   }));
   const trades = tradesOf(db, base.filers.map((f) => f.cik), base.id);
 
-  const used = latest13fFilings(db, base.id).map((l) => ({ id: l.id, period_of_report: l.period, filed_at: l.filedAt, total_value_usd: l.totalValueUsd }));
+  const used = currentF13Filings(db, base.id).map((l) => ({ id: l.id, period_of_report: l.period, filed_at: l.filedAt, amendment_type: l.amendmentType, total_value_usd: l.totalValueUsd }));
   let f13: InvestorDetail["f13"] = null;
   if (used.length > 0) {
     const period = used[0].period_of_report;
     const rows = db
-      .prepare(`SELECT cusip, cusip6, name_of_issuer, value_usd, shares FROM f13_holding WHERE f13_filing_id IN (${used.map(() => "?").join(",")})`)
+      .prepare(`SELECT cusip, cusip6, name_of_issuer, value_usd, shares FROM f13_holding h WHERE h.f13_filing_id IN (${used.map(() => "?").join(",")}) AND ${holdingRows("h")}`)
       .all(...used.map((u) => u.id)) as { cusip: string; cusip6: string; name_of_issuer: string; value_usd: string; shares: string }[];
     const byCusip = new Map<string, { cusip: string; cusip6: string; name: string; value: Decimal; shares: Decimal }>();
     for (const r of rows) {
@@ -245,7 +250,8 @@ export function getInvestor(db: Database.Database, slug: string): InvestorDetail
       .get(base.id, period) as { accession_no: string; filed_at: string } | undefined;
     f13 = {
       period,
-      filedAt: used.reduce((a, u) => (u.filed_at > a ? u.filed_at : a), ""),
+      // The base report's filed date (latest RESTATEMENT, else the original), never a NEW HOLDINGS amendment's.
+      filedAt: used.filter((u) => u.amendment_type !== "NEW HOLDINGS").reduce((a, u) => (u.filed_at > a ? u.filed_at : a), ""),
       totalValueUsd: total.toFixed(0),
       holdingCount: byCusip.size,
       holdings: top.map((h) => {
@@ -283,12 +289,13 @@ export function recentEvents(db: Database.Database, today: string, days: number)
     const stakes = (
       db
         .prepare(
-          `SELECT accession_no, form_type, issuer_cik, issuer_name, cusip, stake_pct, prev_stake_pct, event_date, filed_at, is_legacy, doc_url
+          `SELECT accession_no, filer_cik, form_type, issuer_cik, issuer_name, cusip, stake_pct, prev_stake_pct, event_date, filed_at, is_legacy, doc_url
            FROM stake_filing WHERE investor_id = ? AND filed_at >= ? ORDER BY filed_at DESC, accession_no DESC LIMIT 100`,
         )
         .all(inv.id, since) as Record<string, string | number | null>[]
     ).map((r): StakeRow => ({
       accession: r.accession_no as string,
+      filerCik: (r.filer_cik as string | null) ?? null,
       formType: r.form_type as string,
       issuer: issuerRef(db, r.issuer_cik as string | null, r.issuer_name as string | null, (r.cusip as string | null)?.slice(0, 6) ?? null),
       stakePct: r.stake_pct as string | null,
@@ -332,7 +339,7 @@ export function investorsForIssuer(db: Database.Database, issuerCik: string): Bi
       .prepare(
         `SELECT f.period_of_report AS period, h.value_usd, h.shares FROM f13_filing f
          JOIN f13_holding h ON h.f13_filing_id = f.id JOIN cusip_map m ON m.cusip6 = h.cusip6
-         WHERE f.investor_id = ? AND f.id IN (${LATEST_13F_IDS_SQL}) AND m.issuer_cik = ?`,
+         WHERE f.investor_id = ? AND f.id IN (${CURRENT_13F_FILING_IDS_SQL}) AND ${holdingRows("h")} AND m.issuer_cik = ?`,
       )
       .all(inv.id, issuerCik) as { period: string; value_usd: string; shares: string }[];
     const trades = tradesOf(db, inv.filers.map((f) => f.cik), inv.id, { issuerCik, limit: 50 });

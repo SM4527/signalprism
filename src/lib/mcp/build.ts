@@ -9,6 +9,11 @@ import {
 } from "../queries/investors.ts";
 import { DEFAULT_FILTERS, MAX_ROWS, listSignals, signalsForIssuer, type SignalListRow } from "../queries/signals.ts";
 import { parseErrors, returnsApiStatus } from "../queries/status.ts";
+import {
+  CHANGE_KINDS, availablePeriods, changeCounts, changeItems, changesView, currentPeriod, f13PeriodView, f13Wave, filerIssues, hasDiff, issuerChange, latestChanges, newestDiffPeriod, newestPeriod,
+} from "../queries/f13-changes.ts";
+import { CURRENT_13F_FILING_IDS_SQL, holdingRows } from "../investors/f13-holdings.ts";
+import { previousQuarterEnd } from "../investors/f13-deadline.ts";
 import type { ReturnsView } from "../returns/view.ts";
 import type { EnrichmentRow } from "../enrich/store.ts";
 import { getPollStatus } from "../poll/poll-all.ts";
@@ -16,7 +21,7 @@ import { ROLES } from "../sec/roles.ts";
 import { filingIndexUrl } from "../sec/links.ts";
 import { addDays, monthsBefore } from "../signals/dates.ts";
 import {
-  BigInvestorItem, ClustersResponse, InvestorResponse, InvestorsResponse, SignalsResponse, StatusResponse, TickerResponse,
+  AllChangesResponse, BigInvestorItem, ClustersResponse, InvestorChangesResponse, InvestorResponse, InvestorsResponse, SignalsResponse, StatusResponse, TickerResponse,
   type ClusterItem, type EnrichmentItem, type IssuerItem, type ReturnsItem, type SignalItem, type StakeItem, type TradeItem,
 } from "./schemas.ts";
 
@@ -132,7 +137,7 @@ export function superinvestorItem(s: SignalListRow): SignalItem["superinvestor"]
 
 const issuerItem = (i: IssuerRef): IssuerItem => ({ cik: i.cik, ticker: i.ticker, name: i.name, onWatchlist: i.onWatchlist, heldVia: i.heldVia });
 const stakeItem = (s: StakeRow): StakeItem => ({
-  accession: s.accession, formType: s.formType, issuer: issuerItem(s.issuer), stakePct: s.stakePct, prevStakePct: s.prevStakePct, open: s.open,
+  accession: s.accession, filerCik: s.filerCik, formType: s.formType, issuer: issuerItem(s.issuer), stakePct: s.stakePct, prevStakePct: s.prevStakePct, open: s.open,
   eventDate: s.eventDate, filedAt: s.filedAt.slice(0, 10), isLegacy: s.isLegacy, excluded: s.excluded, secUrl: s.docUrl,
 });
 const tradeItem = (t: TradeRow): TradeItem => ({
@@ -140,13 +145,17 @@ const tradeItem = (t: TradeRow): TradeItem => ({
   filedAt: t.filedAt.slice(0, 10), shares: t.shares, price: t.price, valueUsd: t.valueUsd, plan10b51: t.plan10b51, excluded: t.excluded,
   secUrl: t.issuer.cik ? filingIndexUrl(t.issuer.cik, t.accession) : "",
 });
-const bigInvestorItem = (e: BigInvestorEntry): BigInvestorItem => ({
+const bigInvestorItem = (db: Database.Database, e: BigInvestorEntry, issuerCik: string): BigInvestorItem => ({
   slug: e.slug, displayName: e.displayName, excluded: e.excluded,
   stake: e.stake && {
     formType: e.stake.formType, stakePct: e.stake.stakePct, prevStakePct: e.stake.prevStakePct, filedAt: e.stake.filedAt.slice(0, 10),
     eventDate: e.stake.eventDate, secUrl: e.stake.docUrl,
   },
   f13: e.f13,
+  change: (() => {
+    const id = db.prepare("SELECT id FROM investor WHERE slug = ?").pluck().get(e.slug) as number | undefined;
+    return id === undefined ? null : issuerChange(db, id, issuerCik);
+  })(),
   trades: e.trades.map(tradeItem),
 });
 
@@ -208,7 +217,7 @@ export function buildTicker(db: Database.Database, symbol: string, now: Date, so
     round_trip_count: signals.filter((s) => s.roundTrip).length,
     signals: signals.map(signalItem),
     clusters: clustersSince(db, since, company.cik).map(clusterItem),
-    investors: big.length > 0 ? big.map(bigInvestorItem) : null,
+    investors: big.length > 0 ? big.map((e) => bigInvestorItem(db, e, company.cik)) : null,
   });
 }
 
@@ -237,7 +246,7 @@ function buildUntrackedTicker(db: Database.Database, symbol: string, now: Date, 
     round_trip_count: 0,
     signals: [],
     clusters: [],
-    investors: big.map(bigInvestorItem),
+    investors: big.map((e) => bigInvestorItem(db, e, issuer.cik)),
   });
 }
 
@@ -252,6 +261,8 @@ export function buildInvestors(db: Database.Database, q: z.infer<typeof Investor
       latest13f: i.latest13f && { period: i.latest13f.period, filedAt: i.latest13f.filedAt.slice(0, 10) },
       openStakes: i.openStakes,
       lastActivity: i.lastActivity?.slice(0, 10) ?? null,
+      latestChanges: latestChanges(db, i.id),
+      filerIssues: filerIssues(db, i.id),
       recent: { stakes: (events.get(i.id)?.stakes ?? []).map(stakeItem), trades: (events.get(i.id)?.trades ?? []).map(tradeItem) },
     })),
   });
@@ -261,6 +272,7 @@ export function buildInvestors(db: Database.Database, q: z.infer<typeof Investor
 export function buildInvestor(db: Database.Database, slug: string, now: Date): InvestorResponse | null {
   const d = getInvestor(db, slug);
   if (!d) return null;
+  const newest = newestPeriod(db, d.id);
   return InvestorResponse.parse({
     asOf: etNow(now),
     slug: d.slug, displayName: d.displayName, style: d.style, enabled: d.enabled, filers: d.filers,
@@ -275,6 +287,18 @@ export function buildInvestor(db: Database.Database, slug: string, now: Date): I
     },
     excludedIssuers: d.excludedIssuers.map((e) => ({ issuer: issuerItem(e.issuer), addedBy: e.addedBy, sourceValue: e.sourceValue })),
     unresolvedExclusions: d.unresolvedExclusions,
+    f13Period: newest ? f13PeriodView(db, d.id, newest) : null,
+    // Its own period: the newest quarter that has a diff, which is older than `f13Period` while that one is still waiting.
+    changes: (() => {
+      const p = newestDiffPeriod(db, d.id);
+      return p ? changesView(db, d.id, p) : null;
+    })(),
+    optionRowsCount: d.f13
+      ? (db
+          .prepare(`SELECT count(*) FROM f13_holding h WHERE h.f13_filing_id IN (${CURRENT_13F_FILING_IDS_SQL}) AND h.f13_filing_id IN (SELECT id FROM f13_filing WHERE investor_id = ?) AND NOT (${holdingRows("h")})`)
+          .pluck()
+          .get(d.id) as number)
+      : null,
   });
 }
 
@@ -300,7 +324,75 @@ export function buildStatus(
     paused_until: pausedUntil && formatEt(pausedUntil),
     parse_errors: parseErrors(db, 1_000_000, false).length,
     folioprismExposure,
-    investors: (({ lastPollAt, ...rest }) => ({ ...rest, lastPollAt: lastPollAt && formatEt(lastPollAt) }))(investorStatus(db)),
+    investors: (({ lastPollAt, ...rest }) => ({ ...rest, lastPollAt: lastPollAt && formatEt(lastPollAt), f13: f13Wave(db, etToday(now)) }))(investorStatus(db)),
     returns: (({ lastFinishedAt, ...counts }) => ({ lastFillAt: lastFinishedAt && formatEt(lastFinishedAt), ...counts }))(returnsApiStatus(db)),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 13F changes endpoints (plan 11.2)
+
+const kindList = z
+  .string()
+  .transform((v) => v.split(",").map((k) => k.trim()))
+  .pipe(z.array(z.enum(CHANGE_KINDS)).min(1));
+const quarterEnd = z.string().regex(/^\d{4}-(03-31|06-30|09-30|12-31)$/, "must be a quarter end, YYYY-MM-DD");
+const limit = z.coerce.number().int().min(1).max(50);
+
+export const InvestorChangesQuery = z.strictObject({
+  period: quarterEnd.optional(),
+  kinds: kindList.default(["new", "added", "trimmed", "exited"]),
+  limit: limit.default(10),
+});
+export const AllChangesQuery = z.strictObject({
+  period: quarterEnd.optional(),
+  kinds: kindList.default(["new", "exited"]),
+  limit: limit.default(5),
+});
+
+const notOnFile = (periods: string[]) =>
+  new Response(JSON.stringify({ error: "period_not_on_file", availablePeriods: periods }), { status: 404, headers: { "content-type": "application/json" } });
+
+/**
+ * One investor's changes for a quarter (default: its current quarter), filtered by `kinds` and cut by `limit`. Counts and `itemsTotal` cover
+ * the whole quarter, excluded issuers included and flagged. Null: unknown slug (today's 404); a Response: the quarter is not on file.
+ */
+export function buildInvestorChanges(db: Database.Database, slug: string, q: z.infer<typeof InvestorChangesQuery>): InvestorChangesResponse | Response | null {
+  const inv = db.prepare("SELECT id, slug, display_name FROM investor WHERE slug = ?").get(slug) as { id: number; slug: string; display_name: string } | undefined;
+  if (!inv) return null;
+  const available = availablePeriods(db, inv.id);
+  if (q.period && !available.includes(q.period)) return notOnFile(available);
+  const period = q.period ?? currentPeriod(db, inv.id);
+  const view = period ? changesView(db, inv.id, period) : null;
+  const matching = period && view ? changeItems(db, inv.id, period, { kinds: q.kinds, includeExcluded: true }) : [];
+  return InvestorChangesResponse.parse({
+    investor: { slug: inv.slug, displayName: inv.display_name },
+    f13Period: period ? f13PeriodView(db, inv.id, period) : null,
+    changes: view && { ...view, items: matching.slice(0, q.limit), itemsMatching: matching.length },
+    availablePeriods: available,
+  });
+}
+
+/**
+ * The same for every enabled followed investor (default quarter: the newest one for which at least one is complete). An investor that is
+ * not complete for it is listed with its status and no items. Excluded issuers are left out, as in the summaries.
+ */
+export function buildAllChanges(db: Database.Database, q: z.infer<typeof AllChangesQuery>): AllChangesResponse | Response {
+  const investors = (db.prepare("SELECT id, slug, display_name FROM investor WHERE enabled = 1").all() as { id: number; slug: string; display_name: string }[]).sort((a, b) =>
+    a.display_name.localeCompare(b.display_name, "en", { sensitivity: "base" }) || a.slug.localeCompare(b.slug),
+  );
+  const periods = [...new Set(investors.flatMap((i) => availablePeriods(db, i.id)))].sort().reverse();
+  if (q.period && !periods.includes(q.period)) return notOnFile(periods);
+  const complete = (period: string, id: number) => db.prepare("SELECT status FROM f13_period WHERE investor_id = ? AND period = ?").pluck().get(id, period) === "complete";
+  const period = q.period ?? periods.find((p) => investors.some((i) => complete(p, i.id))) ?? null;
+  return AllChangesResponse.parse({
+    period,
+    previousPeriod: period ? previousQuarterEnd(period) : null,
+    investors: investors.map((i) => {
+      const status = period ? ((db.prepare("SELECT status FROM f13_period WHERE investor_id = ? AND period = ?").pluck().get(i.id, period) as string | null | undefined) ?? "not_on_file") : "not_on_file";
+      if (!period || status !== "complete" || !hasDiff(db, i.id, period)) return { slug: i.slug, displayName: i.display_name, status, counts: null, itemsMatching: 0, items: [] };
+      const matching = changeItems(db, i.id, period, { kinds: q.kinds, includeExcluded: false });
+      return { slug: i.slug, displayName: i.display_name, status, counts: changeCounts(db, i.id, period, false), itemsMatching: matching.length, items: matching.slice(0, q.limit) };
+    }),
   });
 }

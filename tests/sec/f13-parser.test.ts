@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Decimal from "decimal.js";
-import { indexFileNames, infoTableCandidates, isF13InfoTable, parseF13InfoTable, parseF13Primary } from "@/lib/sec/f13-parser";
+import { HOLDING_SQL, indexFileNames, infoTableCandidates, isF13InfoTable, isHolding, parseF13InfoTable, parseF13Primary } from "@/lib/sec/f13-parser";
 import { f13Xml } from "../investors/helpers";
 
 const REAL = "0001172661-26-002336";
@@ -14,7 +14,10 @@ describe("the real 13F-HR (Pershing Square, 03-31-2026)", () => {
     const r = primary(REAL);
     expect(r).toEqual({
       ok: true,
-      primary: { submissionType: "13F-HR", period: "2026-03-31", amendmentType: null, amendmentNo: null, tableEntryTotal: 11, tableValueTotal: "13714299861" },
+      primary: {
+        submissionType: "13F-HR", reportType: "HOLDINGS", filerFileNumber: "028-11694", coverManagers: [], includedManagers: [],
+        period: "2026-03-31", amendmentType: null, amendmentNo: null, tableEntryTotal: 11, tableValueTotal: "13714299861",
+      },
     });
   });
 
@@ -38,7 +41,10 @@ describe("the real 13F-HR/A (NEW HOLDINGS, 12-31-2024)", () => {
   it("reads isAmendment, amendmentNo and amendmentInfo/amendmentType", () => {
     expect(primary(REAL_A)).toEqual({
       ok: true,
-      primary: { submissionType: "13F-HR/A", period: "2024-12-31", amendmentType: "NEW HOLDINGS", amendmentNo: "1", tableEntryTotal: 1, tableValueTotal: "46533105" },
+      primary: {
+        submissionType: "13F-HR/A", reportType: "HOLDINGS", filerFileNumber: "028-11694", coverManagers: [], includedManagers: [],
+        period: "2024-12-31", amendmentType: "NEW HOLDINGS", amendmentNo: "1", tableEntryTotal: 1, tableValueTotal: "46533105",
+      },
     });
   });
   it("its one-row table parses and matches the summary", () => {
@@ -50,15 +56,76 @@ describe("the real 13F-HR/A (NEW HOLDINGS, 12-31-2024)", () => {
   });
 });
 
+const DK = "0001595082-26-000027";
+
+describe("the real 13F-HR/A NEW HOLDINGS (Davidson Kempner, 09-30-2025): every row is stored", () => {
+  it("holdings are Kellanova (SH) and Steelcase; the put and call rows are stored but are not holdings", () => {
+    const r = table(DK);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.table.holdings).toEqual([
+      { cusip: "487836108", cusip6: "487836", nameOfIssuer: expect.any(String), titleOfClass: expect.any(String), valueUsd: "353947468", shares: "4315380" },
+      { cusip: "858155203", cusip6: "858155", nameOfIssuer: expect.any(String), titleOfClass: expect.any(String), valueUsd: "15276868", shares: "888190" },
+    ]);
+    expect(r.table.rows.map((x) => [x.cusip, x.putCall, x.sshPrnType, x.shares, x.valueUsd])).toEqual([
+      ["487836108", null, "SH", "4315380", "353947468"],
+      ["487836108", "Put", "SH", "1362600", "111760452"],
+      ["858155203", null, "SH", "888190", "15276868"],
+      ["487836108", "Call", "SH", "104400", "8562888"],
+    ]);
+    expect(r.table).toMatchObject({ shRows: 2, skippedRows: 2 });
+    expect(r.table.rows.filter(isHolding)).toHaveLength(2);
+  });
+  it("the primary doc is a NEW HOLDINGS amendment, number 1", () => {
+    expect(primary(DK)).toMatchObject({ ok: true, primary: { submissionType: "13F-HR/A", period: "2025-09-30", amendmentType: "NEW HOLDINGS", amendmentNo: "1" } });
+  });
+  it("the SQL fragment names the same two columns as isHolding", () => {
+    expect(HOLDING_SQL).toBe("ssh_prn_type = 'SH' AND put_call IS NULL");
+  });
+});
+
 describe("synthetic cases", () => {
-  it("aggregates SH rows per CUSIP and skips put/call and PRN rows", () => {
+  it("stores every row: SH rows sum per (cusip, put/call, SH/PRN), the PRN row is a row but not a holding", () => {
     const r = table("synthetic_hr_mixed");
     if (!r.ok) throw new Error(r.error);
-    expect(r.table).toMatchObject({ shRows: 6, skippedRows: 2 });
-    const bfld = r.table.holdings.filter((h) => h.cusip === "096710107");
-    expect(bfld).toEqual([expect.objectContaining({ valueUsd: "2500000", shares: "125000" })]); // 2,000,000 + 500,000; the put row is not counted
-    expect(r.table.holdings.find((h) => h.cusip === "300000AB1")).toBeUndefined(); // PRN
-    expect(r.table.holdings).toHaveLength(5);
+    const prn = r.table.rows.filter((x) => x.sshPrnType === "PRN");
+    expect(prn.map((x) => [x.cusip, x.putCall])).toEqual([["300000AB1", null]]);
+    expect(isHolding(prn[0])).toBe(false);
+    const bfld = r.table.rows.filter((x) => x.cusip === "096710107").map((x) => [x.putCall, x.sshPrnType, x.shares]);
+    expect(bfld).toEqual(expect.arrayContaining([[null, "SH", "125000"], ["Put", "SH", expect.any(String)]]));
+    expect(r.table.rows).toHaveLength(r.table.holdings.length + 2);
+  });
+  it("an unknown put/call value skips that row (not stored, not a holding), counts it, and does not fail the table", () => {
+    const base = table("synthetic_hr_mixed");
+    const xml = f13Xml("synthetic_hr_mixed", "infotable.xml").replace("<putCall>Put</putCall>", "<putCall>Straddle</putCall>");
+    const r = parseF13InfoTable(xml);
+    if (!r.ok || !base.ok) throw new Error("parse");
+    expect(r.table.holdings).toEqual(base.table.holdings); // holdings intact
+    expect(r.table.unknownPutCallRows).toBe(1);
+    expect(r.table.skippedRows).toBe(base.table.skippedRows); // the put row (now unknown) and the PRN row
+    expect(r.table.rows).toHaveLength(base.table.rows.length - 1); // the unknown row is not stored
+    expect(r.table.rows.some((x) => x.putCall !== null)).toBe(false);
+    expect(base.table.unknownPutCallRows).toBe(0);
+  });
+
+  describe("putCall is trimmed and case-insensitive", () => {
+    const put = (v: string) => {
+      const r = parseF13InfoTable(f13Xml("synthetic_hr_mixed", "infotable.xml").replace("<putCall>Put</putCall>", `<putCall>${v}</putCall>`));
+      if (!r.ok) throw new Error(r.error);
+      return r.table;
+    };
+    const optionRows = (t: ReturnType<typeof put>) => t.rows.filter((x) => x.cusip === "096710107" && x.putCall !== null).map((x) => [x.putCall, x.sshPrnType, x.shares]);
+    it.each([["PUT", "Put"], ["put", "Put"], [" Put ", "Put"], [" Call ", "Call"], ["CALL", "Call"]])("%j is stored as %s and is not a holding", (raw, stored) => {
+      const t = put(raw);
+      expect(optionRows(t)).toEqual([[stored, "SH", "60000"]]);
+      expect(t.holdings.find((h) => h.cusip === "096710107")).toMatchObject({ shares: "125000" }); // the option shares are not added
+      expect(t.unknownPutCallRows).toBe(0);
+    });
+    it.each([[""], ["   "]])("an empty putCall %j on an SH row is no put/call: the row is a holding", (raw) => {
+      const t = put(raw);
+      expect(optionRows(t)).toEqual([]);
+      expect(t.holdings.find((h) => h.cusip === "096710107")).toMatchObject({ shares: "185000", valueUsd: "3400000" }); // 125,000 + 60,000
+      expect(t.skippedRows).toBe(1); // only the PRN row
+    });
   });
 
   it("a RESTATEMENT is read as such, with its own table", () => {

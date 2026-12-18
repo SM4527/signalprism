@@ -9,6 +9,8 @@ export interface NotificationConfig {
   investor13gMode: "off" | "digest" | "push";
   /** A 13D/A moving the stake by at least this many percentage points pushes (decimal string). */
   investor13daMinPp: string;
+  /** 13F quarter summaries and corrections: nothing, a digest entry, or a push. */
+  investor13fSummaryMode: "off" | "digest" | "push";
   quietStart: string | null;
   quietEnd: string | null;
   digest: boolean;
@@ -28,6 +30,7 @@ export function loadNotificationConfig(db: Database.Database): NotificationConfi
     investorF4MinValue: r.investor_f4_min_value as string,
     investor13gMode: r.investor_13g_mode as NotificationConfig["investor13gMode"],
     investor13daMinPp: r.investor_13da_min_pp as string,
+    investor13fSummaryMode: r.investor_13f_summary_mode as NotificationConfig["investor13fSummaryMode"],
     quietStart: r.quiet_start as string | null,
     quietEnd: r.quiet_end as string | null,
     digest: !!r.digest,

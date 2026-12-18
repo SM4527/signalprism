@@ -28,7 +28,41 @@ async function sampleDb(f13 = true) {
 }
 
 describe("the sample stack's 13F", () => {
-  it("stores the manifest: the older period pruned, the RESTATEMENT latest, NEW HOLDINGS unapplied, the malformed ones as parse errors", async () => {
+  it("has real f13_change rows: three adjacent quarters (Q-2, Q-1, now), each diffed against the one before", async () => {
+    const db = await sampleDb();
+    const rows = db.prepare("SELECT period, prev_period AS prev, kind, count(*) AS n FROM f13_change GROUP BY period, kind ORDER BY period, kind").all();
+    expect(rows).toEqual([
+      { period: "2026-06-30", prev: "2026-03-31", kind: "unchanged", n: 2 },
+      { period: "2026-09-30", prev: "2026-06-30", kind: "added", n: 1 },
+      { period: "2026-09-30", prev: "2026-06-30", kind: "exited", n: 1 },
+      // B4: 5 -> 6. The NEW HOLDINGS amendment (DUNMORE, filed after the RESTATEMENT) is now merged into the filer's Q3 report.
+      { period: "2026-09-30", prev: "2026-06-30", kind: "new", n: 6 },
+    ]);
+    expect(db.prepare("SELECT count(*) FROM notification_log WHERE f13_investor_id IS NOT NULL").pluck().get()).toBe(0);
+  });
+
+  it("B4 statuses: Q1 no_previous, Q2 filer_missing (the old filer never filed it), Q3 complete but not final; one open flag for the sample", async () => {
+    const db = await sampleDb();
+    expect(db.prepare("SELECT period, status, deadline, expected_filers_json AS expected, diff_final AS final FROM f13_period ORDER BY period").all()).toEqual([
+      { period: "2026-03-31", status: "no_previous", deadline: "2026-05-15", expected: "[]", final: 0 },
+      // Expected for Q2 = who filed Q1 = the old filer, which moved its 13F to the main filer: missing after 2026-08-14 + 3 business days.
+      { period: "2026-06-30", status: "filer_missing", deadline: "2026-08-14", expected: '["0009999011"]', final: 0 },
+      // Expected for Q3 = who filed Q2 = the main filer, which filed; the second filer is new in Q3. Complete, but the previous
+      // period is not, so the changes are not final (B5 sends no summary until the flag is resolved).
+      { period: "2026-09-30", status: "complete", deadline: "2026-11-16", expected: '["0009999001"]', final: 0 },
+    ]);
+    expect(db.prepare("SELECT period, filer_cik AS filer, kind, resolved_at AS resolved FROM f13_filer_issue").all()).toEqual([
+      { period: "2026-06-30", filer: "0009999011", kind: "13f_missing", resolved: null },
+    ]);
+    expect(db.prepare("SELECT DISTINCT note FROM f13_change WHERE period = '2026-09-30'").pluck().all()).toEqual(["previous period incomplete (filer missing)"]);
+    expect(db.prepare("SELECT period, completed_via FROM f13_period ORDER BY period").all()).toEqual([
+      { period: "2026-03-31", completed_via: "poll" },
+      { period: "2026-06-30", completed_via: null },
+      { period: "2026-09-30", completed_via: "poll" },
+    ]);
+  });
+
+  it("stores the manifest: every period kept, the RESTATEMENT and the NEW HOLDINGS after it latest, the malformed ones as parse errors", async () => {
     const db = await sampleDb();
     expect(db.prepare("SELECT accession_no AS a, amendment_type AS type, applied, is_latest AS latest FROM f13_filing ORDER BY filed_at").all()).toEqual([
       { a: "9999999999-26-000307", type: null, applied: 1, latest: 0 }, // the old filer's Q (its 13F moved to the other filer)
@@ -36,13 +70,18 @@ describe("the sample stack's 13F", () => {
       { a: "9999999999-26-000302", type: null, applied: 1, latest: 0 },
       { a: "9999999999-26-000303", type: "RESTATEMENT", applied: 1, latest: 1 },
       { a: "9999999999-26-000308", type: null, applied: 1, latest: 1 }, // the second filer, same period: latest too, summed
-      { a: "9999999999-26-000304", type: "NEW HOLDINGS", applied: 0, latest: 0 },
+      // B4: NEW HOLDINGS is applied and part of the main filer's Q3 report (filed after the RESTATEMENT), so it is latest too.
+      { a: "9999999999-26-000304", type: "NEW HOLDINGS", applied: 1, latest: 1 },
     ]);
     expect(db.prepare("SELECT accession_no, error FROM filer_parse_error WHERE accession_no LIKE '9999999999-26-0003%' ORDER BY accession_no").all()).toEqual([
       { accession_no: "9999999999-26-000305", error: "malformed_xml" },
       { accession_no: "9999999999-26-000306", error: "malformed_xml" },
     ]);
-    expect(db.prepare("SELECT count(*) FROM f13_holding").pluck().get()).toBe(8); // 5 + 1 of the latest, 2 of the old filer's kept filing
+    // Nothing is pruned (B2): every row of every applied filing is stored, put/call and PRN rows included. The holdings
+    // (SH, no put/call) are the 8 the readers always saw (5 + 1 of the latest, 2 of the old filer's kept filing) plus, since B4,
+    // the one DUNMORE row of the merged NEW HOLDINGS (17 -> 18 rows, 8 -> 9 holdings).
+    expect(db.prepare("SELECT count(*) FROM f13_holding").pluck().get()).toBe(18);
+    expect(db.prepare("SELECT count(*) FROM f13_holding WHERE ssh_prn_type = 'SH' AND put_call IS NULL AND f13_filing_id IN (SELECT id FROM f13_filing WHERE is_latest = 1 OR accession_no = '9999999999-26-000307')").pluck().get()).toBe(9);
     expect(notifications(db).filter((n) => n.kind !== "stake" && n.kind !== "investor" && n.kind !== "signal" && n.kind !== "cluster")).toEqual([]);
   });
 
@@ -56,12 +95,14 @@ describe("the sample stack's 13F", () => {
     expect(unresolvedCusips(db, FILER).map((u) => u.nameOfIssuer)).toEqual(["TWINNAME INDUSTRIES INC", "ZZYZX UNLISTED LTD"]);
   });
 
-  it("exactly one live sample signal shows the badge, and it is at a watch-list issuer", async () => {
+  it("two live sample signals show the badge (B4: DNMF is new, from the merged NEW HOLDINGS), both at watch-list issuers", async () => {
     const db = await sampleDb();
     const badged = allLiveSignals(db).filter((s) => s.superinvestor);
-    expect(badged).toHaveLength(1);
-    expect(badged[0].ticker).toBe("BFLD");
-    expect(badged[0].parts.map((p) => p.label).filter((l) => l.startsWith("Superinvestor-held"))).toEqual([
+    // B4: was one (BFLD). The NEW HOLDINGS amendment puts Dunmore Foods (DNMF) into the investor's current 13F, so its seeded
+    // signal is born with the badge. Listed as a deliberate sample change.
+    expect(badged.map((s) => s.ticker).sort()).toEqual(["BFLD", "DNMF"]);
+    const bfld = badged.find((s) => s.ticker === "BFLD")!;
+    expect(bfld.parts.map((p) => p.label).filter((l) => l.startsWith("Superinvestor-held"))).toEqual([
       expect.stringMatching(/^Superinvestor-held \(Sample Activist LP \(synthetic\), 13F \d{4}-\d{2}-\d{2}\)$/),
     ]);
     // The investor's own signals and the excluded issuer's are never badged.

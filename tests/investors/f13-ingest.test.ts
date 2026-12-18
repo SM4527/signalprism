@@ -29,7 +29,12 @@ function put(db: Db, dir: string, accession: string, filedAt: string, period?: s
 }
 const filings = (db: Db) => db.prepare("SELECT accession_no AS a, period_of_report AS period, amendment_type AS type, applied, is_latest AS latest, row_count AS rows, total_value_usd AS total FROM f13_filing ORDER BY id").all();
 const holdings = (db: Db, accession: string) =>
-  db.prepare("SELECT h.cusip, h.value_usd AS value, h.shares FROM f13_holding h JOIN f13_filing f ON f.id = h.f13_filing_id WHERE f.accession_no = ? ORDER BY h.cusip").all(accession);
+  db
+    .prepare("SELECT h.cusip, h.value_usd AS value, h.shares FROM f13_holding h JOIN f13_filing f ON f.id = h.f13_filing_id WHERE f.accession_no = ? AND h.ssh_prn_type = 'SH' AND h.put_call IS NULL ORDER BY h.cusip")
+    .all(accession);
+/** Every stored row of a filing, put/call and PRN included. */
+const allRows = (db: Db, accession: string) =>
+  db.prepare("SELECT h.cusip, h.put_call AS putCall, h.ssh_prn_type AS type, h.shares FROM f13_holding h JOIN f13_filing f ON f.id = h.f13_filing_id WHERE f.accession_no = ? ORDER BY h.cusip, h.put_call, h.ssh_prn_type").all(accession);
 
 describe("storing a 13F", () => {
   it("stores the aggregated holdings of an original and makes it the latest", () => {
@@ -40,6 +45,34 @@ describe("storing a 13F", () => {
     expect(holdings(db, "F-1").find((h) => (h as { cusip: string }).cusip === "096710107")).toEqual({ cusip: "096710107", value: "2500000", shares: "125000" });
   });
 
+  it("stores every row: the put and PRN rows too, with row_count and total_value_usd holdings-only", () => {
+    const db = setup();
+    put(db, "synthetic_hr_mixed", "F-1", "2026-11-14");
+    expect(holdings(db, "F-1")).toHaveLength(5);
+    const rows = allRows(db, "F-1") as { putCall: string | null; type: string }[];
+    expect(rows).toHaveLength(7);
+    expect(rows.filter((r) => r.putCall !== null || r.type !== "SH")).toHaveLength(2);
+    expect(filings(db)).toEqual([expect.objectContaining({ rows: 5, total: "4950000" })]);
+  });
+
+  it("an unknown putCall row is skipped and recorded as a warning on the filing; the filing is stored", () => {
+    const db = setup();
+    const sub = (x: string) => x.replace("<putCall>Put</putCall>", "<putCall>Straddle</putCall>");
+    const r = ingestF13Filing(
+      db,
+      { accession: "F-1", filerCik: ACTIVIST_CIK, investorId: investorId(db), filedAt: "2026-11-14", primaryXml: f13Xml("synthetic_hr_mixed", "primary_doc.xml"), infoTableXml: sub(f13Xml("synthetic_hr_mixed", "infotable.xml")) },
+      NOW,
+    );
+    expect(r).toMatchObject({ status: "stored", applied: true, isLatest: true });
+    expect(db.prepare("SELECT parse_warning FROM f13_filing WHERE accession_no = 'F-1'").pluck().get()).toBe("1 row with unknown putCall skipped");
+    expect(holdings(db, "F-1")).toHaveLength(5);
+    expect(allRows(db, "F-1")).toHaveLength(6); // 5 holdings + the PRN row
+    expect(filings(db)).toEqual([expect.objectContaining({ rows: 5, total: "4950000" })]);
+    put(db, "synthetic_hra_restatement", "F-2", "2026-11-20");
+    expect(db.prepare("SELECT parse_warning FROM f13_filing WHERE accession_no = 'F-2'").pluck().get()).toBeNull();
+    expect(db.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(0);
+  });
+
   it("is idempotent on the accession and never touches notification_log", () => {
     const db = setup();
     put(db, "synthetic_hr_mixed", "F-1", "2026-11-14");
@@ -48,12 +81,12 @@ describe("storing a 13F", () => {
     expect(notifications(db)).toEqual([]);
   });
 
-  it("a RESTATEMENT replaces the period: it becomes the latest and the original's holdings are gone", () => {
+  it("a RESTATEMENT replaces the period: it becomes the latest and the original's rows stay stored", () => {
     const db = setup();
     put(db, "synthetic_hr_mixed", "F-1", "2026-11-14");
     expect(put(db, "synthetic_hra_restatement", "F-2", "2026-11-20")).toMatchObject({ status: "stored", applied: true, isLatest: true });
     expect(filings(db).map((f) => [(f as { a: string }).a, (f as { latest: number }).latest])).toEqual([["F-1", 0], ["F-2", 1]]);
-    expect(holdings(db, "F-1")).toEqual([]);
+    expect(holdings(db, "F-1")).toHaveLength(5);
     expect(holdings(db, "F-2").find((h) => (h as { cusip: string }).cusip === "096710107")).toEqual({ cusip: "096710107", value: "3000000", shares: "150000" });
     expect(notifications(db)).toEqual([]);
   });
@@ -77,22 +110,23 @@ describe("storing a 13F", () => {
     expect(filings(db)).toEqual([expect.objectContaining({ applied: 0, latest: 0 })]);
   });
 
-  it("the latest period wins: a newer period replaces it and prunes the older holdings (filing rows stay)", () => {
+  it("the latest period wins: a newer period becomes latest and the older period's rows are kept (no pruning)", () => {
     const db = setup();
     put(db, "synthetic_hr_older_period", "F-0", "2026-08-14");
-    expect(db.prepare("SELECT count(*) FROM f13_holding").pluck().get()).toBe(2);
+    const before = allRows(db, "F-0");
+    expect(before.length).toBeGreaterThan(0);
     put(db, "synthetic_hr_mixed", "F-1", "2026-11-14");
     expect(filings(db).map((f) => [(f as { a: string }).a, (f as { latest: number }).latest])).toEqual([["F-0", 0], ["F-1", 1]]);
-    expect(holdings(db, "F-0")).toEqual([]);
+    expect(allRows(db, "F-0")).toEqual(before);
   });
 
-  it("a late filing of an older period never becomes the latest and leaves no holdings", () => {
+  it("a late filing of an older period never becomes the latest; its rows are stored", () => {
     const db = setup();
     put(db, "synthetic_hr_mixed", "F-1", "2026-11-14");
     const r = put(db, "synthetic_hr_older_period", "F-0", "2026-11-22");
     expect(r).toMatchObject({ status: "stored", applied: true, isLatest: false, resolved: 0, unresolved: 0 });
     expect(filings(db).map((f) => (f as { latest: number }).latest)).toEqual([1, 0]);
-    expect(holdings(db, "F-0")).toEqual([]);
+    expect(allRows(db, "F-0").length).toBeGreaterThan(0);
   });
 
   const second = (db: Db, dir: string, accession: string, filedAt: string, period?: string) => {
@@ -129,13 +163,17 @@ describe("storing a 13F", () => {
     expect(card?.period).toBe("2026-09-30");
   });
 
-  it("a newer period from either filer moves the latest; ties inside a filer take the newest filing", () => {
+  it("a newer period becomes current only when every expected filer has filed it; ties inside a filer take the newest filing", () => {
     const db = setup();
     second(db, "synthetic_hr_mixed", "F-9", "2026-11-15", "06-30-2026");
     put(db, "synthetic_hr_mixed", "F-1", "2026-11-16", "09-30-2026");
-    expect(latestAccessions(db)).toEqual(["F-1"]);
+    // B4: the second filer filed Q2 so it is expected for Q3; it has not, and the grace is over (NOW is 2026-11-26), so Q3 is
+    // `filer_missing` and the current period stays Q2.
+    expect(latestAccessions(db)).toEqual(["F-9"]);
+    second(db, "synthetic_hr_mixed", "F-8", "2026-11-17", "09-30-2026");
+    expect(latestAccessions(db)).toEqual(["F-1", "F-8"]);
     put(db, "synthetic_hr_mixed", "F-2", "2026-11-20", "09-30-2026");
-    expect(latestAccessions(db)).toEqual(["F-2"]);
+    expect(latestAccessions(db)).toEqual(["F-2", "F-8"]);
   });
 
   it("the real 13F-HR and the real NEW HOLDINGS amendment ingest", () => {

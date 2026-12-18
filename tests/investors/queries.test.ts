@@ -83,7 +83,8 @@ describe("getInvestor", () => {
     const total = Number(d.f13!.totalValueUsd);
     for (const x of h) expect(Number(x.pctOfPortfolio)).toBeCloseTo((Number(x.valueUsd) / total) * 100, 3);
     expect(d.f13!.unappliedNewHoldings).toBeNull();
-    f13(db, "F-N", "synthetic_hra_new_holdings", "2026-11-20");
+    // A NEW HOLDINGS whose table was not found stays unapplied (B4 applies the ones with a table).
+    ingestF13Filing(db, { accession: "F-N", filerCik: ACTIVIST_CIK, investorId: investorId(db), filedAt: "2026-11-20", primaryXml: f13Xml("synthetic_hra_new_holdings", "primary_doc.xml"), infoTableXml: null }, NOW);
     expect(getInvestor(db, "sample-activist")!.f13!.unappliedNewHoldings).toMatchObject({ accession: "F-N" });
   });
 

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET as investorsRoute } from "@/app/api/mcp/investors/route";
 import { GET as investorRoute } from "@/app/api/mcp/investor/[slug]/route";
 import { GET as signalsRoute } from "@/app/api/mcp/signals/route";
@@ -7,7 +7,13 @@ import { GET as tickerRoute } from "@/app/api/mcp/ticker/[symbol]/route";
 import { InvestorResponse, InvestorsResponse, SignalsResponse, StatusResponse, TickerResponse } from "@/lib/mcp/schemas";
 import { req, seedInvestorRouteDb } from "./helpers";
 
-beforeAll(async () => void (await seedInvestorRouteDb()));
+beforeAll(async () => {
+  // The sample's 13F quarters and filing ages follow today's date: pinned, so the assertions below hold on any day.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T12:00:00Z"));
+  await seedInvestorRouteDb();
+});
+afterAll(() => vi.useRealTimers());
 
 /** Keys and value types only (arrays: the set of distinct element shapes), so a data change never moves a snapshot but a shape change does. */
 function shape(v: unknown): unknown {
@@ -26,12 +32,12 @@ const ticker = (symbol: string, query = "") => call(tickerRoute as never, `/api/
 const investor = (slug: string) => call(investorRoute as never, `/api/mcp/investor/${slug}`, { slug });
 
 describe("GET /api/mcp/investors", () => {
-  it("lists the five sample investors with camelCase fields and the recent window", async () => {
+  it("lists the six sample investors with camelCase fields and the recent window", async () => {
     const { status, body } = await call(investorsRoute as never, "/api/mcp/investors?days=400");
     expect(status).toBe(200);
     const r = InvestorsResponse.parse(body);
     expect(r.days).toBe(400);
-    expect(r.investors.map((i) => i.slug).sort()).toEqual(["abrams", "icahn", "pershing-square", "sample-activist", "tci"]);
+    expect(r.investors.map((i) => i.slug).sort()).toEqual(["abrams", "icahn", "pershing-square", "sample-activist", "sample-splits", "tci"]); // B5b: sample-splits added
     const sample = r.investors.find((i) => i.slug === "sample-activist")!;
     expect(sample.openStakes).toBeGreaterThan(0);
     expect(sample.latest13f).not.toBeNull();
@@ -121,7 +127,8 @@ describe("/api/mcp/signals source and the added fields", () => {
 
   it("shape snapshot (a badged signal and an investor signal)", async () => {
     const r = await get("&source=all&watchedOnly=false");
-    const badged = r.signals.find((s) => s.superinvestor !== null)!;
+    // B4: DNMF is badged too now (merged NEW HOLDINGS); the snapshot keeps the BFLD signal it always showed.
+    const badged = r.signals.find((s) => s.superinvestor !== null && s.ticker === "BFLD")!;
     const mine = r.signals.find((s) => s.source === "investor")!;
     const strip = (s: (typeof r.signals)[number]) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "enrichment" && k !== "returns"));
     expect(shape({ filters: r.filters, signals: [strip(badged), strip(mine)] })).toMatchSnapshot();
@@ -166,8 +173,8 @@ describe("/api/mcp/ticker: investors and followed-only issuers", () => {
 describe("/api/mcp/status investors", () => {
   it("counts only, camelCase, lastPollAt in the as_of format or null", async () => {
     const s = StatusResponse.parse((await call(statusRoute as never, "/api/mcp/status")).body);
-    expect(Object.keys(s.investors)).toEqual(["followed", "lastPollAt", "unresolvedCusips", "unresolvedExclusions", "parseErrors"]);
-    expect(s.investors.followed).toBe(5);
+    expect(Object.keys(s.investors)).toEqual(["followed", "lastPollAt", "unresolvedCusips", "unresolvedExclusions", "parseErrors", "f13"]);
+    expect(s.investors.followed).toBe(6);
     expect(s.investors.unresolvedExclusions).toBeGreaterThan(0); // Icahn's tickers are not in the sample map
     expect(s.investors.lastPollAt === null || /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} ET$/.test(s.investors.lastPollAt)).toBe(true);
     expect(shape(s.investors)).toMatchSnapshot();

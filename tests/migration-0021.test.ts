@@ -40,8 +40,8 @@ it("upgrades from 0020: notification_log keeps its rows, ids, UNIQUE dedup_key a
 
   migrate(db);
 
-  // 0022 adds stake_filing_id (null here); everything else is untouched.
-  expect((rows() as Record<string, unknown>[]).map(({ stake_filing_id, ...r }) => (expect(stake_filing_id).toBeNull(), r))).toEqual(old);
+  // 0022 adds stake_filing_id and 0030 adds f13_investor_id and f13_period (all null here); everything else is untouched.
+  expect((rows() as Record<string, unknown>[]).map(({ stake_filing_id, f13_investor_id, f13_period, ...r }) => (expect([stake_filing_id, f13_investor_id, f13_period]).toEqual([null, null, null]), r))).toEqual(old);
   expect(db.prepare("SELECT count(*) FROM notification_log").pluck().get()).toBe(3);
   const idx = (db.prepare("PRAGMA index_list(notification_log)").all() as { name: string; unique: number }[]);
   expect(idx.map((i) => i.name)).toEqual(expect.arrayContaining(["notification_log_status", "notification_log_cluster"]));

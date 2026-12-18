@@ -235,10 +235,35 @@ const DASH_DATE = /\d{2}-\d{2}-\d{4}/g;
  */
 export function seedSampleF13Filings(db: Database.Database, today: string, fixtures = DEFAULT_FIXTURES): number {
   if (db.prepare("SELECT count(*) FROM f13_filing").pluck().get() !== 0) return 0;
-  const investorId = db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(ACTIVIST_FILER) as number | undefined;
+  return ingestF13Manifest(db, today, fixtures, "f13-manifest.json", ACTIVIST_FILER);
+}
+
+const SPLITS_FILER = "0009999021";
+const SPLITS_EXCLUDED_CUSIP = "910004100";
+const SPLITS_EXCLUDED_CIK = "0009700088";
+
+/**
+ * The synthetic `sample-splits` investor's three quarters (`f13-splits-manifest.json`, B5b): a 10-for-1 split, a reverse split with a new
+ * CUSIP, a CUSIP pair by name, an excluded issuer, a price-only split note, and a quarter whose values are in thousands (the value-units
+ * flag). Run after `seedSampleF13Filings`; does nothing when that investor already has 13F filings or is not seeded. Never alerts.
+ */
+export function seedSampleSplitsFilings(db: Database.Database, today: string, fixtures = DEFAULT_FIXTURES): number {
+  if (db.prepare("SELECT count(*) FROM f13_filing WHERE filer_cik = ?").pluck().get(SPLITS_FILER) !== 0) return 0;
+  const investorId = db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(SPLITS_FILER) as number | undefined;
+  if (investorId === undefined) return 0;
+  // The excluded-issuer case uses a made-up issuer that is on no sample list and in no ticker file: its CUSIP is mapped to a made-up CIK
+  // (no ticker, so no Ticker page) and excluded by that CIK, so no sample watch-list ticker shows this investor.
+  const stamp = `${today}T12:00:00.000Z`;
+  db.prepare("INSERT OR IGNORE INTO cusip_map (cusip6, issuer_cik, ticker, source, confirmed, updated_at) VALUES (?, ?, NULL, 'manual', 1, ?)").run(SPLITS_EXCLUDED_CUSIP.slice(0, 6), SPLITS_EXCLUDED_CIK, stamp);
+  db.prepare("INSERT OR IGNORE INTO investor_excluded_issuer (investor_id, issuer_cik, added_by, source_value, created_at) VALUES (?, ?, 'cusip', ?, ?)").run(investorId, SPLITS_EXCLUDED_CIK, SPLITS_EXCLUDED_CUSIP, stamp);
+  return ingestF13Manifest(db, today, fixtures, "f13-splits-manifest.json", SPLITS_FILER);
+}
+
+function ingestF13Manifest(db: Database.Database, today: string, fixtures: string, manifest: string, defaultFiler: string): number {
+  const investorId = db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(defaultFiler) as number | undefined;
   if (investorId === undefined) return 0;
   const entries: { dir: string; accession: string; form: string; periodAgoDays: number; filedAgoDays: number; filerCik?: string }[] = JSON.parse(
-    readFileSync(join(fixtures, "sample", "f13-manifest.json"), "utf8"),
+    readFileSync(join(fixtures, "sample", manifest), "utf8"),
   );
   const now = new Date(`${today}T12:00:00Z`);
   const dash = (iso: string) => `${iso.slice(5, 7)}-${iso.slice(8, 10)}-${iso.slice(0, 4)}`;
@@ -251,7 +276,7 @@ export function seedSampleF13Filings(db: Database.Database, today: string, fixtu
     return { e, filedAt: addDays(today, -e.filedAgoDays), primaryXml: read("primary_doc.xml")!, infoTableXml: read("infotable.xml") };
   });
   for (const { e, filedAt, primaryXml, infoTableXml } of items.sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.e.accession.localeCompare(b.e.accession))) {
-    const filerCik = e.filerCik ?? ACTIVIST_FILER;
+    const filerCik = e.filerCik ?? defaultFiler;
     const owner = e.filerCik ? (db.prepare("SELECT investor_id FROM investor_filer WHERE filer_cik = ?").pluck().get(filerCik) as number | undefined) : investorId;
     if (owner === undefined) continue;
     ingestF13Filing(db, { accession: e.accession, filerCik, investorId: owner, filedAt, primaryXml, infoTableXml }, now);

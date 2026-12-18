@@ -113,7 +113,7 @@ Plan: `.notes/INVESTORS_PLAN.md` (revision 3). Work one step at a time (10a–10
 
 **What it is:** follow a short list of big investors by filer CIK (Pershing Square, Carl Icahn, TCI Fund Management, Abrams Capital): Schedule 13D/13G stakes, their Form 4 trades as 10% owners, and their latest 13F holdings. Alerts for 13D stakes and Form 4 buys, 13Gs per a global setting, and a +1 superinvestor badge on insider signals.
 
-**Not in M10 (plan section 15; don't build unless asked):** 13F quarter diffs and summary alerts, merging 13F-HR/A NEW HOLDINGS, per-investor alert settings, PrismBrief changes.
+**Not in M10 (plan section 15; don't build unless asked):** per-investor alert settings, PrismBrief changes.
 
 **Source:** SEC EDGAR only (`submissions` JSON per filer CIK, filing index, 13D/13G XML, 13F primary doc and information table, `company_tickers.json`). Never OpenFIGI, Dataroma, WhaleWisdom or any other site. Same `SEC_USER_AGENT`, shared 8 req/s limiter, backoff and 403 pause.
 
@@ -124,7 +124,7 @@ Plan: `.notes/INVESTORS_PLAN.md` (revision 3). Work one step at a time (10a–10
 - Backfill (12 months of 13D/13G and Form 4, the latest 13F and any RESTATEMENT of it) is ingested oldest first and **never pushes**.
 - 13D/13G: parse only the XML form types (`SCHEDULE 13D`, `SCHEDULE 13D/A`, `SCHEDULE 13G`, `SCHEDULE 13G/A`). Take element names from the SEC spec/XSD in `.notes/` and the fixtures; if the spec is missing, stop and ask. Legacy `SC 13D`/`SC 13G`: metadata and link only, `is_legacy = 1`, never alerted.
 - Stake % = highest percent of class among the investor's reporting persons on that filing. Stake change compares with the previous structured filing for the same investor and issuer.
-- 13F: periods ending 2022-12-31 or later only; `value` in whole dollars (verify against the fixture). Holdings = `SH` rows without `putCall`, aggregated per CUSIP; put/call and PRN rows skipped. The latest of the original and any RESTATEMENT counts for a period; NEW HOLDINGS is stored with `applied = 0`, never merged. Only the latest period drives the badge and the Investor page. No quarter diffs.
+- 13F: periods ending 2022-12-31 or later only; `value` in whole dollars (verify against the fixture). Holdings = `SH` rows without `putCall`, aggregated per CUSIP; put/call and PRN rows skipped. The latest of the original and any RESTATEMENT counts for a period; NEW HOLDINGS is stored with `applied = 0`, never merged. The current period (see 13F changes) drives the badge and the Investor page.
 - CUSIP resolution order: 13D/13G filings → manual → exact normalized-name match (single match only, unconfirmed). Never guess when ambiguous; leave it unresolved.
 - **No per-investor alert settings:** investors have only `enabled`. Global settings: `INVESTOR_13G_MODE` (`off`/`digest`/`push`, default `digest`), `INVESTOR_F4_MIN_VALUE` (default $1M), the 13D/A threshold (1.0 pp, or dropping below 5%).
 - **Excluded issuers (`investor_excluded_issuer`):** seeded by ticker or CUSIP and resolved to issuer CIK; an entry that doesn't resolve goes to `investor_exclusion_unresolved` and is shown, never silently dropped. Excluded filings are still ingested and shown, but never trigger Form 4 or 13D/13G alerts (no push, no digest row) and never give the badge. One helper, `isExcluded(investorId, issuerCik)`. An exclusion applies only to that investor.
@@ -145,3 +145,38 @@ Plan: `.notes/INVESTORS_PLAN.md` (revision 3). Work one step at a time (10a–10
 **API:** new fields and endpoints exactly as in plan section 11, with snapshot tests. Any shape change needs a prism-mcp acceptance release first, so stop and tell the user before changing it.
 
 **Release:** README gets a short "Followed investors" section (sources, 13F lag and US-only coverage, CUSIP review, exclusions, disclaimer). Screenshots from the sample stack only.
+
+## 13F quarter-over-quarter changes (B)
+
+Plan: `.notes/13F_CHANGES_PLAN.md`. One session per step (B2–B5), plan mode first, stop for review after each. Branch `b-13f-changes`. Step 0 results (which investors have two filers per period, what was pruned) are in `.notes/13f-step0.md`; read them before B2.
+
+**What it is:** per followed investor and 13F period, positions summed across its filers with amendments merged; a diff against the previous period (new / added / trimmed / exited / unchanged); expected-filer tracking so a filer switch never reads as exits; one summary per investor per quarter plus corrections.
+
+**Not in B (don't build unless asked):** per-investor alert settings, PrismBrief changes, score weight changes, options/PRN analysis, any non-SEC data source (no split or CUSIP data from anywhere else).
+
+**Rules:**
+- Keep every 13F period ending 2022-12-31 or later; never prune holdings. Store every information-table row with `put_call` and `ssh_prn_type`; "holdings" means `SH` rows without `put_call`, read through one helper.
+- Filer report for a period = latest RESTATEMENT else the original, plus every NEW HOLDINGS filed after that base. Investor position = sum per CUSIP across filer reports; a combined report that includes another of the investor's filers is used alone (check "other included managers").
+- Period status: `complete` / `waiting` / `filer_missing` / `no_previous` (plan 4.3). The **current period** for holdings, Ticker card, badge and API is the newest `complete` or `no_previous` one, through one helper.
+- Expected filers = filers that filed a holdings report or 13F-NT for the previous period, minus retired/ignored. Deadline = quarter end + 45 days, rolled past weekends and U.S. federal holidays (static table, tested); grace 3 business days. 13F-NT counts as filed.
+- Never call a position "exited" when its filer is missing: kind `not_reported`. Never call a first period "all new": `no_previous`.
+- Kinds come from **shares**, never value. Splits are detected from the filings' implied prices (plan 6.3) and shown with the ratio; an unconfirmed case says "possible split; check". CUSIP changes are paired (plan 6.4). Put/call and PRN rows never enter the diff.
+- Any amendment or resolution recomputes positions for its period and diffs for that period and the next. Recompute is idempotent.
+- Summaries and corrections use the existing notification machinery (quiet hours, held queue, digest, shared cap, dedup, `PUSH_PORTFOLIO_HINT`, Pushover limits). `INVESTOR_13F_SUMMARY_MODE` (`off`/`digest`/`push`, default per plan 14). Sent only when a period becomes complete through live polling of a filing filed in the last 14 days; **never** from migrations, `backfill:13f`, investor backfill or the recompute of old periods. Excluded issuers are diffed and shown, never in summaries.
+- `backfill:13f` and `f13:summary` support `--dry-run`; `f13:summary` never sends.
+- Element names for amendments and 13F-NT come from the SEC Form 13F XML spec in `.notes/` and the saved fixtures. If the spec is missing, stop and ask.
+- All shares, values and percentages via `decimal.js`, stored as TEXT. Zod on every field; a surprise is `parse_error` on that filing and the poll continues.
+- Default views don't change: Signals page, home page and existing API fields keep their values for existing sample data.
+
+**Fixtures:** two real ones saved by the user (one 13F-HR/A NEW HOLDINGS, one 13F-NT, from managers the user doesn't follow) plus the spec. Every other case in plan section 12 is a `synthetic_*` fixture you write for the `sample-activist` investor or a synthetic two-filer investor, noted in `NOTES.md`. Never real names of the user's followed investors or holdings in fixtures.
+
+**Privacy:** same as M10. Investor positions are public filing data; overlap with the user's holdings is boolean only. Never read or query the personal stack or `data/local/`; the user runs Step 0 and the rollout.
+
+**API:** fields exactly as plan section 11.1, and the two changes endpoints in 11.2 (`/api/mcp/investor/[slug]/changes`, `/api/mcp/changes`; read by prism-mcp 0.11.0's new `signalprism_investor_changes` tool), with snapshot tests. They must match what prism-mcp 0.10.2 accepts; any shape change after that release needs another acceptance release, so stop and tell the user first.
+
+**Release:** version 0.7.0. README "Followed investors" gains a short "Quarter-over-quarter changes" paragraph (summed across filers, amendments merged, missing-filer flags, split and CUSIP handling, 45-day lag, not recommendations) and the two scripts in the scripts section. Screenshots from the sample stack only.
+
+
+## Tooling
+
+Run tools from `node_modules`, never via `npx`: `npm test`, `npm run lint`, `node_modules/.bin/tsc --noEmit`, `node_modules/.bin/vitest`. Don't add dependencies or fetch from npm without asking first.

@@ -1,6 +1,8 @@
 import type Database from "better-sqlite3";
 import { pickListedTicker } from "../enrich/price-ticker.ts";
-import { LATEST_13F_IDS_SQL } from "./latest13f.ts";
+import { refreshF13ForCusip6 } from "./f13-changes.ts";
+import { CURRENT_13F_FILING_IDS_SQL, holdingRows } from "./f13-holdings.ts";
+import { normalizeIssuerName } from "./issuer-name.ts";
 import { padCik } from "./match.ts";
 
 /**
@@ -10,23 +12,7 @@ import { padCik } from "./match.ts";
  * exactly one issuer CIK, unconfirmed). Ambiguous or no match: no row, the CUSIP stays unresolved and is counted.
  */
 
-/** Trailing tokens dropped from an issuer name, repeatedly (INC, CORP, CO, LTD, PLC, HOLDINGS, COM, NEW + long forms). */
-const SUFFIXES = new Set([
-  "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "LTD", "LIMITED", "PLC", "HOLDINGS", "HLDGS", "COM", "NEW",
-]);
-
-/** Uppercase, `&` to AND, punctuation to spaces, then trailing suffix tokens and a trailing `CL A` / `CLASS A` dropped. */
-export function normalizeIssuerName(name: string): string {
-  const t = name.toUpperCase().replaceAll("&", " AND ").replace(/[^A-Z0-9]+/g, " ").trim().split(" ").filter(Boolean);
-  for (;;) {
-    const last = t.at(-1);
-    const prev = t.at(-2);
-    if (last !== undefined && t.length > 1 && SUFFIXES.has(last)) t.pop();
-    else if (last !== undefined && last.length === 1 && (prev === "CL" || prev === "CLASS") && t.length > 2) t.length -= 2;
-    else break;
-  }
-  return t.join(" ");
-}
+export { normalizeIssuerName };
 
 export interface ResolveCounts {
   /** CUSIPs that already had a map row, or got one now. */
@@ -104,7 +90,7 @@ export function previewPin(db: Database.Database, cusip: string, target: string)
     (db
       .prepare(
         `SELECT h.name_of_issuer FROM f13_holding h JOIN f13_filing f ON f.id = h.f13_filing_id
-         WHERE h.cusip6 = ? ORDER BY f.period_of_report DESC, f.filed_at DESC, h.id DESC LIMIT 1`,
+         WHERE h.cusip6 = ? AND ${holdingRows("h")} ORDER BY f.period_of_report DESC, f.filed_at DESC, h.id DESC LIMIT 1`,
       )
       .pluck()
       .get(cusip.trim().toUpperCase().slice(0, 6)) as string | undefined) ?? null;
@@ -126,6 +112,7 @@ export function setManualCusip(db: Database.Database, cusip: string, target: str
      ON CONFLICT (cusip6) DO UPDATE SET issuer_cik = excluded.issuer_cik, ticker = excluded.ticker, source = 'manual',
        confirmed = 1, updated_at = excluded.updated_at`,
   ).run(cusip6, row.cik, row.ticker, now.toISOString());
+  refreshF13ForCusip6(db, [cusip6]); // the 13F positions hold an issuer_cik snapshot
   return true;
 }
 
@@ -144,7 +131,7 @@ export function unresolvedCusips(db: Database.Database, filerCik: string): Unres
       `SELECT DISTINCT h.cusip6, h.name_of_issuer AS nameOfIssuer, h.cusip, f.period_of_report AS period
        FROM f13_filing f JOIN f13_holding h ON h.f13_filing_id = f.id
        LEFT JOIN cusip_map m ON m.cusip6 = h.cusip6
-       WHERE f.filer_cik = ? AND f.id IN (${LATEST_13F_IDS_SQL}) AND m.cusip6 IS NULL
+       WHERE f.filer_cik = ? AND f.id IN (${CURRENT_13F_FILING_IDS_SQL}) AND ${holdingRows("h")} AND m.cusip6 IS NULL
        ORDER BY h.name_of_issuer, h.cusip`,
     )
     .all(padCik(filerCik)) as UnresolvedCusip[];

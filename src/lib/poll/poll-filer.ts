@@ -1,11 +1,13 @@
 import type Database from "better-sqlite3";
 import { ingestFiling } from "../ingest.ts";
+import { fetchF13Docs } from "../investors/f13-fetch.ts";
 import { ingestF13Filing } from "../investors/f13-ingest.ts";
 import { ingestStakeFiling } from "../investors/stake-ingest.ts";
 import { parseForm4 } from "../sec/form4-parser.ts";
 import { SecPaused, type SecClient } from "../sec/client.ts";
 import { filerEntries, form4Url, submissionsUrl } from "../sec/submissions.ts";
-import { F13_MIN_PERIOD, indexFileNames, infoTableCandidates, isF13InfoTable, parseF13Primary } from "../sec/f13-parser.ts";
+import { F13_MIN_PERIOD } from "../sec/f13-parser.ts";
+import { previousQuarterEnd } from "../investors/f13-deadline.ts";
 import { isLegacyStakeForm, isStakeForm } from "../sec/sched13-parser.ts";
 import { addDays, monthsBefore } from "../signals/dates.ts";
 import { saveFilerParseError } from "../store/filings.ts";
@@ -56,7 +58,7 @@ export async function pollFiler(
       for (const d of found.deferred) record.run(d.accession, filerCik, investorId, d.form, d.filedAt, stamp, d.reportDate);
     })();
     stakes = found.deferred.filter((d) => isStakeForm(d.form) || isLegacyStakeForm(d.form));
-    f13s = found.deferred.filter((d) => d.form === "13F-HR" || d.form === "13F-HR/A");
+    f13s = found.deferred.filter((d) => isF13Form(d.form));
     entries = found.form4
       .filter((e) => !seenFiling.get(e.accession) && !seenError.get(e.accession))
       .sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession));
@@ -116,7 +118,7 @@ export async function pollFiler(
     lastAccession = entry.accession;
   }
   const stakeError = await pollStakes(db, client, urls, filerCik, investorId, stakes, backfill, now, counts);
-  const f13Error = await pollF13s(db, client, urls, filerCik, investorId, f13s, now, counts);
+  const f13Error = await pollF13s(db, client, urls, filerCik, investorId, f13s, now, counts, backfill ? undefined : options.notify13f);
   setFilerCursor(db, filerCik, stamp, lastAccession, lastError ?? stakeError ?? f13Error, true);
   return counts;
 }
@@ -183,14 +185,19 @@ async function pollStakes(
   return lastError;
 }
 
-const archiveDir = (base: string, cik: string, accession: string) => `${base}/Archives/edgar/data/${Number(cik)}/${accession.replaceAll("-", "")}`;
+const isF13Form = (form: string) => /^13F-(HR|NT)(\/A)?$/.test(form);
+/** An amendment or a notice (not an original 13F-HR). */
+const isAmendmentOrNotice = (form: string) => form !== "13F-HR";
 
 /**
- * The 13F-HR and 13F-HR/A filings on a filer's list, newest period only. The period comes from the list (`reportDate`),
- * so every filing of an older period (or one before 2022-12-31, or one without a period) is marked processed without a
- * request. The newest period's filings that are not stored yet are fetched oldest first: the primary document, and for
- * anything but a NEW HOLDINGS amendment the filing's `index.json` and information table. A fetch that keeps failing
- * becomes a `filer_parse_error`. A 13F never alerts. SecPaused propagates.
+ * The 13F-HR, 13F-HR/A, 13F-NT and 13F-NT/A filings on a filer's list. The period comes from the list (`reportDate`).
+ * Fetched: every filing of the filer's newest period (a filer that switches to notices counts as filed), and an amendment
+ * or notice of an older period when the investor already has that period stored or it is the quarter before the newest
+ * (expected filers need it). Every other filing of an older period (an original 13F-HR, which `backfill:13f` reads on
+ * request), one before 2022-12-31, or one without a period is marked processed without a request. Unstored filings are fetched
+ * oldest first: the primary document, and for anything but a notice the filing's `index.json` and information table. A
+ * fetch that keeps failing becomes a `filer_parse_error`. A 13F filing itself never alerts; outside the filer's first poll (backfill) and mock
+ * mode, one that completes a quarter queues the quarter summary (`f13-summary.ts`). SecPaused propagates.
  */
 async function pollF13s(
   db: Database.Database,
@@ -201,6 +208,7 @@ async function pollF13s(
   entries: StakeEntry[],
   now: Date,
   counts: PollCounts,
+  notify?: { mock: boolean },
 ): Promise<string | null> {
   const stamp = now.toISOString();
   const newest = entries.reduce<string>((m, e) => (e.reportDate && e.reportDate > m ? e.reportDate : m), "");
@@ -208,36 +216,20 @@ async function pollF13s(
   const isDone = db.prepare("SELECT processed_at IS NOT NULL FROM filer_filing_deferred WHERE accession_no = ?").pluck();
   const stored = db.prepare("SELECT 1 FROM f13_filing WHERE accession_no = ?");
   const failed = db.prepare("SELECT 1 FROM filer_parse_error WHERE accession_no = ?");
+  const storedPeriods = new Set(db.prepare("SELECT DISTINCT period_of_report FROM f13_filing WHERE investor_id = ?").pluck().all(investorId) as string[]);
+  const beforeNewest = previousQuarterEnd(newest);
   let lastError: string | null = null;
   for (const e of [...entries].sort((a, b) => a.filedAt.localeCompare(b.filedAt) || a.accession.localeCompare(b.accession))) {
     if (isDone.get(e.accession) === 1) continue;
-    if (stored.get(e.accession) || failed.get(e.accession) || !e.reportDate || e.reportDate < F13_MIN_PERIOD || e.reportDate < newest) {
+    const wanted = !!e.reportDate && (e.reportDate >= newest || (isAmendmentOrNotice(e.form) && (storedPeriods.has(e.reportDate) || e.reportDate === beforeNewest)));
+    if (stored.get(e.accession) || failed.get(e.accession) || !e.reportDate || e.reportDate < F13_MIN_PERIOD || !wanted) {
       processed.run(stamp, e.accession);
       continue;
     }
-    const dir = archiveDir(urls.archivesUrl, filerCik, e.accession);
     let primaryXml: string;
     let infoTableXml: string | null = null;
     try {
-      if (!e.doc) throw new Error("no XML document");
-      primaryXml = await client.get(`${dir}/${e.doc}`);
-      const primary = parseF13Primary(primaryXml);
-      if (primary.ok && primary.primary.amendmentType !== "NEW HOLDINGS") {
-        let names: string[] = [];
-        const listing = await client.get(`${dir}/index.json`);
-        try {
-          names = indexFileNames(listing);
-        } catch {
-          // Surprise shape: no candidates, recorded as no_info_table.
-        }
-        for (const name of infoTableCandidates(names)) {
-          const body = await client.get(`${dir}/${name}`);
-          if (isF13InfoTable(body)) {
-            infoTableXml = body;
-            break;
-          }
-        }
-      }
+      ({ primaryXml, infoTableXml } = await fetchF13Docs(client, urls, filerCik, e.accession, e.doc));
     } catch (err) {
       if (err instanceof SecPaused) throw err;
       counts.errors++;
@@ -256,7 +248,7 @@ async function pollF13s(
       }
       continue;
     }
-    const result = ingestF13Filing(db, { accession: e.accession, filerCik, investorId, filedAt: e.filedAt, primaryXml, infoTableXml }, now);
+    const result = ingestF13Filing(db, { accession: e.accession, filerCik, investorId, filedAt: e.filedAt, primaryXml, infoTableXml, notify }, now);
     if (result.status === "stored") counts.filingsNew++;
     processed.run(stamp, e.accession);
   }
