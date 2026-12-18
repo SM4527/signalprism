@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import InvestorPage from "@/app/investors/[slug]/page";
 import InvestorsPage from "@/app/investors/page";
 import SignalsPage from "@/app/page";
@@ -13,15 +13,21 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined })
 
 /** Server-render the pages against the sample data, without a browser or a server. */
 let db: Awaited<ReturnType<typeof seedInvestorRouteDb>>;
-beforeAll(async () => void (db = await seedInvestorRouteDb()));
+beforeAll(async () => {
+  // The sample's 13F quarters and filing ages follow today's date: pinned, so the assertions below hold on any day.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T12:00:00Z"));
+  db = await seedInvestorRouteDb();
+});
+afterAll(() => vi.useRealTimers());
 
 const html = async (page: unknown, props: unknown) => renderToStaticMarkup(await (page as (p: unknown) => Promise<React.ReactElement>)(props));
 const sp = (q: Record<string, string> = {}) => ({ searchParams: Promise.resolve(q), params: Promise.resolve({}) });
 
 describe("Investors page", () => {
-  it("lists the five investors with CIKs, the enabled toggle, 13F period and open stakes", async () => {
+  it("lists the six investors with CIKs, the enabled toggle, 13F period and open stakes", async () => {
     const out = await html(InvestorsPage, sp());
-    expect(out.match(/data-testid="investor-row"/g)).toHaveLength(5);
+    expect(out.match(/data-testid="investor-row"/g)).toHaveLength(6); // B5b: sample-splits added
     expect(out).toContain("Sample Activist LP (synthetic)");
     expect(out).toContain("0009999001");
     expect(out).toContain('aria-label="Disable sample-activist"');
@@ -60,7 +66,7 @@ describe("Investors page", () => {
 });
 
 describe("Investor page", () => {
-  const page = (slug: string) => html(InvestorPage, { params: Promise.resolve({ slug }) });
+  const page = (slug: string) => html(InvestorPage, { params: Promise.resolve({ slug }), searchParams: Promise.resolve({}) });
 
   it("shows stakes, trades with a Sell badge, 13F holdings and the markers", async () => {
     const out = await page("sample-activist");
@@ -174,7 +180,7 @@ describe("Rules and Status pages", () => {
   it("Rules has the Investor alerts section with the three settings", async () => {
     const out = await html(RulesPage, sp());
     expect(out).toContain('data-testid="investor-alerts-form"');
-    for (const name of ["investorF4MinValue", "investor13daMinPp", "investor13gMode"]) expect(out).toContain(`name="${name}"`);
+    for (const name of ["investorF4MinValue", "investor13daMinPp", "investor13gMode", "investor13fSummaryMode"]) expect(out).toContain(`name="${name}"`);
   });
 
   it("Status lists Form 4 parse errors and filer parse errors separately, each labelled", async () => {
@@ -190,7 +196,8 @@ describe("Rules and Status pages", () => {
   });
 
   it("the sample has unresolved CUSIPs to pin", async () => {
-    expect(await html(InvestorsPage, sp())).toMatch(/Unresolved CUSIPs \(2\)/);
+    // 2 of sample-activist + 6 of sample-splits (B5b; its seventh position is mapped by hand to a made-up CIK and excluded)
+    expect(await html(InvestorsPage, sp())).toMatch(/Unresolved CUSIPs \(8\)/);
   });
 
   it("Status has the followed-investors counts and the filer polls", async () => {

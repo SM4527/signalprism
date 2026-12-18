@@ -10,6 +10,7 @@ import { PlanPurchaseNotice, ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { displayTitle, formatPrice, formatEt, formatIncreaseTable, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { issuerChangesBySlug } from "@/lib/queries/f13-changes";
 import { investorsForIssuer } from "@/lib/queries/investors";
 import { resolveCompany, resolveUntracked } from "@/lib/queries/companies";
 import { groupAudit } from "@/lib/queries/audit";
@@ -39,7 +40,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         <p data-testid="not-on-watchlist" className="text-sm text-muted-foreground">
           Not on your watch list: no insider signals are tracked here. Big investors that hold it are shown below.
         </p>
-        <BigInvestorsCard entries={held} />
+        <BigInvestorsCard entries={held} changes={issuerChangesBySlug(db, held.map((e) => e.slug), issuer.cik)} />
       </div>
     );
   }
@@ -72,7 +73,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         </div>
       )}
 
-      <BigInvestorsCard entries={bigInvestors} />
+      <BigInvestorsCard entries={bigInvestors} changes={issuerChangesBySlug(db, bigInvestors.map((e) => e.slug), company.cik)} />
 
       {clusters.length > 0 && (
         <section>

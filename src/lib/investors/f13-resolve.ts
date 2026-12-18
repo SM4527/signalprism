@@ -1,4 +1,6 @@
 import type Database from "better-sqlite3";
+import { FormError } from "../form-action.ts";
+import { updateInvestor, type InvestorInput } from "./admin.ts";
 import { refreshF13 } from "./f13-changes.ts";
 import { notifyContext } from "./f13-summary.ts";
 
@@ -55,4 +57,27 @@ export function resolveAddedFiler(db: Database.Database, slug: string, now: Date
   const row = db.prepare("SELECT id FROM investor WHERE slug = ?").get(slug) as { id: number } | undefined;
   if (!row) throw new ResolveError("unknown investor");
   refreshF13(db, row.id, undefined, { via: "resolution", now, notify: notifyContext("resolution") });
+}
+
+/**
+ * Save the Edit form of an investor. When the save adds a filer that an open `reported_by_unfollowed` flag names (by CIK), the flag's
+ * resolution runs right after (`resolveAddedFiler`): its backfilled 13F may complete a period. Nothing is appended without the user
+ * reviewing the form (the flag's "Add filer" only prefills it). `resolved` says whether a flag was matched.
+ */
+export function saveInvestorEdit(db: Database.Database, input: InvestorInput, now: Date): { resolved: boolean } {
+  const id = db.prepare("SELECT id FROM investor WHERE slug = ?").pluck().get(input.slug) as number | undefined;
+  if (id === undefined) throw new FormError("unknown investor");
+  const before = new Set(db.prepare("SELECT filer_cik FROM investor_filer WHERE investor_id = ?").pluck().all(id) as string[]);
+  const named = new Set<string>();
+  const flags = db.prepare("SELECT detail_json FROM f13_filer_issue WHERE investor_id = ? AND kind = 'reported_by_unfollowed' AND resolved_at IS NULL").pluck().all(id) as (string | null)[];
+  for (const j of flags) {
+    try {
+      const d = j ? (JSON.parse(j) as { managers?: { cik?: unknown }[] }) : {};
+      for (const m of d.managers ?? []) if (typeof m.cik === "string") named.add(m.cik);
+    } catch { /* an unreadable flag names nobody */ }
+  }
+  updateInvestor(db, input);
+  const matched = input.filers.some((f) => !before.has(f.cik) && named.has(f.cik));
+  if (matched) resolveAddedFiler(db, input.slug, now);
+  return { resolved: matched };
 }

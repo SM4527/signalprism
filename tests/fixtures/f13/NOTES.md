@@ -32,3 +32,9 @@ B4 fixtures (`synthetic_*`, made-up managers and CIKs; period 09-30-2026, filer 
 - `synthetic_nt_unfollowed` - 13F-NT naming a manager (`0009999777`, 028-77777) that is not one of the investor's filers: `reported_by_unfollowed` flag.
 - `synthetic_nt_filenumber` - 13F-NT naming a manager by 13F file number only (no CIK, 028-99002): matched against the file number the second filer states on its own filings.
 - `synthetic_hr_combination` - 13F COMBINATION REPORT (same table as `synthetic_hr_mixed`): lists `0009999002` in `summaryPage/otherManagers2Info` (included in this table) and an unrelated manager on the cover.
+
+B5b sample-splits fixtures (`synthetic_splits_q1|q2|q3`, filer 0009999021 of the synthetic `sample-splits` investor; made-up issuers and CUSIPs except the excluded issuer, which uses a sample ticker-map name; three adjacent quarters, seeded by `seedSampleSplitsFilings`):
+
+- `synthetic_splits_q1` - the base quarter, seven positions in whole dollars.
+- `synthetic_splits_q2` - Q2 vs Q1 shows every note: SPLITTER ONE a 10-for-1 split (unchanged, split-adjusted), REVERSE ROCK a 1-for-20 reverse split under a new CUSIP (paired by name, "CUSIP changed"), NAMEPAIR HOLDINGS a plain CUSIP change with +10% (paired by name), VANTAGE PINE INDUSTRIAL (a made-up issuer on no sample list, its CUSIP mapped to a made-up CIK by `seedSampleSplitsFilings` and excluded by that CIK: shown with the Excluded badge, never in a summary), PRICEMOVE CAPITAL a price-only split note (price x5, shares x0.3: "price suggests 1-for-5 split; check"), KEEPER ONE unchanged, EXITER exited, NEWCOMER new.
+- `synthetic_splits_q3` - every `value` reported in thousands by mistake (about 1/1000 of the right figure): the value-units flag for Q3 vs Q2, no split detection; KEEPER ONE added +15%, NEWCOMER trimmed -20%. It has to be a separate quarter: the flag switches split detection off for the whole pair.

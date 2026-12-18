@@ -24,7 +24,7 @@ export async function register() {
     const { ensureTickerMap } = await import("@/lib/watchlist/ensure-ticker-map");
     await ensureTickerMap(db, config, new Date());
     seedInvestors(db, readInvestorSeed(), new Date());
-    const { seedSampleEnriched, seedSample, seedSamplePollRuns, seedSampleInvestorFilings, seedSampleStakeFilings, seedSampleF13Filings } = await import("@/lib/seed-sample");
+    const { seedSampleEnriched, seedSample, seedSamplePollRuns, seedSampleInvestorFilings, seedSampleStakeFilings, seedSampleF13Filings, seedSampleSplitsFilings } = await import("@/lib/seed-sample");
     const { buildEnricher } = await import("@/lib/enrich/providers");
     const today = new Date().toISOString().slice(0, 10);
     const enricher = buildEnricher(db, config, null, config.SEC_DATA_URL);
@@ -32,6 +32,7 @@ export async function register() {
     // filings go in first (13D/13G before 13F: its CUSIP row), then the signals.
     seedSampleStakeFilings(db, today);
     seedSampleF13Filings(db, today);
+    seedSampleSplitsFilings(db, today);
     if (enricher) await seedSampleEnriched(db, today, enricher);
     else seedSample(db, today);
     await seedSampleInvestorFilings(db, today, null);

@@ -1,4 +1,7 @@
 import { Badge } from "@/components/badge";
+import { issuerChangeLine } from "@/lib/f13-words";
+import { compactShares, quarterLabel } from "@/lib/investors/f13-summary";
+import type { issuerChange } from "@/lib/queries/f13-changes";
 import type { BigInvestorEntry } from "@/lib/queries/investors";
 import Link from "next/link";
 
@@ -6,7 +9,7 @@ const pct = (v: string) => `${Number(v).toFixed(1)}%`;
 const usd = (v: string) => `$${Number(v).toLocaleString("en-US")}`;
 
 /** Followed investors with an open stake, a latest-13F holding or Form 4 trades in this company. Past positions, not advice. */
-export function BigInvestorsCard({ entries }: { entries: BigInvestorEntry[] }) {
+export function BigInvestorsCard({ entries, changes = {} }: { entries: BigInvestorEntry[]; changes?: Record<string, ReturnType<typeof issuerChange>> }) {
   if (entries.length === 0) return null;
   return (
     <section data-testid="big-investors" className="rounded border border-border p-2">
@@ -26,6 +29,9 @@ export function BigInvestorsCard({ entries }: { entries: BigInvestorEntry[] }) {
             )}
             {e.f13 && (
               <span className="font-mono">13F as of {e.f13.period}: {Number(e.f13.shares).toLocaleString("en-US")} sh, {usd(e.f13.valueUsd)}</span>
+            )}
+            {changes[e.slug] && (
+              <span className="font-mono" data-testid="big-investor-change">{issuerChangeLine(changes[e.slug]!, quarterLabel, compactShares)}</span>
             )}
             {e.trades.map((t, n) => (
               <span key={`${t.accession}-${n}`} className="font-mono" data-testid="big-investor-trade">

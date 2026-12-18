@@ -35,7 +35,7 @@ describe("summaryReport", () => {
     expect(lines).toContain(`Title: ${built.title}`);
     for (const l of built.body.split("\n")) expect(lines).toContain(`  ${l}`);
     expect(lines.join("\n")).toMatch(/Lengths: title \d+\/250, body \d+\/1024, url \d+\/512/);
-    expect(lines).toContain("  - mock mode never sends");
+    expect(lines).toContain("  - checked as a live poll; this stack is mock");
     const live = summaryReport(db, "sample-activist", "2026-09-30", T("2026-11-12"), false);
     expect(live.join("\n")).toContain("WOULD SEND");
     const late = summaryReport(db, "sample-activist", "2026-09-30", T("2027-02-15"), false);
@@ -86,7 +86,7 @@ describe("npm run f13:summary", () => {
     const ok = run(path, "--investor", "sample-activist", "--period", "2026-09-30", "--dry-run");
     expect(ok.status).toBe(0);
     expect(ok.stdout).toContain(`Title: ${title}`);
-    expect(ok.stdout).toContain("mock mode never sends");
+    expect(ok.stdout).toContain("checked as a live poll; this stack is mock");
     expect(run(path, "--investor", "sample-activist", "--period", "2026-09-30", "--send").status).toBe(2);
     expect(run(path, "--investor", "sample-activist").status).toBe(2);
     expect(run(path, "--investor", "nope", "--period", "2026-09-30").status).toBe(2);

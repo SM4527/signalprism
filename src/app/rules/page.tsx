@@ -120,6 +120,14 @@ export default async function RulesPage({ searchParams }: PageProps<"/rules">) {
               <option value="push">push</option>
             </select>
           </Line>
+          <Line label="13F quarter summary">
+            <select name="investor13fSummaryMode" defaultValue={n.investor13fSummaryMode} className={field} aria-label="13F summary mode">
+              <option value="off">off</option>
+              <option value="digest">digest</option>
+              <option value="push">push</option>
+            </select>
+            <span className="text-xs text-muted-foreground">one message per investor and quarter, when its 13Fs are all in and the diff is final; corrections follow amendments</span>
+          </Line>
           <div className="pt-2"><button type="submit" className={button}>Save investor alerts</button></div>
         </form>
       )}

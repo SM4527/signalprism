@@ -37,9 +37,9 @@ it("the sample stack shows followed-investor signals at issuers that are not on 
   ]);
 });
 
-it("seeds all five sample investors; Icahn's tickers are not in the sample map, so they show as unresolved", async () => {
+it("seeds all six sample investors; Icahn's tickers are not in the sample map, so they show as unresolved", async () => {
   const db = await sampleDb();
-  expect(db.prepare("SELECT slug FROM investor ORDER BY slug").pluck().all()).toEqual(["abrams", "icahn", "pershing-square", "sample-activist", "tci"]);
+  expect(db.prepare("SELECT slug FROM investor ORDER BY slug").pluck().all()).toEqual(["abrams", "icahn", "pershing-square", "sample-activist", "sample-splits", "tci"]); // sample-splits: B5b, the synthetic split/CUSIP/units investor
   expect(db.prepare("SELECT source_value FROM investor_exclusion_unresolved ORDER BY source_value").pluck().all()).toEqual(["CVI", "IEP", "UAN"]);
   expect(db.prepare("SELECT source_value FROM investor_excluded_issuer").pluck().all()).toEqual(["SMPLX"]);
 });

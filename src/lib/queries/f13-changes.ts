@@ -3,6 +3,9 @@ import { formatEt } from "../format.ts";
 import { deadlineFor, previousQuarterEnd } from "../investors/f13-deadline.ts";
 import { currentPeriodFor } from "../investors/latest13f.ts";
 import { filedFor } from "../investors/f13-status.ts";
+import { statusLine } from "../f13-words.ts";
+import { holdingRows, CURRENT_13F_FILING_IDS_SQL } from "../investors/f13-holdings.ts";
+import { reportDates } from "../investors/f13-report.ts";
 import { changeWeight } from "../investors/f13-summary.ts";
 import { issuerRef } from "./investors.ts";
 
@@ -270,3 +273,175 @@ export function f13Wave(db: Database.Database, today: string): { wavePeriod: str
   const filersMissing = n(["filer_missing"]);
   return { wavePeriod: period, deadline, complete, waiting: Math.max(0, tracked - complete - filersMissing), filersMissing };
 }
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Screens (B5b): the Investor page, the Investors list and Status read these; the API builders read the functions above.
+
+/** Periods with a stored diff, newest first (the Investor page's period picker). */
+export const periodsWithDiff = (db: Database.Database, investorId: number): string[] =>
+  db.prepare("SELECT DISTINCT period FROM f13_change WHERE investor_id = ? ORDER BY period DESC").pluck().all(investorId) as string[];
+
+/** The page's filter: one kind, or `all`. Anything else (or a kind the diff does not have) reads as `all`. */
+export const chipOf = (v: unknown): ChangeKindName | "all" => (typeof v === "string" && (CHANGE_KINDS as readonly string[]).includes(v) ? (v as ChangeKindName) : "all");
+
+const KIND_COUNT: Record<ChangeKindName, keyof Counts> = { new: "new", added: "added", trimmed: "trimmed", exited: "exited", unchanged: "unchanged", not_reported: "notReported" };
+
+export interface PageChanges {
+  period: string;
+  previousPeriod: string | null;
+  final: boolean;
+  /** The period's status line: complete / waiting / filer_missing / no_previous, with the filers that explain it. */
+  view: F13PeriodView;
+  counts: Counts;
+  chip: ChangeKindName | "all";
+  items: ChangeItemView[];
+  /** Rows matching the chip (the table shows at most `ITEMS_LIMIT`). */
+  matching: number;
+  periods: string[];
+  summarySentAt: string | null;
+  correctedAt: string | null;
+  /** Filers whose later-quarter values look reported in thousands: the diff is on shares only (no split detection). */
+  valueUnitsFlags: { label: string }[];
+  /** Date of the newest NEW HOLDINGS merged into this period, or null. */
+  amendedAt: string | null;
+}
+
+/**
+ * Everything the "Changes in Q3 vs Q2" card shows. `period` defaults to the newest period that has a diff, the same quarter as the
+ * API's `changes`; an unknown or diff-less `period` falls back to it. Null when the investor has no diff at all.
+ */
+export function pageChanges(db: Database.Database, investorId: number, period: unknown, chip: unknown): PageChanges | null {
+  const periods = periodsWithDiff(db, investorId);
+  if (periods.length === 0) return null;
+  const p = typeof period === "string" && periods.includes(period) ? period : periods[0];
+  const view = f13PeriodView(db, investorId, p);
+  const row = periodRow(db, investorId, p);
+  if (!view || !row) return null;
+  const counts = changeCounts(db, investorId, p, true);
+  const kind = chipOf(chip);
+  const all = changeItems(db, investorId, p, { includeExcluded: true, kinds: kind === "all" ? undefined : [kind] });
+  const flags = db.prepare("SELECT flags_json FROM f13_period WHERE investor_id = ? AND period = ?").pluck().get(investorId, p) as string | null;
+  let valueUnitsFlags: { label: string }[] = [];
+  try {
+    const v: unknown = flags ? JSON.parse(flags) : [];
+    if (Array.isArray(v)) valueUnitsFlags = (v as { kind?: string; label?: string }[]).filter((f) => f?.kind === "value_units").map((f) => ({ label: f.label ?? "a filer" }));
+  } catch { /* unreadable flags: none shown */ }
+  return {
+    period: p,
+    previousPeriod: view.previousPeriod,
+    final: row.diff_final === 1,
+    view,
+    counts,
+    chip: kind,
+    items: all.slice(0, ITEMS_LIMIT),
+    matching: all.length,
+    periods,
+    summarySentAt: stamp(row.summary_sent_at),
+    correctedAt: stamp(row.corrected_at),
+    valueUnitsFlags,
+    amendedAt: reportDates(db, investorId, p).amendedAt,
+  };
+}
+
+/** The count of a chip (the chip `all` counts every row). */
+export const chipCount = (counts: Counts, chip: ChangeKindName | "all"): number =>
+  chip === "all" ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[KIND_COUNT[chip]];
+
+export interface OptionRow { name: string; cusip: string; title: string | null; putCall: string | null; prnType: string; shares: string; valueUsd: string }
+
+/** Rows of the investor's current 13F that are not holdings (put/call and PRN): stored, shown on the Investor page, never counted. */
+export function optionRows(db: Database.Database, investorId: number, limit = 100): OptionRow[] {
+  return (
+    db
+      .prepare(
+        `SELECT h.name_of_issuer, h.cusip, h.title_of_class, h.put_call, h.ssh_prn_type, h.shares, h.value_usd FROM f13_holding h
+         WHERE h.f13_filing_id IN (${CURRENT_13F_FILING_IDS_SQL}) AND h.f13_filing_id IN (SELECT id FROM f13_filing WHERE investor_id = ?)
+           AND NOT (${holdingRows("h")}) ORDER BY CAST(h.value_usd AS REAL) DESC, h.id LIMIT ?`,
+      )
+      .all(investorId, limit) as { name_of_issuer: string; cusip: string; title_of_class: string | null; put_call: string | null; ssh_prn_type: string; shares: string; value_usd: string }[]
+  ).map((r) => ({ name: r.name_of_issuer, cusip: r.cusip, title: r.title_of_class, putCall: r.put_call, prnType: r.ssh_prn_type, shares: r.shares, valueUsd: r.value_usd }));
+}
+
+/** `parse_warning` of the investor's stored 13F filings (newest first); the Investor page lists the ones of the current period. */
+export function f13ParseWarnings(db: Database.Database, investorId?: number, limit = 20): { investor: string; accession: string; period: string; filedAt: string; warning: string }[] {
+  return (
+    db
+      .prepare(
+        `SELECT i.display_name AS investor, f.accession_no, f.period_of_report, f.filed_at, f.parse_warning FROM f13_filing f JOIN investor i ON i.id = f.investor_id
+         WHERE f.parse_warning IS NOT NULL ${investorId === undefined ? "" : "AND f.investor_id = ?"} ORDER BY f.filed_at DESC, f.id DESC LIMIT ?`,
+      )
+      .all(...(investorId === undefined ? [limit] : [investorId, limit])) as { investor: string; accession_no: string; period_of_report: string; filed_at: string; parse_warning: string }[]
+  ).map((r) => ({ investor: r.investor, accession: r.accession_no, period: r.period_of_report, filedAt: r.filed_at.slice(0, 10), warning: r.parse_warning }));
+}
+
+export interface OpenFlag {
+  id: number;
+  filerCik: string;
+  label: string;
+  period: string;
+  kind: "13f_missing" | "reported_by_unfollowed";
+  sentence: string;
+  /** The managers a notice named that are not followed (reported_by_unfollowed): what the Add filer prefill uses. */
+  managers: { name: string; cik: string | null; fileNumber: string | null }[];
+}
+
+/** Open filer flags with what the buttons need (the same sentences as the API's `filerIssues`). */
+export function openFlags(db: Database.Database, investorId: number): OpenFlag[] {
+  const sentences = filerIssues(db, investorId);
+  const rows = db
+    .prepare("SELECT id, filer_cik, period, kind, detail_json FROM f13_filer_issue WHERE investor_id = ? AND resolved_at IS NULL ORDER BY period, filer_cik, kind")
+    .all(investorId) as { id: number; filer_cik: string; period: string; kind: OpenFlag["kind"]; detail_json: string | null }[];
+  return rows.map((r, n) => {
+    let d: { label?: string; managers?: { name?: unknown; cik?: unknown; fileNumber?: unknown }[] } = {};
+    try {
+      d = r.detail_json ? (JSON.parse(r.detail_json) as typeof d) : {};
+    } catch { d = {}; }
+    const managers = (d.managers ?? []).map((m) => ({
+      name: typeof m.name === "string" ? m.name : "",
+      cik: typeof m.cik === "string" ? m.cik : null,
+      fileNumber: typeof m.fileNumber === "string" ? m.fileNumber : null,
+    }));
+    return { id: r.id, filerCik: r.filer_cik, label: d.label ?? r.filer_cik, period: r.period, kind: r.kind, sentence: sentences[n]?.detail ?? "", managers };
+  });
+}
+
+/** One line of the Edit form's filers box for a named manager: the CIK (or a reminder to find it) and the manager's name. */
+export const filerLineFor = (m: { name: string; cik: string | null; fileNumber: string | null }): string =>
+  `${m.cik ?? "(10-digit CIK needed)"} ${m.name || "Unnamed manager"}${m.cik || !m.fileNumber ? "" : ` (13F file no. ${m.fileNumber})`}`.trim();
+
+/** The change of one issuer per followed investor (by slug), for the Big investors card: the same `issuerChange` the API's `change` uses. */
+export function issuerChangesBySlug(db: Database.Database, slugs: string[], issuerCik: string): Record<string, NonNullable<ReturnType<typeof issuerChange>> | null> {
+  const idOf = db.prepare("SELECT id FROM investor WHERE slug = ?").pluck();
+  return Object.fromEntries(slugs.map((s) => {
+    const id = idOf.get(s) as number | undefined;
+    return [s, id === undefined ? null : issuerChange(db, id, issuerCik)];
+  }));
+}
+
+export interface WaveRow {
+  slug: string;
+  investor: string;
+  /** complete / waiting / filer_missing, with `filed` of `expected` filers for waiting. */
+  state: "complete" | "waiting" | "filer_missing";
+  text: string;
+}
+
+/** One row per enabled investor that follows 13F filings, for the Status "13F wave" panel: how far the wave quarter is. */
+export function waveRows(db: Database.Database, wavePeriod: string): WaveRow[] {
+  const investors = db
+    .prepare("SELECT i.id, i.slug, i.display_name FROM investor i WHERE i.enabled = 1 AND EXISTS (SELECT 1 FROM f13_filing f WHERE f.investor_id = i.id) ORDER BY i.display_name")
+    .all() as { id: number; slug: string; display_name: string }[];
+  return investors.map((i) => {
+    const v = f13PeriodView(db, i.id, wavePeriod);
+    if (v && (v.status === "complete" || v.status === "no_previous")) return { slug: i.slug, investor: i.display_name, state: "complete", text: statusLine(v) };
+    if (v && v.status === "filer_missing") return { slug: i.slug, investor: i.display_name, state: "filer_missing", text: statusLine(v) };
+    const expected = (v?.filers ?? []).filter((f) => !["retired", "ignored"].includes(f.state));
+    const filed = expected.filter((f) => ["filed", "reported_elsewhere"].includes(f.state)).length;
+    return { slug: i.slug, investor: i.display_name, state: "waiting", text: expected.length ? `waiting: ${filed} of ${expected.length} filers filed` : "waiting: nothing filed yet" };
+  });
+}
+
+/** Open filer flags over all enabled investors (the Status panel's count). */
+export const openFlagCount = (db: Database.Database): number =>
+  db.prepare("SELECT count(*) FROM f13_filer_issue f JOIN investor i ON i.id = f.investor_id WHERE f.resolved_at IS NULL AND i.enabled = 1").pluck().get() as number;

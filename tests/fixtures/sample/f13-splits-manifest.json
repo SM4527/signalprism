@@ -1,0 +1,26 @@
+[
+  {
+    "dir": "synthetic_splits_q1",
+    "accession": "9999999999-26-000311",
+    "form": "13F-HR",
+    "periodAgoDays": 270,
+    "filedAgoDays": 230,
+    "filerCik": "0009999021"
+  },
+  {
+    "dir": "synthetic_splits_q2",
+    "accession": "9999999999-26-000312",
+    "form": "13F-HR",
+    "periodAgoDays": 181,
+    "filedAgoDays": 136,
+    "filerCik": "0009999021"
+  },
+  {
+    "dir": "synthetic_splits_q3",
+    "accession": "9999999999-26-000313",
+    "form": "13F-HR",
+    "periodAgoDays": 90,
+    "filedAgoDays": 45,
+    "filerCik": "0009999021"
+  }
+]

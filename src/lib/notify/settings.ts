@@ -106,6 +106,7 @@ const investorAlertSchema = z.object({
   investorF4MinValue: money,
   investor13daMinPp: percent,
   investor13gMode: z.enum(["off", "digest", "push"]),
+  investor13fSummaryMode: z.enum(["off", "digest", "push"]),
 });
 
 /** Validate and store the global investor alert settings (no per-investor settings exist). */
@@ -114,11 +115,12 @@ export function saveInvestorAlerts(db: Database.Database, form: FormData): strin
     investorF4MinValue: text(form, "investorF4MinValue"),
     investor13daMinPp: text(form, "investor13daMinPp"),
     investor13gMode: text(form, "investor13gMode"),
+    investor13fSummaryMode: text(form, "investor13fSummaryMode"),
   });
   if (!parsed.success) fail(parsed.error);
   const n = parsed.data;
-  db.prepare("UPDATE notification_config SET investor_f4_min_value = ?, investor_13da_min_pp = ?, investor_13g_mode = ? WHERE id = 1").run(
-    n.investorF4MinValue, n.investor13daMinPp, n.investor13gMode,
+  db.prepare("UPDATE notification_config SET investor_f4_min_value = ?, investor_13da_min_pp = ?, investor_13g_mode = ?, investor_13f_summary_mode = ? WHERE id = 1").run(
+    n.investorF4MinValue, n.investor13daMinPp, n.investor13gMode, n.investor13fSummaryMode,
   );
   return "Investor alert settings saved.";
 }

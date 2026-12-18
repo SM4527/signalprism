@@ -3,6 +3,9 @@ import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { previewPin } from "@/lib/investors/cusip";
 import { isAnchor } from "@/lib/form-action";
+import { latestChangesText } from "@/lib/f13-words";
+import { quarterLabel } from "@/lib/investors/f13-summary";
+import { filerLineFor, latestChanges, openFlags } from "@/lib/queries/f13-changes";
 import {
   candidateTickers, getInvestor, listInvestors, listUnconfirmedMatches, listUnresolvedCusips,
 } from "@/lib/queries/investors";
@@ -15,7 +18,7 @@ const link = "text-xs text-muted-foreground hover:underline";
 
 export default async function InvestorsPage({ searchParams }: PageProps<"/investors">) {
   const db = getDb(loadConfig().DB_PATH);
-  const { msg, pin, ticker: pinTicker, return: pinReturn, dismissed: showDismissed } = await searchParams;
+  const { msg, pin, ticker: pinTicker, return: pinReturn, dismissed: showDismissed, addfiler, line: addLine } = await searchParams;
   const investors = listInvestors(db);
   const allUnresolved = listUnresolvedCusips(db, { includeDismissed: true });
   const unresolved = allUnresolved.filter((u) => !u.dismissed);
@@ -55,7 +58,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
         <thead className="text-left text-xs text-muted-foreground">
           <tr>
             <th className="pr-3">Investor</th><th className="pr-3">Filer CIKs</th><th className="pr-3">On</th>
-            <th className="pr-3">Latest 13F</th><th className="pr-3 text-right">Open stakes</th><th className="pr-3">Last activity</th>
+            <th className="pr-3">Latest 13F</th><th className="pr-3">Latest changes</th><th className="pr-3 text-right">Open stakes</th><th className="pr-3">Last activity</th>
           </tr>
         </thead>
         <tbody>
@@ -80,11 +83,23 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
                 </form>
               </td>
               <td className="pr-3 font-mono">{i.latest13f ? `${i.latest13f.period} (filed ${i.latest13f.filedAt.slice(0, 10)})` : "none"}</td>
+              <td className="pr-3 text-xs" data-testid="latest-changes">
+                {(() => {
+                  const c = latestChanges(db, i.id);
+                  const newest = db.prepare("SELECT period, status FROM f13_period WHERE investor_id = ? ORDER BY period DESC LIMIT 1").get(i.id) as { period: string; status: string | null } | undefined;
+                  return (
+                    <>
+                      {latestChangesText(c, quarterLabel, newest ?? null)}
+                      {c && !c.final && <span className="ml-1 rounded bg-amber-500/15 px-1.5 text-[11px] text-amber-300">not final</span>}
+                    </>
+                  );
+                })()}
+              </td>
               <td className="pr-3 text-right font-mono">{i.openStakes}</td>
               <td className="pr-3 font-mono">{i.lastActivity?.slice(0, 10) ?? "none"}</td>
             </tr>
           ))}
-          {investors.length === 0 && <tr><td colSpan={6} className="py-2 text-muted-foreground">No investors yet.</td></tr>}
+          {investors.length === 0 && <tr><td colSpan={7} className="py-2 text-muted-foreground">No investors yet.</td></tr>}
         </tbody>
       </table>
 
@@ -102,16 +117,53 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
       {investors.map((i) => {
         const d = getInvestor(db, i.slug);
         if (!d) return null;
+        const flags = openFlags(db, i.id);
+        // "Add filer" only prefills this form: the line is the named manager's CIK and name, for the user to review and save.
+        const prefill = addfiler === i.slug && typeof addLine === "string" ? addLine.replace(/[\r\n]+/g, " ").slice(0, 200) : null;
+        const filerLines = i.filers.map((f) => `${f.cik} ${f.label ?? ""}`.trim());
         return (
           <section key={i.id} id={`investor-${i.slug}`} className="space-y-2 border-t border-border pt-3" data-testid="investor-admin">
             <h2 className="font-semibold">{i.displayName}</h2>
-            <details>
+            {flags.length > 0 && (
+              <ul data-testid="f13-flags" className="space-y-1">
+                {flags.map((fl) => (
+                  <li key={fl.id} data-testid="f13-flag" data-kind={fl.kind} className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-sm">
+                    <span>{quarterLabel(fl.period)} ({fl.period}): {fl.sentence}</span>
+                    <span className="ml-2 inline-flex flex-wrap items-center gap-2">
+                      {fl.kind === "13f_missing" ? (
+                        <>
+                          <form action="/api/investors/f13/retire" method="post">
+                            <input type="hidden" name="slug" value={i.slug} />
+                            <input type="hidden" name="filerCik" value={fl.filerCik} />
+                            <input type="hidden" name="period" value={fl.period} />
+                            <button type="submit" className={button}>Retired for 13F from {fl.period}</button>
+                          </form>
+                          <form action="/api/investors/f13/ignore" method="post">
+                            <input type="hidden" name="slug" value={i.slug} />
+                            <input type="hidden" name="filerCik" value={fl.filerCik} />
+                            <input type="hidden" name="period" value={fl.period} />
+                            <button type="submit" className={button}>Ignore for this period</button>
+                          </form>
+                        </>
+                      ) : (
+                        fl.managers.map((m, n) => (
+                          <Link key={n} href={`/investors?addfiler=${i.slug}&line=${encodeURIComponent(filerLineFor(m))}#investor-${i.slug}`} className={button} data-testid="add-filer">
+                            Add filer{m.name ? `: ${m.name}` : ""}
+                          </Link>
+                        ))
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <details open={prefill !== null}>
               <summary className={`${link} cursor-pointer`}>Edit name, style and filers</summary>
               <form action="/api/investors/update" method="post" className="mt-1 flex flex-wrap items-start gap-2">
                 <input type="hidden" name="slug" value={i.slug} />
                 <input name="displayName" defaultValue={i.displayName} required aria-label={`Display name of ${i.slug}`} className={`${field} w-56`} />
                 <input name="style" defaultValue={i.style ?? ""} aria-label={`Style of ${i.slug}`} className={`${field} w-40`} />
-                <textarea name="filers" required rows={Math.max(2, i.filers.length)} defaultValue={i.filers.map((f) => `${f.cik} ${f.label ?? ""}`.trim()).join("\n")} aria-label={`Filers of ${i.slug}`} className={`${field} w-96 font-mono text-xs`} />
+                <textarea name="filers" required rows={Math.max(2, filerLines.length + (prefill ? 1 : 0))} defaultValue={[...filerLines, ...(prefill ? [prefill] : [])].join("\n")} aria-label={`Filers of ${i.slug}`} className={`${field} w-96 font-mono text-xs`} />
                 <button type="submit" className={button}>Save</button>
               </form>
             </details>

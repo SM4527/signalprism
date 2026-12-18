@@ -6,7 +6,7 @@ import { NOW, SAMPLE_ACTIVIST, SMPLX_CIK, investorId, setupInvestorDb } from "./
 
 it("reads config/investors.sample.json unchanged", () => {
   const seeds = readInvestorSeed();
-  expect(seeds.map((s) => s.slug)).toEqual(["pershing-square", "icahn", "tci", "abrams", "sample-activist"]);
+  expect(seeds.map((s) => s.slug)).toEqual(["pershing-square", "icahn", "tci", "abrams", "sample-activist", "sample-splits"]); // sample-splits: B5b
   expect(seeds.find((s) => s.slug === "icahn")!.excludeTickers).toEqual(["IEP", "CVI", "UAN"]);
 });
 

@@ -127,6 +127,8 @@ Run inside the container with `docker compose ... exec app node scripts/<name>.t
 | `poll-now.ts` | Ask the running scheduler to poll now (`npm run poll:now`). |
 | `enrich-missing.ts` | Enrich live signals that have no enrichment row, or recompute the fundamentals of existing rows with `--refresh-fundamentals` (`npm run enrich:missing`); see [enrich-missing](ENRICHMENT.md#enrich-missing). |
 | `rescore-remarks.ts` | One-off (0.6.2): re-read "See Remarks" officer titles from `<remarks>` and rescore (`npm run rescore:remarks -- --dry-run`, `--limit`, `--accession`). Re-fetches the filings from SEC, live mode only; never pushes; stops if anything but the role would move scores. |
+| `backfill-13f.ts` | Fetch an older 13F quarter of each followed filer, silently (`npm run backfill:13f -- --period 2026-06-30 [--investor <slug>] [--dry-run] [--refetch]`). Never sends or queues a notification. |
+| `f13-summary.ts` | Print the exact 13F quarter summary of one investor and period and whether it would be sent (`npm run f13:summary -- --investor <slug> --period <YYYY-MM-DD> [--dry-run]`). Reads only; it never sends. |
 | `scripts/capture-mcp-fixtures.sh` | Dev only: capture `/api/mcp/*` responses from the sample stack into `tests/fixtures/mcp/`. |
 | `trim-companyfacts.ts` | Dev only: trim raw SEC company facts downloads into fixtures (`npm run trim:facts`). |
 | `scripts/privacy-scan.sh` | Scan for personal ports and secret values (`npm run privacy-scan`, alias `npm run privacy`). |

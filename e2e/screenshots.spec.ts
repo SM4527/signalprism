@@ -20,13 +20,17 @@ const pages = [
   { name: "investors", path: "/investors", fullPage: true },
   { name: "investor", path: "/investors/sample-activist", fullPage: true },
   { name: "big-investors", path: "/ticker/BFLD", target: "big-investors", notExcluded: true },
+  // Quarter-over-quarter changes (0.7.0): the changes card of sample-activist, and the Investors admin section with its open flag
+  // (taken before the e2e run retires the flag, or on a fresh sample stack).
+  { name: "investor-changes", path: "/investors/sample-activist", target: "f13-changes" },
+  { name: "investors-flags", path: "/investors", target: "f13-flags", flagOpen: true },
   // Watch list, score 8 and up, best first: four signals, and the badged BFLD one is the fourth, so it is in frame.
   { name: "signals-superinvestor", path: "/?days=365&min=8&sort=score&source=watchlist", rows: 4, badgeTicker: "BFLD" },
 ];
 
-type Shot = { badgeTicker?: string; notExcluded?: boolean; name: string; path: string; fullPage?: boolean; target?: string; cookie?: string; rows?: number; returnsCells?: boolean; within?: string };
+type Shot = { flagOpen?: boolean; badgeTicker?: string; notExcluded?: boolean; name: string; path: string; fullPage?: boolean; target?: string; cookie?: string; rows?: number; returnsCells?: boolean; within?: string };
 
-for (const { name, path, fullPage, target, cookie, rows, returnsCells, within, badgeTicker, notExcluded } of pages as Shot[]) {
+for (const { name, path, fullPage, target, cookie, rows, returnsCells, within, badgeTicker, notExcluded, flagOpen } of pages as Shot[]) {
   test(`screenshot ${name}`, async ({ page, context }) => {
     if (cookie) await context.addCookies([{ name: "sp_cols", value: cookie, url: "http://127.0.0.1:8500" }]);
     await page.goto(path);
@@ -36,6 +40,7 @@ for (const { name, path, fullPage, target, cookie, rows, returnsCells, within, b
       const row = page.locator("tbody tr").filter({ hasText: badgeTicker }).filter({ has: page.getByTestId("superinvestor-badge") });
       await expect(row.first(), `${badgeTicker} row with the Superinvestor badge`).toBeVisible();
     }
+    if (flagOpen) await expect(page.getByTestId("f13-flag").first(), "an open 13F filer flag (restart the sample stack if the e2e run retired it)").toBeVisible();
     if (notExcluded) await expect(page.getByTestId("big-investors"), "a non-excluded holding").not.toContainText("Excluded");
     if (returnsCells) {
       // The shot must show all three kinds of cell, at both horizons.

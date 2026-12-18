@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET as allChangesRoute } from "@/app/api/mcp/changes/route";
 import { GET as investorChangesRoute } from "@/app/api/mcp/investor/[slug]/changes/route";
 import { GET as investorRoute } from "@/app/api/mcp/investor/[slug]/route";
@@ -10,7 +10,13 @@ import { AllChangesResponse, InvestorChangesResponse, InvestorResponse, Investor
 import { loopback, req, seedInvestorRouteDb } from "./helpers";
 
 let db: Awaited<ReturnType<typeof seedInvestorRouteDb>>;
-beforeAll(async () => void (db = await seedInvestorRouteDb()));
+beforeAll(async () => {
+  // The sample's quarters follow today's date: pinned, so the 2026 quarters asserted below hold on any day.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T12:00:00Z"));
+  db = await seedInvestorRouteDb();
+});
+afterAll(() => vi.useRealTimers());
 
 /** Keys and value types only (arrays: the distinct element shapes), so a data change never moves a snapshot but a shape change does. */
 function shape(v: unknown): unknown {

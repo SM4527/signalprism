@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { TIINGO_DAILY_LIMIT, TIINGO_HOURLY_LIMIT, TIINGO_MONTHLY_TICKER_LIMIT } from "@/lib/enrich/tiingo-price-provider";
@@ -11,6 +12,8 @@ import { nextMonthlyReset } from "@/lib/notify/reset";
 import { senderFor } from "@/lib/notify/runtime";
 import { filerPolls, investorStatus, newFilingCounts } from "@/lib/queries/investors";
 import { loadNotificationConfig } from "@/lib/queries/rules";
+import { quarterLabel } from "@/lib/investors/f13-summary";
+import { f13ParseWarnings, f13Wave, openFlagCount, waveRows } from "@/lib/queries/f13-changes";
 import { scoreCheck } from "@/lib/returns/score-check";
 import { allLiveSignals } from "@/lib/queries/signals";
 import {
@@ -76,6 +79,11 @@ export default function StatusPage() {
     : undefined;
   const returns = returnsStatus(db, config.RETURN_BENCHMARK);
   const inv = investorStatus(db);
+  const wave = f13Wave(db, formatEt(now.toISOString()).slice(0, 10));
+  const waveList = wave ? waveRows(db, wave.wavePeriod) : [];
+  const flagsOpen = openFlagCount(db);
+  const f13Warnings = f13ParseWarnings(db, undefined, 10);
+  const summaryMode = loadNotificationConfig(db)?.investor13fSummaryMode ?? "digest";
   const filers = filerPolls(db);
   const newInv = newFilingCounts(db, new Date(now.getTime() - 7 * 86_400_000));
   const checkGroups = scoreCheck(allLiveSignals(db), config.RETURN_HORIZONS);
@@ -250,6 +258,36 @@ export default function StatusPage() {
           <Stat k="Filer parse errors" v={<span data-testid="investors-parse-errors">{inv.parseErrors}</span>} />
           <Stat k="Unresolved CUSIPs" v={<span data-testid="investors-unresolved-cusips">{inv.unresolvedCusips}</span>} />
           <Stat k="Unresolved exclusions" v={<span data-testid="investors-unresolved-exclusions">{inv.unresolvedExclusions}</span>} />
+        </div>
+        <div data-testid="f13-wave" className="rounded border border-border p-2">
+          <h3 className="mb-1 text-sm font-semibold">13F wave</h3>
+          {wave ? (
+            <p className="text-xs text-muted-foreground" data-testid="f13-wave-head">
+              {quarterLabel(wave.wavePeriod)} ({wave.wavePeriod}), deadline {wave.deadline}: {wave.complete} complete, {wave.waiting} waiting, {wave.filersMissing} with a filer missing
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground" data-testid="f13-wave-head">No 13F wave in the last 120 days.</p>
+          )}
+          <table className="w-full text-sm">
+            <tbody>
+              {waveList.map((r) => (
+                <tr key={r.slug} data-testid="f13-wave-row" data-state={r.state} className="border-t border-border">
+                  <td className="pr-3">{r.investor}</td>
+                  <td className={r.state === "filer_missing" ? "text-amber-300" : r.state === "waiting" ? "text-muted-foreground" : "text-emerald-300"}>{r.text}</td>
+                </tr>
+              ))}
+              {waveList.length === 0 && <tr><td className="py-1 text-xs text-muted-foreground">No followed investor has a 13F stored.</td></tr>}
+            </tbody>
+          </table>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Quarter summary: <span data-testid="f13-summary-mode">{summaryMode}</span> · open filer flags: <span data-testid="f13-open-flags">{flagsOpen}</span>
+            {" "}(<Link href="/investors" className="hover:underline">Investors</Link>)
+          </p>
+          {f13Warnings.length > 0 && (
+            <ul data-testid="f13-parse-warnings" className="mt-1 text-xs text-amber-300">
+              {f13Warnings.map((w) => <li key={w.accession}>{w.investor}, 13F {w.period} filed {w.filedAt} ({w.accession}): {w.warning}</li>)}
+            </ul>
+          )}
         </div>
         <table className="w-full text-sm" data-testid="filer-polls">
           <thead className="text-left text-xs text-muted-foreground">

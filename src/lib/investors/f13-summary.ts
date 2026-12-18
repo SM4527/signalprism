@@ -6,6 +6,7 @@ import { clip, LIMITS, type Alert, type PortfolioHint } from "../notify/format.t
 import { loadNotificationConfig } from "../queries/rules.ts";
 import { nextQuarterEnd, previousQuarterEnd } from "./f13-deadline.ts";
 import { labelTicker } from "./label.ts";
+import { reportDates } from "./f13-report.ts";
 
 /**
  * 13F quarter summaries and corrections (plan 8). Everything that decides, builds or queues a 13F notification is here.
@@ -63,9 +64,12 @@ export interface SummaryItem {
   sharesChange: string | null;
   sharesChangePct: string | null;
   splitRatio: string | null;
+  /** The change note in short form ("CUSIP changed", "split-adjusted 10-for-1", "check: possible split"), or null. Text only, never compared. */
+  shortNote?: string | null;
 }
 
 interface LiveItem extends SummaryItem {
+  note: string | null;
   issuerCik: string | null;
   valuePrev: string | null;
   valueNow: string | null;
@@ -80,7 +84,7 @@ interface LiveItem extends SummaryItem {
 export function summaryItems(db: Database.Database, investorId: number, period: string): LiveItem[] {
   const rows = db
     .prepare(
-      `SELECT c.cusip, c.kind, c.shares_change, c.shares_change_pct, c.split_ratio, c.value_prev, c.value_now, c.pct_prev, c.pct_now,
+      `SELECT c.cusip, c.kind, c.shares_change, c.shares_change_pct, c.split_ratio, c.note, c.value_prev, c.value_now, c.pct_prev, c.pct_now,
               coalesce(a.name_of_issuer, b.name_of_issuer, c.cusip) AS name, coalesce(a.issuer_cik, b.issuer_cik) AS issuer_cik
        FROM f13_change c
        LEFT JOIN f13_position a ON a.investor_id = c.investor_id AND a.period = c.period AND a.cusip = c.cusip
@@ -92,12 +96,25 @@ export function summaryItems(db: Database.Database, investorId: number, period: 
     .all(investorId, period) as Record<string, string | null>[];
   return rows.map((r) => ({
     cusip: r.cusip!, name: r.name!, kind: r.kind!, sharesChange: r.shares_change, sharesChangePct: r.shares_change_pct, splitRatio: r.split_ratio,
-    ticker: labelTicker(db, r.issuer_cik ?? null, r.cusip!.slice(0, 6)), issuerCik: r.issuer_cik ?? null,
+    ticker: labelTicker(db, r.issuer_cik ?? null, r.cusip!.slice(0, 6)), issuerCik: r.issuer_cik ?? null, note: r.note,
     valuePrev: r.value_prev, valueNow: r.value_now, pctPrev: r.pct_prev, pctNow: r.pct_now,
   }));
 }
 
-const toStored = (i: SummaryItem): SummaryItem => ({ cusip: i.cusip, name: i.name, ticker: i.ticker, kind: i.kind, sharesChange: i.sharesChange, sharesChangePct: i.sharesChangePct, splitRatio: i.splitRatio });
+/** The notes of one row in short form, joined: `CUSIP changed`, `split-adjusted 10-for-1`, `check: possible split`. */
+export function shortNote(i: { note: string | null; splitRatio: string | null }, withSplit = true): string | null {
+  const parts: string[] = [];
+  if (i.note?.includes("CUSIP changed")) parts.push("CUSIP changed");
+  if (i.splitRatio && withSplit) parts.push(`split-adjusted ${i.splitRatio}`);
+  if (i.note && /possible split|suggests/.test(i.note)) parts.push("check: possible split");
+  return parts.length ? parts.join(", ") : null;
+}
+
+const toStored = (i: LiveItem | SummaryItem): SummaryItem => ({
+  cusip: i.cusip, name: i.name, ticker: i.ticker, kind: i.kind, sharesChange: i.sharesChange, sharesChangePct: i.sharesChangePct, splitRatio: i.splitRatio,
+  shortNote: "note" in i ? shortNote(i as LiveItem) : (i.shortNote ?? null),
+});
+const withNote = (text: string, n: string | null | undefined) => (n ? `${text} (${n})` : text);
 
 /** Size of the change in dollars, to order the listing (new: value now; exited: value before). */
 export function changeWeight(kind: string, valuePrev: string | null, valueNow: string | null): Decimal {
@@ -120,17 +137,16 @@ const pct1 = (v: string) => `${new Decimal(v).toDecimalPlaces(1).toFixed()}%`;
 
 /** `new 2.1M sh`, `added +1.2M sh (+15%)`, `exited`: the change in words, for corrections and the line text. */
 function describe(i: SummaryItem): string {
-  const split = i.splitRatio ? ` (split-adjusted ${i.splitRatio})` : "";
   switch (i.kind) {
     case "new":
-      return `new ${i.sharesChange ? compactShares(i.sharesChange) : "?"} sh`;
+      return withNote(`new ${i.sharesChange ? compactShares(i.sharesChange) : "?"} sh`, i.shortNote);
     case "exited":
-      return "exited";
+      return withNote("exited", i.shortNote);
     case "added":
     case "trimmed":
-      return `${i.kind} ${i.sharesChange ? `${signedShares(i.sharesChange)} sh` : ""}${i.sharesChangePct ? ` (${signedPct(i.sharesChangePct)})` : ""}${split}`.replace("  ", " ").trim();
+      return withNote(`${i.kind} ${i.sharesChange ? `${signedShares(i.sharesChange)} sh` : ""}${i.sharesChangePct ? ` (${signedPct(i.sharesChangePct)})` : ""}`.replace("  ", " ").trim(), i.shortNote);
     default:
-      return `${i.kind}${split}`;
+      return withNote(i.kind, i.shortNote);
   }
 }
 
@@ -150,17 +166,18 @@ function label(db: Database.Database, i: LiveItem, hint: PortfolioHint): string 
 
 function line(db: Database.Database, i: LiveItem, hint: PortfolioHint): string {
   const name = label(db, i, hint);
-  const split = i.splitRatio ? ` [split-adjusted ${i.splitRatio}]` : "";
+  const note = shortNote(i, i.kind !== "unchanged");
   switch (i.kind) {
     case "new":
-      return `New: ${name} ${compactShares(i.sharesChange ?? "0")} sh (${[i.valueNow ? formatUsd(i.valueNow) : null, i.pctNow ? `${pct1(i.pctNow)} of portfolio` : null].filter(Boolean).join(", ")})`;
+      return withNote(`New: ${name} ${compactShares(i.sharesChange ?? "0")} sh (${[i.valueNow ? formatUsd(i.valueNow) : null, i.pctNow ? `${pct1(i.pctNow)} of portfolio` : null].filter(Boolean).join(", ")})`, note);
     case "exited":
-      return `Exited: ${name}${i.pctPrev ? ` (was ${pct1(i.pctPrev)})` : ""}`;
+      return withNote(`Exited: ${name}${i.pctPrev ? ` (was ${pct1(i.pctPrev)})` : ""}`, note);
     case "added":
     case "trimmed":
-      return `${i.kind === "added" ? "Added" : "Trimmed"}: ${name} ${i.sharesChange ? `${signedShares(i.sharesChange)} sh` : ""}${i.sharesChangePct ? ` (${signedPct(i.sharesChangePct)})` : ""}${split}`.replace("  ", " ");
+      return withNote(`${i.kind === "added" ? "Added" : "Trimmed"}: ${name} ${i.sharesChange ? `${signedShares(i.sharesChange)} sh` : ""}${i.sharesChangePct ? ` (${signedPct(i.sharesChangePct)})` : ""}`.replace("  ", " "), note);
     default:
-      return `Split-adjusted: ${name} ${i.splitRatio}, unchanged`;
+      // Unchanged, listed because it was split-adjusted: the note is the split itself.
+      return withNote(`Split-adjusted: ${name} ${i.splitRatio}, unchanged`, note);
   }
 }
 
@@ -224,10 +241,45 @@ export interface GateInput {
 
 function commonReasons(f: PeriodFacts, mode: string, g: GateInput): string[] {
   const out: string[] = [];
-  if (g.mock) out.push("mock mode never sends");
+  if (g.mock) out.push("checked as a live poll; this stack is mock");
   if (mode === "off") out.push("INVESTOR_13F_SUMMARY_MODE is off");
   if (!f.enabled) out.push("investor is disabled");
   return out;
+}
+
+/** Open "13F missing" flags of a period as `13F missing from <filer label>` (several joined). */
+function missingFrom(db: Database.Database, investorId: number, period: string): string | null {
+  const rows = db
+    .prepare(
+      `SELECT i.filer_cik, coalesce(f.label, i.filer_cik) AS label FROM f13_filer_issue i
+       LEFT JOIN investor_filer f ON f.investor_id = i.investor_id AND f.filer_cik = i.filer_cik
+       WHERE i.investor_id = ? AND i.period = ? AND i.kind = '13f_missing' AND i.resolved_at IS NULL ORDER BY i.filer_cik`,
+    )
+    .all(investorId, period) as { label: string }[];
+  return rows.length ? `13F missing from ${rows.map((r) => r.label).join(", ")}` : null;
+}
+
+/** Why a period's diff is not final, in words: its own status, or the status of the previous period (with the filer that is missing). */
+export function notFinalCause(db: Database.Database, investorId: number, period: string): string {
+  const row = (p: string) => db.prepare("SELECT status, expected_filers_json FROM f13_period WHERE investor_id = ? AND period = ?").get(investorId, p) as { status: string | null; expected_filers_json: string | null } | undefined;
+  const describePeriod = (p: string, whose: string): string | null => {
+    const r = row(p);
+    if (!r || r.status === "complete" || r.status === "no_previous") return null;
+    const missing = missingFrom(db, investorId, p);
+    if (r.status === "waiting") {
+      let expected = 0;
+      try { expected = (JSON.parse(r.expected_filers_json ?? "[]") as unknown[]).length; } catch { /* unreadable list: no count */ }
+      const filed = db.prepare("SELECT count(DISTINCT filer_cik) FROM f13_filing WHERE investor_id = ? AND period_of_report = ? AND applied = 1").pluck().get(investorId, p) as number;
+      return `${whose} is waiting${expected ? ` (${filed} of ${expected} filers filed)` : ""}`;
+    }
+    return `${whose} is ${r.status ?? "unknown"}${missing ? ` (${missing})` : ""}`;
+  };
+  const own = describePeriod(period, `period ${period}`);
+  if (own) return own;
+  const prev = previousQuarterEnd(period);
+  const before = prev ? describePeriod(prev, `previous period ${prev}`) : null;
+  if (before) return before;
+  return row(period) ? "the stored diff is provisional" : "no such period";
 }
 
 /** May the first summary of this period be queued now? */
@@ -239,7 +291,7 @@ export function summaryGate(db: Database.Database, investorId: number, period: s
   const reasons = commonReasons(f, mode, g);
   if (!FIRST_TRIGGERS.includes(g.trigger)) reasons.push(`trigger '${g.trigger}' cannot send a first summary (only poll or resolution)`);
   if (f.summarySentAt) reasons.push(`already summarized at ${f.summarySentAt}`);
-  if (!f.diffFinal) reasons.push(`diff is not final (period status ${f.status ?? "unknown"}, or the previous period is incomplete)`);
+  if (!f.diffFinal) reasons.push(`diff is not final: ${notFinalCause(db, investorId, period)}`);
   if (!f.completedVia || !FIRST_COMPLETED_VIA.includes(f.completedVia)) reasons.push(`period completed via '${f.completedVia ?? "nothing"}', not a live poll or a resolution`);
   if (!f.newestFiledAt) reasons.push("no filing in the period");
   else if (daysBetween(f.newestFiledAt, today) > SUMMARY_MAX_FILING_AGE_DAYS) reasons.push(`newest filing (${f.newestFiledAt}) is older than ${SUMMARY_MAX_FILING_AGE_DAYS} days`);
@@ -257,7 +309,7 @@ export function correctionGate(db: Database.Database, investorId: number, period
   const reasons = commonReasons(f, mode, g);
   if (!f.summarySentAt) reasons.push("no summary was sent for this period");
   // Hold, never correct against a provisional diff: the recompute that makes the period final again sends it.
-  if (!f.diffFinal) reasons.push("diff is not final: held until it is");
+  if (!f.diffFinal) reasons.push(`diff is not final: ${notFinalCause(db, investorId, period)} (held until it is)`);
   let oldest = latestQuarterEnd(today);
   for (let n = 0; n < CORRECTION_QUARTERS; n++) oldest = previousQuarterEnd(oldest) ?? oldest;
   if (period < oldest) reasons.push(`period is older than ${CORRECTION_QUARTERS} quarters`);
@@ -287,7 +339,12 @@ export interface BuiltMessage extends Alert {
   items: SummaryItem[];
 }
 
-const asOf = (period: string, filedAt: string | null) => `As of ${period}${filedAt ? `, filed ${filedAt}` : ""}. ${DISCLAIMER}`;
+/** "As of <period>, filed <base report date>[, amended <newest NEW HOLDINGS date>]." like the Investor page. */
+const asOf = (db: Database.Database, investorId: number, period: string, fallback: string | null) => {
+  const d = reportDates(db, investorId, period);
+  const filed = d.filedAt ?? fallback;
+  return `As of ${period}${filed ? `, filed ${filed}` : ""}${d.amendedAt ? `, amended ${d.amendedAt}` : ""}. ${DISCLAIMER}`;
+};
 
 /** Fit lines under the Pushover body limit: as many as fit (largest first), then the "+N smaller changes" line and the footer. */
 function fitBody(lines: string[], extra: number, footer: string, more: (n: number) => string): string {
@@ -307,7 +364,7 @@ export function buildSummary(db: Database.Database, investorId: number, period: 
   const listedChanges = items.filter((i) => i.kind !== "unchanged").length;
   const smaller = Math.max(0, totalChanged(db, investorId, period) - listedChanges);
   const title = clip(`${f.investorName} · 13F ${quarterLabel(period)} · ${headCounts(db, investorId, period)}`, LIMITS.title);
-  const body = fitBody(items.map((i) => line(db, i, hint)), smaller, asOf(period, f.newestFiledAt), (n) => `+${n} smaller changes on the Investor page`);
+  const body = fitBody(items.map((i) => line(db, i, hint)), smaller, asOf(db, investorId, period, f.newestFiledAt), (n) => `+${n} smaller changes on the Investor page`);
   return { title, body, url: clip(f.newestUrl ?? "", LIMITS.url) || null, priority: 0, items: items.map(toStored) };
 }
 
@@ -338,7 +395,7 @@ export function buildCorrection(db: Database.Database, investorId: number, perio
   const lines = changed
     .sort((x, y) => x.cusip.localeCompare(y.cusip))
     .map((c) => `${c.ticker ?? clip(c.name, 30)}: ${c.before ? describe(c.before) : "not listed"} → ${c.after ? describe(c.after) : "not listed"}`);
-  const body = fitBody(lines, 0, asOf(period, f.newestFiledAt), (n) => `+${n} more changed lines on the Investor page`);
+  const body = fitBody(lines, 0, asOf(db, investorId, period, f.newestFiledAt), (n) => `+${n} more changed lines on the Investor page`);
   return { title, body, url: clip(f.newestUrl ?? "", LIMITS.url) || null, priority: 0, items: now };
 }
 

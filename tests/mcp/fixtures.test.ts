@@ -94,7 +94,7 @@ describe("the captured fixtures carry the followed-investor cases prism-mcp must
   });
   it("ticker-SMPLX.json marks the excluded pair; status.json carries the investors counts", () => {
     expect(read("ticker-SMPLX.json").investors.some((i: { excluded: boolean }) => i.excluded)).toBe(true);
-    expect(Object.keys(read("status.json").investors)).toEqual(["followed", "lastPollAt", "unresolvedCusips", "unresolvedExclusions", "parseErrors"]);
+    expect(Object.keys(read("status.json").investors)).toEqual(["followed", "lastPollAt", "unresolvedCusips", "unresolvedExclusions", "parseErrors", "f13"]);
   });
   it("investor-sample-activist.json has stakes, trades, holdings and excluded issuers", () => {
     const r = read("investor-sample-activist.json");

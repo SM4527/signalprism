@@ -125,3 +125,23 @@ export function markSuperseded(db: Database.Database, investorId: number, period
     if (want !== r.superseded_by) set.run(want, r.id);
   }
 }
+
+/**
+ * The dates the page and the summary print for a period: `filedAt` = the newest base report (RESTATEMENT, else original) across
+ * the investor's filers, `amendedAt` = the newest NEW HOLDINGS merged into a report; null when there is none. Reads only.
+ */
+export function reportDates(db: Database.Database, investorId: number, period: string): { filedAt: string | null; amendedAt: string | null } {
+  const filed = db.prepare("SELECT filed_at FROM f13_filing WHERE id = ?").pluck();
+  let filedAt: string | null = null;
+  let amendedAt: string | null = null;
+  for (const r of filerReports(db, investorId, period).values()) {
+    r.filings.forEach((f, n) => {
+      const d = (filed.get(f.id) as string | undefined)?.slice(0, 10);
+      if (!d) return;
+      if (n === 0) {
+        if (!filedAt || d > filedAt) filedAt = d;
+      } else if (!amendedAt || d > amendedAt) amendedAt = d;
+    });
+  }
+  return { filedAt, amendedAt };
+}

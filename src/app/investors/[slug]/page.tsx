@@ -3,6 +3,11 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/badge";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
+import { F13ChangesCard } from "@/components/f13-changes-card";
+import { grouped, usdWords as usdText } from "@/lib/f13-words";
+import { reportDates } from "@/lib/investors/f13-report";
+import { notFinalCause } from "@/lib/investors/f13-summary";
+import { f13ParseWarnings, optionRows, pageChanges } from "@/lib/queries/f13-changes";
 import { getInvestor, type IssuerRef } from "@/lib/queries/investors";
 
 export const dynamic = "force-dynamic";
@@ -23,10 +28,17 @@ function Issuer({ i, excluded }: { i: IssuerRef; excluded: boolean }) {
   );
 }
 
-export default async function InvestorPage({ params }: PageProps<"/investors/[slug]">) {
+export default async function InvestorPage({ params, searchParams }: PageProps<"/investors/[slug]">) {
   const { slug } = await params;
-  const d = getInvestor(getDb(loadConfig().DB_PATH), slug);
+  const { period, kind } = await searchParams;
+  const db = getDb(loadConfig().DB_PATH);
+  const d = getInvestor(db, slug);
   if (!d) notFound();
+  const changes = pageChanges(db, d.id, period, kind);
+  const notFinal = changes && !changes.final ? notFinalCause(db, d.id, changes.period) : null;
+  const options = d.f13 ? optionRows(db, d.id) : [];
+  const warnings = f13ParseWarnings(db, d.id, 5);
+  const amended = d.f13 ? reportDates(db, d.id, d.f13.period).amendedAt : null;
   return (
     <div className="space-y-5">
       <div>
@@ -81,12 +93,14 @@ export default async function InvestorPage({ params }: PageProps<"/investors/[sl
         <p className="text-xs text-muted-foreground">Sells are shown, never alerted.</p>
       </section>
 
+      {changes && <F13ChangesCard slug={d.slug} data={changes} holdingsPeriod={d.f13?.period ?? null} notFinal={notFinal} />}
+
       <section data-testid="f13">
         <h2 className="mb-1 font-semibold">Latest 13F holdings</h2>
         {d.f13 ? (
           <>
             <p className="text-xs text-muted-foreground">
-              As of {d.f13.period} (filed {d.f13.filedAt.slice(0, 10)}), {d.f13.holdingCount} positions, {usd(d.f13.totalValueUsd)} reported. Top {d.f13.holdings.length} by value.
+              As of {d.f13.period} (filed {d.f13.filedAt.slice(0, 10)}{amended ? `, amended ${amended}` : ""}), {d.f13.holdingCount} positions, {usd(d.f13.totalValueUsd)} reported. Top {d.f13.holdings.length} by value.
               A 13F is a past position up to 45 days old, not a recommendation.
             </p>
             {d.f13.unappliedNewHoldings && (
@@ -115,6 +129,33 @@ export default async function InvestorPage({ params }: PageProps<"/investors/[sl
           <p className="text-xs text-muted-foreground">No 13F stored.</p>
         )}
       </section>
+
+      {d.f13 && (
+        <details data-testid="f13-options" className="text-sm">
+          <summary className="cursor-pointer text-xs text-muted-foreground">Options and other rows (not counted) · {options.length}</summary>
+          <p className="text-xs text-muted-foreground">Put/call and principal-amount rows of the latest 13F: stored and shown, never part of the holdings or the changes above.</p>
+          <table className="w-full text-sm">
+            <tbody>
+              {options.map((o, n) => (
+                <tr key={`${o.cusip}-${n}`} className="border-t border-border">
+                  <td className="pr-3">{o.name}</td>
+                  <td className="pr-3 text-xs text-muted-foreground">{o.title ?? ""}</td>
+                  <td className="pr-3">{o.putCall ?? o.prnType}</td>
+                  <td className="pr-3 text-right font-mono">{grouped(o.shares)}</td>
+                  <td className="text-right font-mono">{usdText(o.valueUsd)}</td>
+                </tr>
+              ))}
+              {options.length === 0 && <tr><td className="py-1 text-muted-foreground">None.</td></tr>}
+            </tbody>
+          </table>
+        </details>
+      )}
+
+      {warnings.length > 0 && (
+        <section data-testid="f13-warnings" className="text-xs text-amber-300">
+          {warnings.map((w) => <p key={w.accession}>13F {w.period} filed {w.filedAt} ({w.accession}): {w.warning}</p>)}
+        </section>
+      )}
 
       <section data-testid="investor-exclusions">
         <h2 className="mb-1 font-semibold">Excluded issuers</h2>

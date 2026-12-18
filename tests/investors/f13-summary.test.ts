@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { pinCusip, addExclusion, removeExclusion } from "@/lib/investors/admin";
 import { refreshAllF13, refreshF13 } from "@/lib/investors/f13-changes";
 import { ingestF13Filing } from "@/lib/investors/f13-ingest";
-import { buildCorrection, buildSummary, compactShares, correctionGate, diffItems, queueF13Notifications, summaryGate, summaryItems, type NotifyContext } from "@/lib/investors/f13-summary";
+import { buildCorrection, buildSummary, compactShares, correctionGate, diffItems, queueF13Notifications, shortNote, summaryGate, summaryItems, type NotifyContext } from "@/lib/investors/f13-summary";
 import { LIMITS } from "@/lib/notify/format";
 import { ACTIVIST_CIK, f13Xml, investorId, setupInvestorDb, type Db } from "./helpers";
 
@@ -81,7 +81,7 @@ describe("gate table: each condition false -> no send", () => {
   it("mock mode: never", () => {
     const db = unsent();
     expect(sent(db, { mock: true, trigger: "poll" })).toBe(0);
-    expect(summaryGate(db, investorId(db), "2026-09-30", { now: POLL_NOW, trigger: "poll", mock: true }).reasons).toContain("mock mode never sends");
+    expect(summaryGate(db, investorId(db), "2026-09-30", { now: POLL_NOW, trigger: "poll", mock: true }).reasons).toContain("checked as a live poll; this stack is mock");
     expect(scenario({ notify: { mock: true } }).prepare("SELECT count(*) FROM notification_log").pluck().get()).toBe(0);
   });
   it("diff_final = 0", () => {
@@ -161,12 +161,56 @@ describe("summary text (plan 8.3)", () => {
       "Added: BETA ORCHARD CORP +50K sh (+50%)",
       "Exited: THETA OLD NAME CORP (was 5.9%)",
       "Split-adjusted: ZETA SPLIT INC 10-for-1, unchanged",
-      "Split-adjusted: ETA REVERSE INC 1-for-20, unchanged",
+      "Split-adjusted: ETA REVERSE INC 1-for-20, unchanged (CUSIP changed)",
       "Added: IOTA DUAL HOLDINGS INC +2K sh (+20%)",
       "As of 2026-09-30, filed 2026-11-10. Past positions from public filings, not recommendations.",
     ]);
     expect(b.url).toBe("https://www.sec.gov/Archives/edgar/data/9999001/N1/N-1-index.htm");
     expect(b.priority).toBe(0);
+  });
+
+  it("every line carries its note in short form: CUSIP changed, split-adjusted, check: possible split", () => {
+    const db = scenario({ notify: null });
+    setChange(db, BETA, "split_ratio = '2-for-1'");
+    setChange(db, "333333301", "note = 'share count ×0.60; price suggests 1-for-2 split; check'");
+    setChange(db, "555555501", "note = 'CUSIP changed'");
+    const body = buildSummary(db, investorId(db), "2026-09-30")!.body;
+    expect(body).toContain("Added: BETA ORCHARD CORP +50K sh (+50%) (split-adjusted 2-for-1)");
+    expect(body).toContain("Trimmed: GAMMA HARBOR INC −80K sh (−40%) (check: possible split)");
+    expect(body).toContain("New: EPSILON NEW LTD 70K sh ($700K, 8.3% of portfolio) (CUSIP changed)");
+    expect(shortNote({ note: "CUSIP changed; share count ×2 (possible split; check)", splitRatio: null })).toBe("CUSIP changed, check: possible split");
+    expect(shortNote({ note: null, splitRatio: null })).toBeNull();
+    expect(body.length).toBeLessThanOrEqual(LIMITS.message);
+  });
+
+  it("a correction line carries the note of its new state: old → new (note)", () => {
+    const db = scenario();
+    setChange(db, BETA, "shares_change = '63000', shares_change_pct = '63.0000', split_ratio = '2-for-1'");
+    queueF13Notifications(db, investorId(db), AMEND("A-9"), AMEND_NOW);
+    expect(JSON.parse(rows(db)[1].payload).body).toContain("added +50K sh (+50%) → added +63K sh (+63%) (split-adjusted 2-for-1)");
+  });
+
+  it("the last line uses the base report date, and the newest NEW HOLDINGS date when one was merged", () => {
+    const db = scenario({ notify: null });
+    expect(buildSummary(db, investorId(db), "2026-09-30")!.body).toContain("As of 2026-09-30, filed 2026-11-10. Past");
+    put(db, "synthetic_hra_new_holdings", "NH-1", "2026-11-25", { now: "2026-11-26", period: "09-30-2026" });
+    const b = buildSummary(db, investorId(db), "2026-09-30")!;
+    expect(b.body).toContain("As of 2026-09-30, filed 2026-11-10, amended 2026-11-25. Past");
+  });
+
+  it("the not-final gate reason names the cause: previous period filer_missing with the filer, or this period waiting n of m", () => {
+    const db = scenario({ notify: null });
+    const id = investorId(db);
+    db.prepare("UPDATE f13_period SET diff_final = 0 WHERE period = '2026-09-30'").run();
+    db.prepare("UPDATE f13_period SET status = 'filer_missing' WHERE period = '2026-06-30'").run();
+    db.prepare("UPDATE investor_filer SET label = 'Old Filer Inc' WHERE filer_cik = '0009999001'").run();
+    db.prepare("INSERT INTO f13_filer_issue (investor_id, period, filer_cik, kind, detail_json, detected_at) VALUES (?, '2026-06-30', '0009999001', '13f_missing', '{}', 't')").run(id);
+    const reasons = summaryGate(db, id, "2026-09-30", { now: POLL_NOW, trigger: "poll", mock: false }).reasons.join("\n");
+    expect(reasons).toContain("diff is not final: previous period 2026-06-30 is filer_missing (13F missing from Old Filer Inc)");
+    expect(correctionGate(db, id, "2026-09-30", { now: POLL_NOW, trigger: "poll", mock: false }).reasons.join()).toContain("previous period 2026-06-30 is filer_missing (13F missing from");
+    db.prepare("UPDATE f13_period SET status = 'complete' WHERE period = '2026-06-30'").run();
+    db.prepare("UPDATE f13_period SET status = 'waiting', expected_filers_json = '[\"0009999001\",\"0009999012\"]' WHERE period = '2026-09-30'").run();
+    expect(summaryGate(db, id, "2026-09-30", { now: POLL_NOW, trigger: "poll", mock: false }).reasons.join("\n")).toMatch(/diff is not final: period 2026-09-30 is waiting \(1 of 2 filers filed\)/);
   });
 
   it("excluded issuers are diffed but never listed or counted in the summary", () => {

@@ -31,7 +31,7 @@ Open **http://127.0.0.1:8500**. Sample signals, clusters and valuations are alre
 - **Cluster buying:** two or more insiders buying within 30 days, at least one an officer.
 - **Phone alerts:** by default a CEO or CFO buy of at least $100K or a 10% holdings increase, with quiet hours, a daily cap and an optional digest. Never alerts on old history.
 - **Returns after filing:** 30- and 90-day price return against SPY for each signal, with a Score check. Shown, never scored. [Details →](docs/RETURNS.md)
-- **Followed investors:** follow a short list of big investors by filer CIK (13D/13G stakes, their Form 4 trades, their latest 13F), with a Superinvestor badge on insider signals. A ticker they hold opens a page even when it is not on your watch list. [Details →](docs/INVESTORS.md)
+- **Followed investors:** follow a short list of big investors by filer CIK (13D/13G stakes, their Form 4 trades, their latest 13F), with a Superinvestor badge on insider signals. A ticker they hold opens a page even when it is not on your watch list. Each quarter shows what they added, trimmed, bought new or exited against the quarter before. [Details →](docs/INVESTORS.md)
 - **Valuation context:** P/E now and at the insider's price, distance from the 200-day average, and the 52-week range, from SEC XBRL data plus an optional free Tiingo key. Shown, never scored. [Valuation details →](docs/ENRICHMENT.md)
 - **Portfolio-aware with [FolioPrism](https://github.com/SM4527/folioprism):** builds the watch list from your holdings and marks signals in stocks you own, directly or through funds.
 
