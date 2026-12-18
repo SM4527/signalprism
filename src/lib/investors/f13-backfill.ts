@@ -169,7 +169,6 @@ export async function backfillF13Period(
   const counts: BackfillCounts = { filers: 0, stored: 0, alreadyStored: 0, notOnList: 0, rowsAdded: 0, newHoldingsApplied: 0, differences: 0, errors: 0 };
   const touched = new Set<number>();
   const find = db.prepare("SELECT id, applied, report_type FROM f13_filing WHERE accession_no = ?");
-  const failed = db.prepare("SELECT 1 FROM filer_parse_error WHERE accession_no = ?");
 
   for (const f of filersFor(db, opts.investorSlug)) {
     counts.filers++;
@@ -197,10 +196,7 @@ export async function backfillF13Period(
         log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): already stored`);
         continue;
       }
-      if (!stored && failed.get(e.accession)) {
-        log(`  ${e.accession} (${e.form}, filed ${e.filedAt}): a parse error is recorded for it, skipped`);
-        continue;
-      }
+      // A filing with a recorded parse error is read again (with or without --refetch): the cause may be fixed, and the error is cleared when it stores.
       let docs;
       try {
         docs = await fetchF13Docs(client, urls, f.filerCik, e.accession, e.doc);

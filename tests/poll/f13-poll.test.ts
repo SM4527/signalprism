@@ -135,7 +135,7 @@ describe("13F polling", () => {
     expect(archivePaths().some((p) => p.startsWith(A.old26.accession.replaceAll("-", "")) || p.startsWith(A.old25.accession.replaceAll("-", "")))).toBe(false);
   });
 
-  it("a malformed 13F is a filer parse error once; the poll goes on and it is not fetched again", async () => {
+  it("a malformed 13F is a filer parse error; the poll goes on, does not read it again within 24 h, and stores it once fixed", async () => {
     const db = setup();
     serve([A.q3]);
     fake.bodies.set(`${dir(A.q3.accession)}/primary_doc.xml`, f13Xml("synthetic_malformed_primary", "primary_doc.xml"));
@@ -146,6 +146,42 @@ describe("13F polling", () => {
     fake.requests = [];
     await poll(db, client);
     expect(fake.requests).toHaveLength(1);
+    // Fixed upstream; the error row is due again (24 h later): the poll stores it and clears the error.
+    db.prepare("UPDATE filer_parse_error SET retried_at = NULL").run();
+    fake.bodies.set(`${dir(A.q3.accession)}/primary_doc.xml`, f13Xml("synthetic_hr_mixed", "primary_doc.xml"));
+    await poll(db, client);
+    expect(db.prepare("SELECT count(*) FROM filer_parse_error WHERE accession_no LIKE '0009990088%'").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT count(*) FROM f13_filing WHERE accession_no = ?").pluck().get(A.q3.accession)).toBe(1);
+  });
+
+  it("a failing filing is retried on the first poll, skipped within 24 h, and retried after (retried_at)", async () => {
+    const db = setup();
+    serve([A.q3]);
+    const bodyPath = `${dir(A.q3.accession)}/primary_doc.xml`;
+    fake.bodies.set(bodyPath, f13Xml("synthetic_malformed_primary", "primary_doc.xml"));
+    const { client } = testClient();
+    const at = (h: number) => new Date(NOW.getTime() + h * 3600_000);
+    const pollAt = async (h: number) => {
+      fake.requests = [];
+      const r = await pollAll(db, client, fake.urls, at(h), {});
+      if (r === "paused") throw new Error("paused");
+      return archivePaths().filter((p) => p.endsWith("primary_doc.xml")).length;
+    };
+    const retriedAt = () => db.prepare("SELECT retried_at FROM filer_parse_error WHERE accession_no = ?").pluck().get(A.q3.accession);
+    expect(await pollAt(0)).toBe(1);
+    expect(retriedAt()).toBe(at(0).toISOString());
+    expect(await pollAt(1)).toBe(0);
+    expect(await pollAt(23)).toBe(0);
+    expect(retriedAt()).toBe(at(0).toISOString());
+    expect(await pollAt(24)).toBe(1);
+    expect(retriedAt()).toBe(at(24).toISOString());
+    expect(await pollAt(30)).toBe(0);
+    // A row that predates the column (retried_at NULL) is due at once; fixed upstream, it stores and the error goes.
+    db.prepare("UPDATE filer_parse_error SET retried_at = NULL").run();
+    fake.bodies.set(bodyPath, f13Xml("synthetic_hr_mixed", "primary_doc.xml"));
+    expect(await pollAt(31)).toBe(1);
+    expect(db.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT count(*) FROM f13_filing WHERE accession_no = ?").pluck().get(A.q3.accession)).toBe(1);
   });
 
   it("a filing with no information table in its index is a parse error (no_info_table)", async () => {

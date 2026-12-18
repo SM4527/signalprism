@@ -29,9 +29,8 @@ export type F13Result =
   | { status: "parse_error"; error: string }
   | ({ status: "stored"; f13FilingId: number; applied: boolean; isLatest: boolean } & ResolveCounts);
 
-const seen = (db: Database.Database, accession: string) =>
-  db.prepare("SELECT 1 FROM f13_filing WHERE accession_no = ?").get(accession) !== undefined ||
-  db.prepare("SELECT 1 FROM filer_parse_error WHERE accession_no = ?").get(accession) !== undefined;
+/** Only a stored filing is a duplicate: one recorded in `filer_parse_error` is read again (the cause may be fixed) and its error cleared when it stores. */
+const seen = (db: Database.Database, accession: string) => db.prepare("SELECT 1 FROM f13_filing WHERE accession_no = ?").get(accession) !== undefined;
 
 /**
  * Store one 13F-HR, 13F-HR/A, 13F-NT or 13F-NT/A of a followed filer. A surprise is a `filer_parse_error` and the poll goes on.
@@ -48,7 +47,7 @@ export function ingestF13Filing(db: Database.Database, input: F13Input, now: Dat
   if (seen(db, input.accession)) return { status: "duplicate" };
   const filerCik = padCik(input.filerCik);
   const fail = (error: string): F13Result => {
-    saveFilerParseError(db, input.accession, filerCik, input.filedAt, error);
+    saveFilerParseError(db, input.accession, filerCik, input.filedAt, error, now);
     return { status: "parse_error", error };
   };
   const primary = parseF13Primary(input.primaryXml);
@@ -72,10 +71,12 @@ export function ingestF13Filing(db: Database.Database, input: F13Input, now: Dat
       const unknown = table.table.unknownPutCallRows;
       if (unknown > 0) warning = `${unknown} row${unknown === 1 ? "" : "s"} with unknown putCall skipped`;
     }
+    if (p.summaryTotalsMissing) warning = warning ? `${warning}; summary totals missing` : "summary totals missing";
   }
   const managers = p.coverManagers.length || p.includedManagers.length ? JSON.stringify({ cover: p.coverManagers, included: p.includedManagers }) : null;
 
   return db.transaction((): F13Result => {
+    db.prepare("DELETE FROM filer_parse_error WHERE accession_no = ?").run(input.accession);
     const total = applied ? holdings.reduce((n, h) => n.plus(h.valueUsd), new Decimal(0)).toFixed(0) : notice ? null : p.tableValueTotal;
     const id = Number(
       db

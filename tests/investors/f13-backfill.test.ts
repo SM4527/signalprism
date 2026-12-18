@@ -178,6 +178,26 @@ describe("backfill:13f", () => {
     expect(db.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(1);
   });
 
+  it("a filing with a recorded parse error is read again by backfill (with and without --refetch): stored, error cleared, status recomputed", async () => {
+    for (const refetch of [false, true]) {
+      const db = setup();
+      serve([E.q2nt]);
+      fake.bodies.set(`${dir(E.q2nt.accession)}/primary_doc.xml`, "<broken");
+      const bad = await run(db, { period: "2026-06-30", refetch });
+      expect(bad.counts.errors).toBe(1);
+      expect(db.prepare("SELECT error FROM filer_parse_error WHERE accession_no = ?").pluck().get(E.q2nt.accession)).toBe("malformed_xml");
+      expect(db.prepare("SELECT count(*) FROM f13_period").pluck().get()).toBe(0);
+      // Now the real-world shape that used to fail: an empty summaryPage.
+      fake.bodies.set(`${dir(E.q2nt.accession)}/primary_doc.xml`, f13Xml("synthetic_nt_empty_summary", "primary_doc.xml").replace(/09-30-2026/g, "06-30-2026"));
+      const fixed = await run(db, { period: "2026-06-30", refetch });
+      expect(fixed.text).not.toContain("parse error is recorded");
+      expect(fixed.counts).toMatchObject({ stored: 1, errors: 0 });
+      expect(db.prepare("SELECT count(*) FROM filer_parse_error").pluck().get()).toBe(0);
+      expect(db.prepare("SELECT report_type, applied FROM f13_filing WHERE accession_no = ?").get(E.q2nt.accession)).toEqual({ report_type: "NOTICE", applied: 0 });
+      expect(db.prepare("SELECT status FROM f13_period WHERE period = '2026-06-30'").pluck().get()).toBeTruthy();
+    }
+  });
+
   it("the live poll still ignores an older period: after a backfill it asks only for the list", async () => {
     const db = setup();
     serve([E.q2, E.q3]);
