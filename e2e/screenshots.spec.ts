@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 /** README screenshots from the sample stack. Run with `npm run shots`; skipped in the normal e2e run. */
 test.skip(!process.env.SHOTS, "set SHOTS=1 to capture screenshots");
-test.use({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
+test.use({ viewport: { width: 1440, height: 900 } });
 
 const pages = [
   { name: "valuation-card", path: "/ticker/ACMR", target: "valuation-card" },

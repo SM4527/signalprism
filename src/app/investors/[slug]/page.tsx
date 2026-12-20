@@ -9,6 +9,7 @@ import { reportDates } from "@/lib/investors/f13-report";
 import { notFinalCause } from "@/lib/investors/f13-summary";
 import { f13ParseWarnings, optionRows, pageChanges } from "@/lib/queries/f13-changes";
 import { getInvestor, type IssuerRef } from "@/lib/queries/investors";
+import { TABLE_HEAD } from "@/components/styles";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,7 @@ export default async function InvestorPage({ params, searchParams }: PageProps<"
       <section data-testid="stakes">
         <h2 className="mb-1 font-semibold">Stakes (13D / 13G)</h2>
         <table className="w-full text-sm">
-          <thead className="text-left text-xs text-muted-foreground">
+          <thead className={TABLE_HEAD}>
             <tr><th className="pr-3">Filed</th><th className="pr-3">Form</th><th className="pr-3">Issuer</th><th className="pr-3 text-right">Stake</th><th className="pr-3 text-right">Previous</th><th>Event</th></tr>
           </thead>
           <tbody>
@@ -72,7 +73,7 @@ export default async function InvestorPage({ params, searchParams }: PageProps<"
       <section data-testid="trades">
         <h2 className="mb-1 font-semibold">Form 4 trades</h2>
         <table className="w-full text-sm">
-          <thead className="text-left text-xs text-muted-foreground">
+          <thead className={TABLE_HEAD}>
             <tr><th className="pr-3">Filed</th><th className="pr-3">Txn</th><th className="pr-3">Side</th><th className="pr-3">Issuer</th><th className="pr-3 text-right">Shares</th><th className="pr-3 text-right">Price</th><th className="text-right">Value</th></tr>
           </thead>
           <tbody>
@@ -104,12 +105,12 @@ export default async function InvestorPage({ params, searchParams }: PageProps<"
               A 13F is a past position up to 45 days old, not a recommendation.
             </p>
             {d.f13.unappliedNewHoldings && (
-              <p data-testid="new-holdings-note" className="text-xs text-amber-300">
+              <p data-testid="new-holdings-note" className="text-xs text-warning">
                 A 13F-HR/A (NEW HOLDINGS) filed {d.f13.unappliedNewHoldings.filedAt.slice(0, 10)} is stored but not merged, so these holdings may be incomplete.
               </p>
             )}
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
+              <thead className={TABLE_HEAD}>
                 <tr><th className="pr-3">Issuer</th><th className="pr-3">CUSIP</th><th className="pr-3 text-right">Shares</th><th className="pr-3 text-right">Value</th><th className="text-right">% of portfolio</th></tr>
               </thead>
               <tbody>
@@ -152,7 +153,7 @@ export default async function InvestorPage({ params, searchParams }: PageProps<"
       )}
 
       {warnings.length > 0 && (
-        <section data-testid="f13-warnings" className="text-xs text-amber-300">
+        <section data-testid="f13-warnings" className="text-xs text-warning">
           {warnings.map((w) => <p key={w.accession}>13F {w.period} filed {w.filedAt} ({w.accession}): {w.warning}</p>)}
         </section>
       )}
@@ -161,7 +162,7 @@ export default async function InvestorPage({ params, searchParams }: PageProps<"
         <h2 className="mb-1 font-semibold">Excluded issuers</h2>
         <p className="text-xs">
           {d.excludedIssuers.map((e) => e.issuer.ticker ?? e.issuer.cik).join(", ")}
-          {d.unresolvedExclusions.length > 0 && <span className="text-amber-300"> · unresolved: {d.unresolvedExclusions.join(", ")}</span>}
+          {d.unresolvedExclusions.length > 0 && <span className="text-warning"> · unresolved: {d.unresolvedExclusions.join(", ")}</span>}
           {d.excludedIssuers.length + d.unresolvedExclusions.length === 0 && <span className="text-muted-foreground">None.</span>}
         </p>
       </section>

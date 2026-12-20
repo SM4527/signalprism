@@ -1,5 +1,6 @@
 import { excessClass, fmtExcess } from "@/lib/returns/display";
 import { fmtBeat, MIN_N, type CheckGroup } from "@/lib/returns/score-check";
+import { TABLE_HEAD } from "@/components/styles";
 
 const HORIZONS = [30, 90];
 
@@ -9,7 +10,7 @@ export function ScoreCheckCard({ groups, benchmark }: { groups: CheckGroup[]; be
     <div data-testid="score-check" className="space-y-1">
       <h3 className="text-sm font-semibold">Score check</h3>
       <table className="w-auto text-sm">
-        <thead className="text-left text-xs text-muted-foreground">
+        <thead className={TABLE_HEAD}>
           <tr>
             <th className="pr-3">Group</th>
             {HORIZONS.map((d) => (

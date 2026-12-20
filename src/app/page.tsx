@@ -14,6 +14,7 @@ import { benchmarkName } from "@/lib/returns/view";
 import { displayTitle, formatPrice, formatEt, formatIncreaseTable, roleLabel, formatShares, formatUsd } from "@/lib/format";
 import { MAX_ROWS, listSignals, parseFilters } from "@/lib/queries/signals";
 import { ROLES } from "@/lib/sec/roles";
+import { TABLE_HEAD } from "@/components/styles";
 
 export const dynamic = "force-dynamic";
 
@@ -114,7 +115,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
         <p className="text-sm text-muted-foreground">No signals match.</p>
       ) : (
         <table className="w-full text-sm" data-testid="signals-table">
-          <thead className="text-left text-xs text-muted-foreground">
+          <thead className={TABLE_HEAD}>
             <tr>
               <th className="py-1 pr-3">Score</th>
               <th className="pr-3">Ticker</th>
@@ -139,7 +140,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                 <tr data-testid="signal-row" className="border-t border-border align-top">
                   <td className="py-1 pr-3 font-mono font-semibold">
                     {s.score}
-                    {s.matchesRule && <span title="Matches the default rule" className="ml-1 text-emerald-400">&#10003;</span>}
+                    {s.matchesRule && <span title="Matches the default rule" className="ml-1 text-success">&#10003;</span>}
                   </td>
                   <td className="pr-3 font-semibold">
                     {s.ticker ? <Link href={`/ticker/${s.ticker}`} className="hover:underline">{s.ticker}</Link> : s.issuerCik}

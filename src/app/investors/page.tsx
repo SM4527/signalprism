@@ -9,6 +9,7 @@ import { filerLineFor, latestChanges, openFlags } from "@/lib/queries/f13-change
 import {
   candidateTickers, getInvestor, listInvestors, listUnconfirmedMatches, listUnresolvedCusips,
 } from "@/lib/queries/investors";
+import { TABLE_HEAD } from "@/components/styles";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
         <p role="status" data-testid="investors-msg" className="rounded border border-border px-3 py-1 text-sm">{msg}</p>
       )}
       {pending?.preview && !pending.preview.match && (
-        <section id="pin-confirm" data-testid="pin-confirm" className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+        <section id="pin-confirm" data-testid="pin-confirm" className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
           <p>
             {pending.preview.ticker} → <span className="font-semibold">{pending.preview.secName ?? "no SEC name"}</span> (CIK {pending.preview.cik}). 13F name:{" "}
             <span className="font-semibold">{pending.preview.f13Name ?? "unknown"}</span>. The names differ.
@@ -55,7 +56,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
         (12 months, oldest first) without any push. Filings are past positions, a 13F up to 45 days old, not recommendations.
       </p>
       <table className="w-full text-sm" data-testid="investors-table">
-        <thead className="text-left text-xs text-muted-foreground">
+        <thead className={TABLE_HEAD}>
           <tr>
             <th className="pr-3">Investor</th><th className="pr-3">Filer CIKs</th><th className="pr-3">On</th>
             <th className="pr-3">Latest 13F</th><th className="pr-3">Latest changes</th><th className="pr-3 text-right">Open stakes</th><th className="pr-3">Last activity</th>
@@ -77,7 +78,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
                 <form action="/api/investors/toggle" method="post">
                   <input type="hidden" name="slug" value={i.slug} />
                   <input type="hidden" name="enabled" value={i.enabled ? "0" : "1"} />
-                  <button type="submit" aria-label={`${i.enabled ? "Disable" : "Enable"} ${i.slug}`} className={i.enabled ? "text-emerald-300" : "text-muted-foreground"}>
+                  <button type="submit" aria-label={`${i.enabled ? "Disable" : "Enable"} ${i.slug}`} className={i.enabled ? "text-success" : "text-muted-foreground"}>
                     {i.enabled ? "on" : "off"}
                   </button>
                 </form>
@@ -90,7 +91,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
                   return (
                     <>
                       {latestChangesText(c, quarterLabel, newest ?? null)}
-                      {c && !c.final && <span className="ml-1 rounded bg-amber-500/15 px-1.5 text-[11px] text-amber-300">not final</span>}
+                      {c && !c.final && <span className="ml-1 rounded bg-warning/15 px-1.5 text-[11px] text-warning">not final</span>}
                     </>
                   );
                 })()}
@@ -127,7 +128,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
             {flags.length > 0 && (
               <ul data-testid="f13-flags" className="space-y-1">
                 {flags.map((fl) => (
-                  <li key={fl.id} data-testid="f13-flag" data-kind={fl.kind} className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-sm">
+                  <li key={fl.id} data-testid="f13-flag" data-kind={fl.kind} className="rounded border border-warning/40 bg-warning/10 px-2 py-1 text-sm">
                     <span>{quarterLabel(fl.period)} ({fl.period}): {fl.sentence}</span>
                     <span className="ml-2 inline-flex flex-wrap items-center gap-2">
                       {fl.kind === "13f_missing" ? (
@@ -186,7 +187,7 @@ export default async function InvestorsPage({ searchParams }: PageProps<"/invest
                 {d.unresolvedExclusions.map((v) => (
                   <li key={v} data-testid="unresolved-exclusion" className="flex items-center gap-2">
                     <span className="font-semibold">{v}</span>
-                    <span className="rounded bg-amber-500/15 px-1.5 text-[11px] text-amber-300">unresolved exclusion</span>
+                    <span className="rounded bg-warning/15 px-1.5 text-[11px] text-warning">unresolved exclusion</span>
                     <form action="/api/investors/exclude/remove" method="post">
                       <input type="hidden" name="slug" value={i.slug} />
                       <input type="hidden" name="value" value={v} />

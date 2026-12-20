@@ -387,6 +387,8 @@ export const AllChangesResponse = z.strictObject({
       slug: z.string(),
       displayName: z.string(),
       status: z.string().describe("complete, waiting, filer_missing, no_previous, or not_on_file when the investor has no such quarter"),
+      final: z.boolean().optional().describe("Same rule as `changes.final` on the investor endpoint. Present only on a row that carries a diff; omitted otherwise"),
+      filers: F13PeriodItem.shape.filers.describe("Each filer's state for the quarter, as in `f13Period.filers`; empty when the investor has no such quarter"),
       counts: ChangeCounts.nullable(),
       itemsMatching: countInt,
       items: z.array(ChangeItem),

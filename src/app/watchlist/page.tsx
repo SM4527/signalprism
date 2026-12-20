@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { formatEt } from "@/lib/format";
 import { listWatchlist } from "@/lib/queries/companies";
 import { SOFT_CAP, lastRefresh } from "@/lib/watchlist/refresh";
+import { TABLE_HEAD } from "@/components/styles";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function WatchlistPage({ searchParams }: PageProps<"/watchl
         {companies.length} tracked. Direct and fund sources come from FolioPrism; manual tickers are yours to add or remove.
       </p>
       {refresh?.overCap && (
-        <p className="text-xs text-amber-300">More than {SOFT_CAP} companies are tracked; a poll cycle may take longer than planned.</p>
+        <p className="text-xs text-warning">More than {SOFT_CAP} companies are tracked; a poll cycle may take longer than planned.</p>
       )}
       <div className="flex flex-wrap items-center gap-4">
         <form action="/api/watchlist/add" method="post" className="flex items-center gap-2">
@@ -40,7 +41,7 @@ export default async function WatchlistPage({ searchParams }: PageProps<"/watchl
         )}
       </div>
       <table className="w-full text-sm" data-testid="watchlist-table">
-        <thead className="text-left text-xs text-muted-foreground">
+        <thead className={TABLE_HEAD}>
           <tr>
             <th className="pr-3">Ticker</th><th className="pr-3">Company</th><th className="pr-3">Sources</th>
             <th className="pr-3">Last filing seen</th><th className="pr-3">Last polled</th>

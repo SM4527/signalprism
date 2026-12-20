@@ -3,6 +3,7 @@ import { Badge } from "@/components/badge";
 import { CHIP_LABEL, changeWords, pctWords, shareMove, sharesMove, statusLine, usdWords } from "@/lib/f13-words";
 import { quarterLabel } from "@/lib/investors/f13-summary";
 import { ITEMS_LIMIT, chipCount, type ChangeItemView, type PageChanges } from "@/lib/queries/f13-changes";
+import { TABLE_HEAD } from "@/components/styles";
 
 const CHIPS = ["new", "added", "trimmed", "exited", "unchanged", "not_reported", "all"] as const;
 
@@ -42,7 +43,7 @@ export function F13ChangesCard({ slug, data, holdingsPeriod, notFinal }: { slug:
         {data.amendedAt && <span> · amended {data.amendedAt}</span>}
       </p>
       {data.valueUnitsFlags.length > 0 && (
-        <p data-testid="f13-value-units" className="text-xs text-amber-300">
+        <p data-testid="f13-value-units" className="text-xs text-warning">
           Values in {data.valueUnitsFlags.map((f) => f.label).join(", ")} look reported in thousands this quarter: splits are not detected, the diff is on shares only.
         </p>
       )}
@@ -70,7 +71,7 @@ export function F13ChangesCard({ slug, data, holdingsPeriod, notFinal }: { slug:
         ))}
       </p>
       <table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted-foreground">
+        <thead className={TABLE_HEAD}>
           <tr>
             <th className="pr-3">Company</th><th className="pr-3">Change</th><th className="pr-3 text-right">Shares</th><th className="pr-3 text-right">Change %</th>
             <th className="pr-3 text-right">Value now</th><th className="pr-3 text-right">% of portfolio</th><th>Note</th>

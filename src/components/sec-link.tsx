@@ -6,7 +6,7 @@ export function SecLink({ issuerCik, accession }: { issuerCik: string; accession
       href={filingIndexUrl(issuerCik, accession)}
       target="_blank"
       rel="noreferrer"
-      className="text-sky-400 hover:underline"
+      className="text-link hover:underline"
     >
       SEC
     </a>

@@ -18,9 +18,9 @@ describe("fmtExcess and excessClass work on the same rounded value", () => {
   });
   it("rounds half up away from zero, with sign and colour", () => {
     expect(fmtExcess("0.05")).toBe("+0.1");
-    expect(excessClass("0.05")).toBe("text-emerald-400");
+    expect(excessClass("0.05")).toBe("text-success");
     expect(fmtExcess("-0.05")).toBe("-0.1");
-    expect(excessClass("-0.05")).toBe("text-red-400");
+    expect(excessClass("-0.05")).toBe("text-loss");
     expect(fmtExcess("4.2220")).toBe("+4.2");
     expect(fmtExcess("-1.2999")).toBe("-1.3");
   });
@@ -39,7 +39,7 @@ describe("fmtExcess and excessClass work on the same rounded value", () => {
 describe("horizonCell", () => {
   it("ok: signed excess, colour and a price-return tooltip with the dates", () => {
     const c = horizonCell(view(h()), 30, plain);
-    expect(c).toMatchObject({ text: "+4.2", className: "text-emerald-400" });
+    expect(c).toMatchObject({ text: "+4.2", className: "text-success" });
     expect(c.title).toContain("price return");
     expect(c.title).toContain("dividends excluded");
     expect(c.title).toContain("2026-08-17");

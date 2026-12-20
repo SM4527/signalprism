@@ -25,12 +25,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <SampleBanner mode={config.DATA_MODE} />
         {pausedUntil && (
-          <div role="alert" className="bg-red-600 text-white text-center text-sm font-semibold py-1">
+          <div role="alert" className="bg-destructive text-white text-center text-sm font-semibold py-1">
             SEC polling is paused until {formatEt(pausedUntil)} after repeated 403 responses.
           </div>
         )}

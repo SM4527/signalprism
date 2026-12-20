@@ -390,9 +390,13 @@ export function buildAllChanges(db: Database.Database, q: z.infer<typeof AllChan
     previousPeriod: period ? previousQuarterEnd(period) : null,
     investors: investors.map((i) => {
       const status = period ? ((db.prepare("SELECT status FROM f13_period WHERE investor_id = ? AND period = ?").pluck().get(i.id, period) as string | null | undefined) ?? "not_on_file") : "not_on_file";
-      if (!period || status !== "complete" || !hasDiff(db, i.id, period)) return { slug: i.slug, displayName: i.display_name, status, counts: null, itemsMatching: 0, items: [] };
+      // Each filer's state for the quarter, so a provisional quarter can name its missing filer; [] when the investor has no such quarter.
+      const filers = period ? (f13PeriodView(db, i.id, period)?.filers ?? []) : [];
+      if (!period || status !== "complete" || !hasDiff(db, i.id, period)) return { slug: i.slug, displayName: i.display_name, status, filers, counts: null, itemsMatching: 0, items: [] };
+      // `final` only on a row that carries a diff; rows without one omit it (prism-mcp reads an absent `final` as "no diff", a null could fail).
+      const final = db.prepare("SELECT diff_final FROM f13_period WHERE investor_id = ? AND period = ?").pluck().get(i.id, period) === 1;
       const matching = changeItems(db, i.id, period, { kinds: q.kinds, includeExcluded: false });
-      return { slug: i.slug, displayName: i.display_name, status, counts: changeCounts(db, i.id, period, false), itemsMatching: matching.length, items: matching.slice(0, q.limit) };
+      return { slug: i.slug, displayName: i.display_name, status, final, filers, counts: changeCounts(db, i.id, period, false), itemsMatching: matching.length, items: matching.slice(0, q.limit) };
     }),
   });
 }

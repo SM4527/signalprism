@@ -35,8 +35,8 @@ describe("ReturnsLine", () => {
   it("the pp value uses the same green / red / muted classes as the Signals cells", () => {
     const mk = (excess: string) =>
       renderToStaticMarkup(createElement(ReturnsLine, { signal: { planKind: null, roundTrip: false }, returns: { benchmark: "SPY", baseDate: "b", horizons: [{ days: 30, status: "ok", reason: null, targetDate: "t", priceDate: "p", retPct: "5", benchRetPct: "1", excessPp: excess }] } }));
-    expect(mk("4.2")).toContain('class="text-emerald-400" data-testid="returns-30-excess">+4.2 pp');
-    expect(mk("-3.8")).toContain('class="text-red-400" data-testid="returns-30-excess">-3.8 pp');
+    expect(mk("4.2")).toContain('class="text-success" data-testid="returns-30-excess">+4.2 pp');
+    expect(mk("-3.8")).toContain('class="text-loss" data-testid="returns-30-excess">-3.8 pp');
     expect(mk("0.03")).toContain('class="text-muted-foreground" data-testid="returns-30-excess">0.0 pp');
     expect(mk("-0.04")).toContain('class="text-muted-foreground" data-testid="returns-30-excess">0.0 pp');
   });
@@ -58,7 +58,7 @@ describe("ReturnCell", () => {
   it("ok shows a signed number and a colour class; pending shows …; unavailable shows — with the reason", () => {
     const rows = allLiveSignals(db);
     const outs = rows.map((s) => cell(30, s));
-    expect(outs.some((o) => /data-testid="col-ret30"[^>]*>[+-]\d+\.\d</.test(o) && /text-(emerald|red)-400/.test(o))).toBe(true);
+    expect(outs.some((o) => /data-testid="col-ret30"[^>]*>[+-]\d+\.\d</.test(o) && /text-(success|loss)/.test(o))).toBe(true);
     expect(outs.some((o) => o.includes(">…<") && /title="waiting for \d{4}-\d{2}-\d{2}"/.test(o))).toBe(true);
     expect(outs.some((o) => o.includes(">—<") && o.includes('title="the price provider has no data for this ticker"'))).toBe(true);
     expect(outs.some((o) => o.includes(">—<") && o.includes("no price ticker for this issuer"))).toBe(true);
