@@ -19,6 +19,7 @@ exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/change
     {
       "counts": "null",
       "displayName": "string",
+      "filers": [],
       "items": [],
       "itemsMatching": "number",
       "slug": "string",
@@ -34,6 +35,15 @@ exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/change
         "unchanged": "number",
       },
       "displayName": "string",
+      "filers": [
+        {
+          "accession": "string",
+          "cik": "string",
+          "label": "string",
+          "state": "string",
+        },
+      ],
+      "final": "boolean",
       "items": [
         {
           "amended": "boolean",
@@ -69,6 +79,15 @@ exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/change
         "unchanged": "number",
       },
       "displayName": "string",
+      "filers": [
+        {
+          "accession": "string",
+          "cik": "string",
+          "label": "string",
+          "state": "string",
+        },
+      ],
+      "final": "boolean",
       "items": [
         {
           "amended": "boolean",
@@ -163,6 +182,29 @@ exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/change
     {
       "counts": "null",
       "displayName": "string",
+      "filers": [],
+      "items": [],
+      "itemsMatching": "number",
+      "slug": "string",
+      "status": "string",
+    },
+    {
+      "counts": "null",
+      "displayName": "string",
+      "filers": [
+        {
+          "accession": "null",
+          "cik": "string",
+          "label": "string",
+          "state": "string",
+        },
+        {
+          "accession": "string",
+          "cik": "string",
+          "label": "string",
+          "state": "string",
+        },
+      ],
       "items": [],
       "itemsMatching": "number",
       "slug": "string",
@@ -178,6 +220,15 @@ exports[`shape snapshots (the contract prism-mcp 0.11.0 reads) > /api/mcp/change
         "unchanged": "number",
       },
       "displayName": "string",
+      "filers": [
+        {
+          "accession": "string",
+          "cik": "string",
+          "label": "string",
+          "state": "string",
+        },
+      ],
+      "final": "boolean",
       "items": [
         {
           "amended": "boolean",

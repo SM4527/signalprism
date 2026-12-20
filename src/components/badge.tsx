@@ -2,9 +2,9 @@ import type { SignalListRow } from "@/lib/queries/signals";
 import { PLAN_LABEL } from "@/lib/signals/plan";
 
 const TONE = {
-  good: "bg-emerald-500/15 text-emerald-300",
-  warn: "bg-amber-500/15 text-amber-300",
-  info: "bg-sky-500/15 text-sky-300",
+  good: "bg-success/15 text-success",
+  warn: "bg-warning/15 text-warning",
+  info: "bg-info/15 text-info",
   muted: "bg-muted text-muted-foreground",
 } as const;
 

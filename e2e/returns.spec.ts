@@ -60,7 +60,7 @@ test("the ACMR ticker page shows price return for the aged signal, with the pp v
   const aged = page.getByTestId("returns-line").filter({ hasText: /30d [+-]?\d+\.\d% vs SPY/ }).filter({ hasText: /90d [+-]?\d+\.\d% vs SPY/ });
   await expect(aged.first()).toBeVisible();
   await expect(aged.first()).toContainText("dividends excluded");
-  await expect(aged.first().getByTestId("returns-30-excess")).toHaveClass(/text-(emerald-400|red-400|muted-foreground)/);
+  await expect(aged.first().getByTestId("returns-30-excess")).toHaveClass(/text-(success|loss|muted-foreground)/);
 });
 
 test("the Status page shows the returns counts, the last run, SPY's latest bar and the Score check", async ({ page }) => {

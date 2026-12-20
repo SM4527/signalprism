@@ -10,7 +10,7 @@ export function SourceChips({ c }: { c: CompanyRow }) {
       {c.inFundsExposure && !c.inFunds && (
         <span
           title="Held through your funds (found by FolioPrism's exposure lookup)"
-          className="inline-block rounded border border-dashed border-sky-400/40 px-1.5 py-px text-[11px] italic leading-4 text-sky-300/80"
+          className="inline-block rounded border border-dashed border-info/40 px-1.5 py-px text-[11px] italic leading-4 text-sky-300/80"
         >
           via funds
         </span>

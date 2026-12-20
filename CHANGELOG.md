@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-19
+
+SignalPrism now uses FolioPrism's lighter colours and type, so the Prism apps share one look. /api/mcp/changes rows carry final and filers, so prism-mcp's all-investors view can say when a quarter is provisional and name a missing filer.
+
 ## [0.7.1] - 2026-12-18
 
 13F notices with an empty summary section are now read instead of failing; filings that failed to parse are retried by backfill:13f (always) and by the poll (at most once per 24 hours per filing). Migration 0034 adds `filer_parse_error.retried_at`; existing rows keep their data and read as never retried.

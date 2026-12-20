@@ -233,6 +233,36 @@ describe("GET /api/mcp/changes (11.2)", () => {
     expect((await all("?period=2020-12-31")).body.error).toBe("period_not_on_file");
   });
 
+  it("rows carry filers always; final only on a row with a diff (complete, filer_missing, no_previous, not_on_file)", async () => {
+    const row = async (path: string, slug = "sample-activist") => AllChangesResponse.parse((await all(path)).body).investors.find((i) => i.slug === slug)!;
+    // 1. Complete with a diff: `final` and `filers` equal the investor endpoint's.
+    const done = await row("");
+    const per = InvestorChangesResponse.parse((await perInvestor("?period=2026-09-30")).body);
+    expect(done.final).toBe(per.changes!.final);
+    expect(done.filers).toEqual(per.f13Period!.filers);
+    expect(done.filers.length).toBeGreaterThan(0);
+    // 2. filer_missing: no diff row, so no `final`; the missing filer is named.
+    const missing = await row("?period=2026-06-30");
+    expect(missing).toMatchObject({ status: "filer_missing", counts: null });
+    expect("final" in missing).toBe(false);
+    expect(missing.filers.map((f) => f.state)).toContain("missing");
+    // 3. no_previous: stored quarter without a diff, `filers` present, `final` omitted.
+    const first = await row("?period=2026-03-31");
+    expect(first.status).toBe("no_previous");
+    expect("final" in first).toBe(false);
+    expect(first.filers).toEqual(InvestorChangesResponse.parse((await perInvestor("?period=2026-03-31")).body).f13Period!.filers);
+    // 4. No such quarter for the investor: not_on_file, `filers` [], `final` omitted (the JSON has the key, not null).
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO investor (slug, display_name, enabled, created_at) VALUES ('synthetic-empty', 'Synthetic Empty', 1, ?)").run(now);
+    try {
+      const raw = (await all("")).body.investors.find((i: { slug: string }) => i.slug === "synthetic-empty");
+      expect(raw).toMatchObject({ status: "not_on_file", filers: [], counts: null, items: [] });
+      expect("final" in raw).toBe(false);
+    } finally {
+      db.prepare("DELETE FROM investor WHERE slug = 'synthetic-empty'").run();
+    }
+  });
+
   it("excluded issuers are left out here and kept (excluded: true) on the per-investor endpoint", async () => {
     const row = db.prepare("SELECT cusip FROM f13_change WHERE period = '2026-09-30' AND kind = 'new' ORDER BY cusip LIMIT 1").get() as { cusip: string };
     db.prepare("UPDATE f13_change SET excluded = 1 WHERE period = '2026-09-30' AND cusip = ?").run(row.cusip);

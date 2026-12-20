@@ -21,6 +21,7 @@ import {
 } from "@/lib/queries/status";
 import { exposureStatus } from "@/lib/watchlist/exposure";
 import { lastRefresh } from "@/lib/watchlist/refresh";
+import { TABLE_HEAD } from "@/components/styles";
 
 export const dynamic = "force-dynamic";
 
@@ -130,7 +131,7 @@ export default function StatusPage() {
         <section>
           <h2 className="mb-1 font-semibold">Recent runs</h2>
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted-foreground">
+            <thead className={TABLE_HEAD}>
               <tr><th className="pr-3">Started</th><th className="pr-3 text-right">Requests</th><th className="pr-3 text-right">Filings</th><th className="pr-3 text-right">Signals</th><th className="text-right">Errors</th></tr>
             </thead>
             <tbody>
@@ -224,7 +225,7 @@ export default function StatusPage() {
             />
           </div>
         )}
-        {cooldown && <p className="mt-1 text-xs text-amber-300" data-testid="price-cooldown">Price requests paused until {formatEt(cooldown)} (Tiingo answered 429).</p>}
+        {cooldown && <p className="mt-1 text-xs text-warning" data-testid="price-cooldown">Price requests paused until {formatEt(cooldown)} (Tiingo answered 429).</p>}
         {price.note && <p className="mt-1 text-xs text-muted-foreground" data-testid="price-note">{price.note}</p>}
         <p className="mt-1 text-xs text-muted-foreground" data-testid="enrichment-last-error">
           Last enrichment error:{" "}
@@ -273,7 +274,7 @@ export default function StatusPage() {
               {waveList.map((r) => (
                 <tr key={r.slug} data-testid="f13-wave-row" data-state={r.state} className="border-t border-border">
                   <td className="pr-3">{r.investor}</td>
-                  <td className={r.state === "filer_missing" ? "text-amber-300" : r.state === "waiting" ? "text-muted-foreground" : "text-emerald-300"}>{r.text}</td>
+                  <td className={r.state === "filer_missing" ? "text-warning" : r.state === "waiting" ? "text-muted-foreground" : "text-success"}>{r.text}</td>
                 </tr>
               ))}
               {waveList.length === 0 && <tr><td className="py-1 text-xs text-muted-foreground">No followed investor has a 13F stored.</td></tr>}
@@ -284,13 +285,13 @@ export default function StatusPage() {
             {" "}(<Link href="/investors" className="hover:underline">Investors</Link>)
           </p>
           {f13Warnings.length > 0 && (
-            <ul data-testid="f13-parse-warnings" className="mt-1 text-xs text-amber-300">
+            <ul data-testid="f13-parse-warnings" className="mt-1 text-xs text-warning">
               {f13Warnings.map((w) => <li key={w.accession}>{w.investor}, 13F {w.period} filed {w.filedAt} ({w.accession}): {w.warning}</li>)}
             </ul>
           )}
         </div>
         <table className="w-full text-sm" data-testid="filer-polls">
-          <thead className="text-left text-xs text-muted-foreground">
+          <thead className={TABLE_HEAD}>
             <tr><th className="pr-3">Filer</th><th className="pr-3">Investor</th><th className="pr-3">Last polled</th><th className="pr-3">Backfill</th><th>Last error</th></tr>
           </thead>
           <tbody>

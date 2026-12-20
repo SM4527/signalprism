@@ -154,11 +154,11 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         {hidden > 0 && (
           <p className="mt-2 text-xs text-muted-foreground">
             Showing the last 12 months; {hidden} older {hidden === 1 ? "filing" : "filings"} hidden.{" "}
-            <Link href={`/ticker/${company.ticker}?all=1`} className="text-sky-400 hover:underline">Show all</Link>
+            <Link href={`/ticker/${company.ticker}?all=1`} className="text-link hover:underline">Show all</Link>
           </p>
         )}
         {showAll && allGroups.length > 0 && (
-          <p className="mt-2 text-xs"><Link href={`/ticker/${company.ticker}`} className="text-sky-400 hover:underline">Last 12 months only</Link></p>
+          <p className="mt-2 text-xs"><Link href={`/ticker/${company.ticker}`} className="text-link hover:underline">Last 12 months only</Link></p>
         )}
       </section>
     </div>

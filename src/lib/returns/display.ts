@@ -27,7 +27,7 @@ export const fmtExcess = (pp: string): string => signed1(pp);
 export const MUTED = "text-muted-foreground";
 export const excessClass = (pp: string): string => {
   const d = rounded1(pp);
-  return d.gt(0) ? "text-emerald-400" : d.lt(0) ? "text-red-400" : MUTED;
+  return d.gt(0) ? "text-success" : d.lt(0) ? "text-loss" : MUTED;
 };
 
 /** A price return as a signed percent with one decimal, `+6.1%`. */
