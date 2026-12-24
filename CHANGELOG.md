@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
+Dark mode: a button in the top bar switches between Light, Dark and System, with the same colours as FolioPrism 1.6.0. Light stays the default; the choice is saved in the browser. The "via funds" chip on the Watchlist is readable in light mode again. No setting, database or API change.
+
 ## [0.7.2] - 2026-12-19
 
 SignalPrism now uses FolioPrism's lighter colours and type, so the Prism apps share one look. /api/mcp/changes rows carry final and filers, so prism-mcp's all-investors view can say when a quarter is provisional and name a missing filer.
