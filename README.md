@@ -12,9 +12,9 @@ SignalPrism is a self-hosted SEC Form 4 tracker for your own watch list. It poll
 
 *Made-up sample data on the sample stack, not real filings or holdings.*
 
-## Try it in 60 seconds
+## Try it with sample data
 
-Needs Docker with Compose (on Windows, use Git Bash or WSL).
+Needs Git and Docker with Compose. On Windows, run this in Git Bash or WSL.
 
 ```bash
 git clone https://github.com/SM4527/signalprism.git
@@ -22,16 +22,29 @@ cd signalprism
 ./scripts/start.sh        # builds and starts the sample stack
 ```
 
-Open **http://127.0.0.1:8500**. Sample signals, clusters and valuations are already loaded. The sample stack runs entirely on fixtures: it never calls SEC, Pushover or a price provider, and needs no keys.
+Open **http://127.0.0.1:8500**. Sample signals, clusters and valuations are already loaded. The sample stack runs entirely on fixtures: it never calls SEC, Pushover or a price provider, and needs no keys. The first start builds the app, which can take several minutes; later starts are much faster.
+
+**What to look at first:** open **ACMR** in the Signals list. Several insiders bought within a few weeks, and the page shows how each buy was scored.
+
+No Bash? The same thing in PowerShell, from the repo folder:
+
+```powershell
+docker network create prism
+docker compose -f docker/compose.yaml up -d --build
+```
+
+Stop it with `./scripts/stop.sh` (or `docker compose -f docker/compose.yaml down`).
+
+Useful? A ⭐ helps other people find it. Something broken or confusing? [Tell me](https://github.com/SM4527/signalprism/issues/new/choose).
 
 ## What you get
 
-- **Signals that mean something:** open-market purchases (code P) only, including a convertible Class A reported in the derivative table (such as Berkshire's). Option exercises, grants and tax withholdings are left out; plan buys (10b5-1, ESPP, DRIP, 401(k)) and same-day round trips are flagged and never alerted. [How scoring works →](docs/SIGNALS.md)
+- **Signals that mean something:** open-market purchases only. Option exercises, grants and tax withholdings are left out; automatic plan buys and same-day round trips are flagged and never alerted. [How scoring works →](docs/SIGNALS.md)
 - **A score with its breakdown:** deterministic, so you can see why a buy ranks where it does.
 - **Cluster buying:** two or more insiders buying within 30 days, at least one an officer.
 - **Phone alerts:** by default a CEO or CFO buy of at least $100K or a 10% holdings increase, with quiet hours, a daily cap and an optional digest. Never alerts on old history.
 - **Returns after filing:** 30- and 90-day price return against SPY for each signal, with a Score check. Shown, never scored. [Details →](docs/RETURNS.md)
-- **Followed investors:** follow a short list of big investors by filer CIK (13D/13G stakes, their Form 4 trades, their latest 13F), with a Superinvestor badge on insider signals. A ticker they hold opens a page even when it is not on your watch list. Each quarter shows what they added, trimmed, bought new or exited against the quarter before. [Details →](docs/INVESTORS.md)
+- **Followed investors:** follow a short list of big investors through their public SEC filings (13D/13G, Form 4 and 13F), and see what they added, trimmed, bought new or exited each quarter. These are past positions, not recommendations. [Details →](docs/INVESTORS.md)
 - **Valuation context:** P/E now and at the insider's price, distance from the 200-day average, and the 52-week range, from SEC XBRL data plus an optional free Tiingo key. Shown, never scored. [Valuation details →](docs/ENRICHMENT.md)
 - **Light and dark mode:** switch between Light, Dark and System in the top bar.
 - **Portfolio-aware with [FolioPrism](https://github.com/SM4527/folioprism):** builds the watch list from your holdings and marks signals in stocks you own, directly or through funds.
@@ -40,8 +53,10 @@ Open **http://127.0.0.1:8500**. Sample signals, clusters and valuations are alre
 
 All from the sample stack, with made-up data.
 
+![Ticker page: valuation, scored insider buys and returns after filing](docs/screenshots/ticker.png)
+
 - [Signals](docs/screenshots/signals.png) · [Signals with the Superinvestor badge](docs/screenshots/signals-superinvestor.png) · [Optional columns](docs/screenshots/signals-columns.png)
-- [Ticker page](docs/screenshots/ticker.png) · [Valuation card](docs/screenshots/valuation-card.png) · [Big investors card](docs/screenshots/big-investors.png)
+- [Valuation card](docs/screenshots/valuation-card.png) · [Big investors card](docs/screenshots/big-investors.png)
 - [Returns columns](docs/screenshots/signals-returns.png) · [Score check](docs/screenshots/score-check.png)
 - [Investors](docs/screenshots/investors.png) · [An Investor page](docs/screenshots/investor.png)
 - [Watchlist](docs/screenshots/watchlist.png) · [Rules](docs/screenshots/rules.png) · [Status](docs/screenshots/status.png)
@@ -125,8 +140,6 @@ Plan, code and tests were written in milestone sessions with [Claude Code](https
 ## Feedback
 
 Tried the sample stack or live SEC data? [Open an issue](https://github.com/SM4527/signalprism/issues/new/choose) to report a bug, a filing that was parsed or scored wrong (a link to the SEC filing helps most), or a feature you'd like. Please leave out your Pushover keys, your SEC contact email and, if it's private, your watch list.
-
-If SignalPrism is useful to you, a ⭐ helps others find it.
 
 ## License
 
