@@ -18,26 +18,20 @@ SignalPrism is a self-hosted SEC Form 4 tracker for your own watch list. It poll
 
 ## Try it with sample data
 
-Needs Git and Docker with Compose. On Windows, run this in Git Bash or WSL.
+Needs [Docker](https://docs.docker.com/get-started/get-docker/). Works on Intel/AMD and ARM. Nothing to clone or build.
 
 ```bash
-git clone https://github.com/SM4527/signalprism.git
-cd signalprism
-./scripts/start.sh        # builds and starts the sample stack
+curl -fsSL -o signalprism.yml https://raw.githubusercontent.com/SM4527/signalprism/main/docker/compose.quickstart.yml
+docker compose -f signalprism.yml up -d --wait
 ```
 
-Open **http://127.0.0.1:8500**. Sample signals, clusters and valuations are already loaded. The sample stack runs entirely on fixtures: it never calls SEC, Pushover or a price provider, and needs no keys. The first start builds the app, which can take several minutes; later starts are much faster.
+In Windows PowerShell, type `curl.exe` instead of `curl`.
+
+Open **http://127.0.0.1:8500**. Sample signals, clusters and valuations are already loaded. It runs entirely on made-up sample data: it never calls SEC, Pushover or a price provider, and needs no keys. Changes you make aren't saved when it restarts.
 
 **What to look at first:** open **ACMR** in the Signals list. Several insiders bought within a few weeks, and the page shows how each buy was scored.
 
-No Bash? The same thing in PowerShell, from the repo folder:
-
-```powershell
-docker network create prism
-docker compose -f docker/compose.yaml up -d --build
-```
-
-Stop it with `./scripts/stop.sh` (or `docker compose -f docker/compose.yaml down`).
+Stop it with `docker compose -f signalprism.yml down`. Updating it: [Quick start image](docs/CONFIGURATION.md#quick-start-image).
 
 Useful? A ⭐ helps other people find it. Something broken or confusing? [Tell me](https://github.com/SM4527/signalprism/issues/new/choose).
 
@@ -69,7 +63,16 @@ All from the sample stack, with made-up data.
 
 Live data runs in a separate **personal stack** with its own database, on a port you pick with `PERSONAL_PORT` (8510 is a good choice). The sample stack is never touched.
 
-1. Create `.env.personal` in the repo root (never committed) with at least your SEC contact, which SEC requires on every request:
+This part builds from source, so it needs Git as well as Docker. On Windows, use Git Bash or WSL. The first start can take several minutes.
+
+1. Get the code:
+
+   ```bash
+   git clone https://github.com/SM4527/signalprism.git
+   cd signalprism
+   ```
+
+2. Create `.env.personal` in the repo root (never committed) with at least your SEC contact, which SEC requires on every request:
 
    ```ini
    PERSONAL_PORT=<port>
@@ -78,7 +81,7 @@ Live data runs in a separate **personal stack** with its own database, on a port
    PUSHOVER_USER_KEY=...
    ```
 
-2. Start it and add the companies you follow:
+3. Start it and add the companies you follow:
 
    ```bash
    git config core.hooksPath scripts/hooks   # once: pre-push guard against committing private data
@@ -87,6 +90,8 @@ Live data runs in a separate **personal stack** with its own database, on a port
    ```
 
 Or point it at FolioPrism and the watch list builds itself from your holdings. All settings, the FolioPrism link and helper scripts: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+**Build the sample stack yourself:** from the same folder, `./scripts/start.sh` builds and starts it on http://127.0.0.1:8500, and `./scripts/stop.sh` stops it. Use this one to change the code. It shares port 8500 with the quick start above, so stop one before starting the other.
 
 ## Privacy
 
