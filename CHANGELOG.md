@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-25
+
+Ready-made Docker images for Intel/AMD and ARM at `ghcr.io/sm4527/signalprism`, with the sample data included, and `docker/compose.quickstart.yml` to try it without cloning or building. No change to the app itself.
+
 ## [0.8.0] - 2026-12-23
 
 Dark mode: a button in the top bar switches between Light, Dark and System, with the same colours as FolioPrism 1.6.0. Light stays the default; the choice is saved in the browser. The "via funds" chip on the Watchlist is readable in light mode again. No setting, database or API change.

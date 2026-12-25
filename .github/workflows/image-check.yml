@@ -1,0 +1,28 @@
+name: image check
+
+# Run by hand after a release: download the public image without signing in, on Intel/AMD and ARM, and test it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag, for example latest"
+        default: latest
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pull and test the public image
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/smoke-image.sh "ghcr.io/sm4527/signalprism:$VERSION"

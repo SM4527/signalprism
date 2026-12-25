@@ -14,6 +14,9 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/migrations ./migrations
+# Sample data for DATA_MODE=mock, so the image runs without a clone. Live mode never reads it.
+COPY tests/fixtures ./tests/fixtures
+COPY config ./config
 COPY --from=build /app/node_modules/zod ./node_modules/zod
 # enrich-missing.ts reads Form 4 XML and does decimal math: its runtime packages, in case the standalone trace bundled them away.
 COPY --from=build /app/node_modules/decimal.js ./node_modules/decimal.js

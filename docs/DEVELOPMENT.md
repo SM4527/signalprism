@@ -20,6 +20,12 @@ Dockerfile and compose files live in `docker/`.
 git config core.hooksPath scripts/hooks
 ```
 
+## Docker images
+
+- `.github/workflows/image.yml` builds and tests the image on amd64 and arm64 for pull requests that touch Docker files, and also publishes it on a `v*` tag.
+- `.github/workflows/image-check.yml` is run by hand after a release to pull the public image without signing in and test it.
+- `scripts/smoke-image.sh <image>` starts the quick start stack from an image, checks the sample data, then removes the stack (for CI and Codespaces).
+
 ## Screenshots
 
 `npm run shots` (it sets `SHOTS=1`; the spec is skipped otherwise) regenerates `docs/screenshots/` from the sample stack on `127.0.0.1:8500`. It needs the sample stack running and Playwright Chromium (`npx playwright install chromium`).

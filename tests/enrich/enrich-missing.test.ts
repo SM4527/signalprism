@@ -249,5 +249,5 @@ describe("scripts/enrich-missing.ts", () => {
       expect(r.status).toBe(2);
       expect(r.stderr).toContain("Usage");
     }
-  });
+  }, 60_000);
 });

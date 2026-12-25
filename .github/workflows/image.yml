@@ -1,0 +1,95 @@
+name: image
+
+# Pull request: build and test the image on Intel/AMD and ARM; nothing is published.
+# v* tag: the same, then publish ghcr.io/sm4527/signalprism for both.
+on:
+  pull_request:
+    paths:
+      - "docker/**"
+      - "package-lock.json"
+      - "scripts/smoke-image.sh"
+      - ".github/workflows/image.yml"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/sm4527/signalprism
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag matches package.json
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(jq -r .version package.json)"
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, but package.json says $version" >&2; exit 1; }
+
+      - name: Build
+        run: |
+          docker build -f docker/Dockerfile -t local/signalprism:test \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
+            --label "org.opencontainers.image.licenses=MIT" .
+          docker image inspect local/signalprism:test --format '{{.Architecture}} {{.Size}} bytes'
+
+      - name: Check that nothing private is inside
+        run: |
+          docker run --rm --entrypoint sh local/signalprism:test -ec '
+            ls -A .
+            if ls -A | grep -q "^\.env"; then echo "env file in the image" >&2; exit 1; fi
+            if [ -e data ]; then echo "data folder in the image" >&2; exit 1; fi
+          '
+
+      - name: Test with sample data
+        run: bash scripts/smoke-image.sh local/signalprism:test
+
+      - name: Push this architecture
+        if: github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tag="$IMAGE:${GITHUB_REF_NAME#v}-$ARCH"
+          docker tag local/signalprism:test "$tag"
+          docker push "$tag"
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - name: Join both architectures under one tag
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          version="${GITHUB_REF_NAME#v}"
+          docker buildx imagetools create -t "$IMAGE:$version" -t "$IMAGE:latest" \
+            "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          docker buildx imagetools inspect "$IMAGE:$version"
