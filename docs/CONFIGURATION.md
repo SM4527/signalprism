@@ -32,6 +32,25 @@ Both stacks reach FolioPrism over a shared Docker network. The start scripts cre
 ./scripts/stop.sh
 ```
 
+### Quick start image
+
+To try the sample data without cloning or building, use the published image (Intel/AMD and ARM). It needs only Docker with Compose.
+
+```bash
+curl -fsSL -o signalprism.yml https://raw.githubusercontent.com/SM4527/signalprism/main/docker/compose.quickstart.yml
+docker compose -f signalprism.yml up -d --wait
+```
+
+Then open http://127.0.0.1:8500.
+
+**Nothing is saved.** The sample database is rebuilt on every start, so watch-list and rule changes are lost when the container restarts.
+
+- Stop: `docker compose -f signalprism.yml down`
+- Update: `docker compose -f signalprism.yml pull`, then the `up` command again
+- Remove, including any volumes (it defines none): `docker compose -f signalprism.yml down -v`
+
+In Windows PowerShell, type `curl.exe` instead of `curl`. It has its own project, so it never touches the other stacks. It uses port 8500, the same as the sample stack, so only one of the two can run at a time.
+
 ## Configure
 
 Settings are environment variables. [.env.example](../.env.example) lists all of them with placeholders and says which are required; for the personal stack copy it to `.env.personal` (never committed). The sample stack sets what it needs in `docker/compose.yaml`.

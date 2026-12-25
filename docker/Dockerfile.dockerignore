@@ -4,4 +4,6 @@ node_modules
 .notes
 .env*
 data
-tests
+tests/*
+!tests/fixtures
+tests/fixtures/companyfacts/raw

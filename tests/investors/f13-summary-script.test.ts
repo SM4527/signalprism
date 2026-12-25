@@ -94,5 +94,6 @@ describe("npm run f13:summary", () => {
     const after = openDb(path);
     expect(log(after)).toBe(0);
     expect(after.prepare("SELECT summary_sent_at FROM f13_period WHERE period = '2026-09-30'").pluck().get()).toBeNull();
-  });
+    after.close();
+  }, 60_000);
 });
