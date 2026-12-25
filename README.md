@@ -12,6 +12,10 @@ SignalPrism is a self-hosted SEC Form 4 tracker for your own watch list. It poll
 
 *Made-up sample data on the sample stack, not real filings or holdings.*
 
+![Phone alert: ACMR CEO buy, $35K, holdings up 35%, score 10 with its breakdown](docs/screenshots/phone-alert.png)
+
+*A phone alert, sent with made-up sample data. This $35K buy qualifies because it raised the CEO's holdings by 35%; the default rule is $100K or a 10% increase.*
+
 ## Try it with sample data
 
 Needs Git and Docker with Compose. On Windows, run this in Git Bash or WSL.
