@@ -48,7 +48,7 @@ describe("the sample stack's 13D/13G", () => {
       ["inv:stake:9999999999-26-000208", 1, 0, "Sample Activist LP (synthetic) · new 13D · Brightwater Analytics Inc · 9.8%"],
       ["inv:stake:9999999999-26-000209", 0, 1, "Sample Activist LP (synthetic) · 13G/A · Echo Lantern Media Inc · 5.5% → 6.1%"],
       ["inv:stake:9999999999-26-000210", 0, 1, "Sample Activist LP (synthetic) · 13D/A · Delta Fern Logistics Inc · 8% → 8.3%"],
-      ["inv:stake:9999999999-26-000211", 0, 0, "Sample Activist LP (synthetic) · 13D/A · Cedar Ridge Foods Corp · 8% → 4.1%"],
+      ["inv:stake:9999999999-26-000211", 0, 0, "Sample Activist LP (synthetic) · 13D/A · Cedar Ridge Foods Corp · exit, now below 5% (8% → 4.1%)"],
     ]);
     expect(db.prepare("SELECT count(*) FROM notification_log").pluck().get()).toBe(before + 4);
   });
@@ -72,7 +72,7 @@ describe("the sample stack's 13D/13G", () => {
     expect(r.failed).toBe(0);
     const text = logged.join("\n");
     expect(text).toContain("new 13D · Brightwater Analytics Inc · 9.8%");
-    expect(text).toContain("13D/A · Cedar Ridge Foods Corp · 8% → 4.1%");
+    expect(text).toContain("13D/A · Cedar Ridge Foods Corp · exit, now below 5% (8% → 4.1%)");
     expect(text).toMatch(/Delta Fern Logistics Inc · 8% → 8\.3%/);
     expect(text).toMatch(/Echo Lantern Media Inc · 5\.5% → 6\.1%/);
     expect(text).not.toContain("6% → 8%"); // the +2 pp 13D/A is historical

@@ -1,4 +1,6 @@
+import Decimal from "decimal.js";
 import { formatIncrease, formatShares, formatUsd } from "../format.ts";
+import { isExit } from "../investors/stake-exit.ts";
 import type { Role } from "../sec/roles.ts";
 import { scoreText, type ScorePart } from "../signals/score.ts";
 
@@ -202,9 +204,20 @@ export interface StakeAlertInput {
 
 const ITEM4_BODY_CHARS = 200;
 
+/** A 13D/A exit in words: the short phrase, and the phrase with its percentages for the title. Null for any other filing. */
+function exitWords(s: StakeAlertInput): { short: string; title: string } | null {
+  if (s.formType !== "SCHEDULE 13D/A" || !isExit(s.stakePct, s.prevPct)) return null;
+  const zero = new Decimal(s.stakePct).isZero();
+  const short = zero ? "exit, now 0%" : s.prevPct !== null ? "exit, now below 5%" : "exit, below 5%";
+  if (s.prevPct !== null) return { short, title: `${short} (${s.prevPct}% → ${s.stakePct}%)` };
+  const detail = zero ? "previous % not available" : `${s.stakePct}%, previous % not available`;
+  return { short, title: `${short} (${detail})` };
+}
+
 /**
  * `Icahn · new 13D · ACME · 9.8%`, `Pershing Square · 13D/A · ACME · 9.8% → 12.1%`, `Abrams Capital · 13G · ACME · 5.4%`.
- * An amendment without a previous % says "previous % not available". Portfolio info follows the hint, booleans only.
+ * An amendment without a previous % says "previous % not available"; a 13D/A that takes the stake below 5% says "exit".
+ * Portfolio info follows the hint, booleans only.
  */
 export function formatStakeAlert(s: StakeAlertInput, hint: PortfolioHint): Alert {
   const name = s.ticker ?? s.issuerName ?? "Unknown";
@@ -212,12 +225,13 @@ export function formatStakeAlert(s: StakeAlertInput, hint: PortfolioHint): Alert
   const amended = s.formType.endsWith("/A");
   const label = amended ? s.formType.replace("SCHEDULE ", "") : s.formType === "SCHEDULE 13D" ? "new 13D" : "13G";
   const pct = amended && s.prevPct !== null ? `${s.prevPct}% → ${s.stakePct}%` : `${s.stakePct}%`;
-  const title = [s.investor, label, `${name}${star}`, pct].join(" · ");
+  const exit = exitWords(s);
+  const title = [s.investor, label, `${name}${star}`, exit?.title ?? pct].join(" · ");
   const shown = s.persons.slice(0, 3).join(", ") + (s.persons.length > 3 ? ` +${s.persons.length - 3} more` : "");
   const lines = [
     shown,
     `${s.issuerName ?? name}${s.ticker ? ` (${s.ticker})` : ""}`,
-    `Stake ${s.stakePct}%${amended ? (s.prevPct !== null ? ` (previous ${s.prevPct}%)` : " (previous % not available)") : ""}${s.shares ? ` · ${formatShares(s.shares)} sh` : ""}`,
+    `Stake ${s.stakePct}%${amended ? (s.prevPct !== null ? ` (previous ${s.prevPct}%)` : " (previous % not available)") : ""}${exit ? ` · ${exit.short}` : ""}${s.shares ? ` · ${formatShares(s.shares)} sh` : ""}`,
     `${s.eventDate ? `Event ${s.eventDate}, ` : ""}filed ${s.filedAt}`,
     s.item4 ? `Item 4: ${s.item4.slice(0, ITEM4_BODY_CHARS)}` : null,
     hint === "detail" && s.heldVia ? heldText(s.heldVia) : null,

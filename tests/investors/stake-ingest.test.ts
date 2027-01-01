@@ -205,7 +205,7 @@ describe("alerts (live filings only)", () => {
     ingest(db, "synthetic_13d_a_plus2.xml", "SCHEDULE 13D/A", "2026-11-25");
     ingest(db, "synthetic_13d_a_plus03.xml", "SCHEDULE 13D/A", "2026-11-25");
     expect(titles(db)).toEqual([
-      "Sample Activist LP (synthetic) · 13D/A · Cedar Ridge Foods Corp · 8% → 4.1%",
+      "Sample Activist LP (synthetic) · 13D/A · Cedar Ridge Foods Corp · exit, now below 5% (8% → 4.1%)",
       "Sample Activist LP (synthetic) · 13D/A · Delta Fern Logistics Inc · 6% → 8%",
       "Sample Activist LP (synthetic) · 13D/A · Delta Fern Logistics Inc · 8% → 8.3%",
     ]);
