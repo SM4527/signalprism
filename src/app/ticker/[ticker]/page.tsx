@@ -1,23 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SignalBadges } from "@/components/badge";
 import { BigInvestorsCard } from "@/components/big-investors-card";
-import { ScoreBreakdown } from "@/components/score-breakdown";
-import { ReturnsLine } from "@/components/returns-line";
 import { SecLink } from "@/components/sec-link";
 import { SourceChips } from "@/components/source-chips";
+import { TickerEsppGroup, TickerSignal } from "@/components/ticker-signal";
 import { PlanPurchaseNotice, ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { pickPriceTicker } from "@/lib/enrich/price-ticker";
-import { displayTitle, formatPrice, formatEt, formatIncreaseTable, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { formatPrice, formatEt, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
 import { issuerChangesBySlug } from "@/lib/queries/f13-changes";
 import { investorsForIssuer } from "@/lib/queries/investors";
 import { resolveCompany, resolveUntracked } from "@/lib/queries/companies";
+import { groupEspp } from "@/lib/queries/plan-groups";
 import { groupAudit } from "@/lib/queries/audit";
 import { clustersForIssuer } from "@/lib/queries/rules";
 import { auditLines, signalsForIssuer } from "@/lib/queries/signals";
+import { insiderKeys } from "@/lib/signals/clusters";
 import { monthsBefore } from "@/lib/signals/dates";
+import { loadIssuerRows } from "@/lib/signals/issuer-rows";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,11 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
     );
   }
   const signals = signalsForIssuer(db, company.cik);
+  // Insiders are counted the way clusters count them: joint filers once.
+  const rows = loadIssuerRows(db, company.cik);
+  const keyOf = insiderKeys(rows);
+  const persons = new Map(rows.map((r) => [r.id, keyOf(r)]));
+  const items = groupEspp(signals, (s) => persons.get(s.id)!);
   const clusters = clustersForIssuer(db, company.cik);
   const bigInvestors = investorsForIssuer(db, company.cik);
   // The newest signal that has a snapshot: its valuation is the one shown.
@@ -103,30 +109,9 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         <h2 className="mb-1 font-semibold" data-testid="signals-heading">{formatSignalCount(signals.length, signals.filter((s) => s.planKind).length)}</h2>
         {signals.length === 0 && <p className="text-sm text-muted-foreground">No signals.</p>}
         <ul className="space-y-2">
-          {signals.map((s) => (
-            <li key={s.id} data-testid="ticker-signal" className="rounded border border-border p-2 text-sm">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="font-mono font-semibold">{s.score}</span>
-                <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({displayTitle(s.titleRaw, s.role)})</span></span>
-                <span className="font-mono">{formatUsd(s.value)}</span>
-                <span className="font-mono">{formatShares(s.shares)} sh at {formatPrice(s.avgPrice)}</span>
-                <span className="font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition, s.roundTrip)}</span>
-                <span className="font-mono">bought {s.txnDate}, filed {formatEt(s.filedAt)}</span>
-                <SignalBadges s={s} />
-                <SecLink issuerCik={s.issuerCik} accession={s.accession} />
-              </div>
-              <ScoreBreakdown score={s.score} parts={s.parts} roundTrip={s.roundTrip} />
-              <ReturnsLine returns={s.returns} signal={s} />
-              {s.soldSameDayShares !== "0" && (
-                <p className="text-xs text-muted-foreground" data-testid="sold-same-day">
-                  Sold {formatShares(s.soldSameDayShares)} sh the same day{s.roundTrip ? ": round trip, not counted as conviction" : ""}.
-                </p>
-              )}
-              {s.footnotes.map((n) => (
-                <p key={n} className="text-xs text-muted-foreground">Footnote: {n}</p>
-              ))}
-            </li>
-          ))}
+          {items.map((item) =>
+            "group" in item ? <TickerEsppGroup key={item.group.month} group={item.group} /> : <TickerSignal key={item.signal.id} s={item.signal} />,
+          )}
         </ul>
       </section>
 
