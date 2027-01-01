@@ -67,3 +67,4 @@ Real public filings, one line per file, then synthetic files (`synthetic_*.xml`:
 - `synthetic_two_class_class_b.xml` - the same issuer's Class B bought in Table I at ~$594 by a CFO (the existing path, unchanged).
 - `synthetic_see_remarks_other.xml` - officerTitle "see remarks" (lower case) with an unrecognized remarks title: the role stays OTHER_OFFICER.
 - `synthetic_two_class_derivative_coo.xml` - the sample stack's copy of the two-class Class A buy with a COO title in `<remarks>` (score 7, so the default screenshot view stays the same).
+- `synthetic_qzm_espp_1.xml` to `synthetic_qzm_espp_5.xml` - sample stack: one ESPP buy each at a made-up issuer (Quartzmere Semiconductor, CIK 0009000047, filed as the OTC line `QZMWF`, listed as `QZM`); three insiders on 2026-11-18 and two of them on 2026-10-14, so a month view has two groups whatever the date shift.

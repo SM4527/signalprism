@@ -9,6 +9,7 @@ import { SourceChips } from "@/components/source-chips";
 import { PlanPurchaseNotice, ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
+import { pickPriceTicker } from "@/lib/enrich/price-ticker";
 import { displayTitle, formatPrice, formatEt, formatIncreaseTable, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
 import { issuerChangesBySlug } from "@/lib/queries/f13-changes";
 import { investorsForIssuer } from "@/lib/queries/investors";
@@ -19,6 +20,16 @@ import { auditLines, signalsForIssuer } from "@/lib/queries/signals";
 import { monthsBefore } from "@/lib/signals/dates";
 
 export const dynamic = "force-dynamic";
+
+/** The listed ticker, with the stored one beside it when they differ. */
+function TickerHeading({ shown, stored }: { shown: string; stored: string }) {
+  return (
+    <>
+      <h1 className="text-xl font-semibold">{shown}</h1>
+      {shown !== stored && <span className="text-xs text-muted-foreground" data-testid="also-ticker">also {stored}</span>}
+    </>
+  );
+}
 
 export default async function TickerPage({ params, searchParams }: PageProps<"/ticker/[ticker]">) {
   const { ticker } = await params;
@@ -34,7 +45,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-baseline gap-3">
-          <h1 className="text-xl font-semibold">{issuer.ticker}</h1>
+          <TickerHeading shown={pickPriceTicker(db, issuer.cik, issuer.ticker) ?? issuer.ticker} stored={issuer.ticker} />
           <span className="text-muted-foreground">{issuer.name}</span>
         </div>
         <p data-testid="not-on-watchlist" className="text-sm text-muted-foreground">
@@ -57,7 +68,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
   return (
     <div className="space-y-6">
       <header className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold">{company.ticker}</h1>
+        <TickerHeading shown={company.displayTicker} stored={company.ticker} />
         <span className="text-muted-foreground">{company.name}</span>
         <SourceChips c={company} />
       </header>
@@ -66,7 +77,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
 
       {valued?.enrichment && (
         <div className="space-y-1">
-          <ValuationCard e={valued.enrichment} sample={config.DATA_MODE === "mock"} windowDays={config.ENRICH_PRICE_WINDOW_DAYS} signalTicker={company.ticker} />
+          <ValuationCard e={valued.enrichment} sample={config.DATA_MODE === "mock"} windowDays={config.ENRICH_PRICE_WINDOW_DAYS} signalTicker={company.displayTicker} />
           <p className="text-xs text-muted-foreground">
             Snapshot taken for the signal filed {valued.filedAt} ({valued.ownerNames.join(", ")}).
           </p>

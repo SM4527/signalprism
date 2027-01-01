@@ -1,9 +1,12 @@
 import type Database from "better-sqlite3";
+import { displayTickers } from "../enrich/price-ticker.ts";
 import { isCommonTicker, normalizeTicker } from "../sec/ticker.ts";
 
 export interface CompanyRow {
   cik: string;
   ticker: string;
+  /** The exchange-listed ticker to show (TSM for a stored TSMWF). Display only. */
+  displayTicker: string;
   name: string | null;
   inDirect: boolean;
   inFunds: boolean;
@@ -39,6 +42,7 @@ const toRow = (r: Raw): CompanyRow => {
 const toRowWith = (r: Raw, otherTickers: string[], moreTickers: string[]): CompanyRow => ({
   cik: r.cik as string,
   ticker: r.ticker as string,
+  displayTicker: r.ticker as string,
   name: r.name as string | null,
   inDirect: !!r.in_direct,
   inFunds: !!r.in_funds,
@@ -52,8 +56,14 @@ const toRowWith = (r: Raw, otherTickers: string[], moreTickers: string[]): Compa
   moreTickers,
 });
 
+/** Fill `displayTicker` on every row. */
+function withDisplayTickers(db: Database.Database, rows: CompanyRow[]): CompanyRow[] {
+  const shown = displayTickers(db, rows);
+  return rows.map((r) => ({ ...r, displayTicker: shown.get(r.cik) ?? r.ticker }));
+}
+
 export const listWatchlist = (db: Database.Database): CompanyRow[] =>
-  (db.prepare(`${SELECT} ${ACTIVE} ORDER BY c.ticker`).all() as Raw[]).map(toRow);
+  withDisplayTickers(db, (db.prepare(`${SELECT} ${ACTIVE} ORDER BY c.ticker`).all() as Raw[]).map(toRow));
 
 const byCik = (db: Database.Database, cik: string, activeOnly: boolean): CompanyRow | null => {
   const r = db.prepare(`${SELECT} WHERE c.cik = ?${activeOnly ? " AND c.active = 1" : ""}`).get(cik) as Raw | undefined;
@@ -72,7 +82,7 @@ function orphanRow(db: Database.Database, cik: string, symbol: string): CompanyR
   const lastFiled = db.prepare("SELECT max(filed_at) FROM filing WHERE issuer_cik = ?").pluck().get(cik) as string | null;
   const signalCount = db.prepare("SELECT count(*) FROM signal WHERE issuer_cik = ? AND superseded_by_filing_id IS NULL").pluck().get(cik) as number;
   return {
-    cik, ticker, name: own?.name ?? null, inDirect: false, inFunds: false, inManual: false, inFundsExposure: false, lastFiled,
+    cik, ticker, displayTicker: ticker, name: own?.name ?? null, inDirect: false, inFunds: false, inManual: false, inFundsExposure: false, lastFiled,
     lastPolledAt: null, lastError: null, signalCount, otherTickers: others.filter(isCommonTicker), moreTickers: others.filter((t) => !isCommonTicker(t)),
   };
 }
@@ -93,6 +103,11 @@ const HAS_SIGNAL = "EXISTS (SELECT 1 FROM signal s WHERE s.issuer_cik = c.cik)";
  * no signals.
  */
 export function resolveCompany(db: Database.Database, symbol: string): CompanyRow | null {
+  const company = findCompany(db, symbol);
+  return company && withDisplayTickers(db, [company])[0];
+}
+
+function findCompany(db: Database.Database, symbol: string): CompanyRow | null {
   const raw = symbol.trim().toUpperCase();
   if (!raw) return null;
   const norm = normalizeTicker(raw, "") ?? raw;

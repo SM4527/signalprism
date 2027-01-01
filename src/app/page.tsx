@@ -9,6 +9,7 @@ import { COLUMNS_COOKIE, parseColumns } from "@/lib/columns";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { fmtRatio, fmtSignedPct, reasonOf } from "@/lib/enrich/display";
+import { displayTickers } from "@/lib/enrich/price-ticker";
 import { ReturnCell } from "@/components/return-cell";
 import { benchmarkName } from "@/lib/returns/view";
 import { displayTitle, formatPrice, formatEt, formatIncreaseTable, roleLabel, formatShares, formatUsd } from "@/lib/format";
@@ -24,7 +25,9 @@ const field = "rounded border border-border bg-background px-2 py-1 text-sm";
 export default async function SignalsPage({ searchParams }: PageProps<"/">) {
   const filters = parseFilters(await searchParams);
   const today = formatEt(new Date().toISOString()).slice(0, 10);
-  const rows = listSignals(getDb(loadConfig().DB_PATH), filters, today);
+  const db = getDb(loadConfig().DB_PATH);
+  const rows = listSignals(db, filters, today);
+  const shown = displayTickers(db, rows.map((r) => ({ cik: r.issuerCik, ticker: r.ticker })));
   const cols = parseColumns((await cookies()).get(COLUMNS_COOKIE)?.value);
   const showPe = cols.includes("pe");
   const showPeBuy = cols.includes("pebuy");
@@ -143,7 +146,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/">) {
                     {s.matchesRule && <span title="Matches the default rule" className="ml-1 text-success">&#10003;</span>}
                   </td>
                   <td className="pr-3 font-semibold">
-                    {s.ticker ? <Link href={`/ticker/${s.ticker}`} className="hover:underline">{s.ticker}</Link> : s.issuerCik}
+                    {s.ticker ? <Link href={`/ticker/${shown.get(s.issuerCik)}`} className="hover:underline">{shown.get(s.issuerCik)}</Link> : s.issuerCik}
                   </td>
                   <td className="pr-3" title={s.titleRaw ? displayTitle(s.titleRaw, s.role) : undefined}>{s.ownerNames.join(", ")}</td>
                   <td className="pr-3">{roleLabel(s.role)}</td>
