@@ -8,6 +8,9 @@
 - **Class A purchases (0.6.1):** a company that reports a convertible share class in the derivative table (such as Berkshire's Class A) used to be skipped. A Table II code P line now counts as a purchase when it is acquired, has shares and a price above zero, has no conversion or exercise price, exercise date or expiration date, is an equity class (not an option, warrant, note, unit, right or preferred) and a footnote says it converts into shares. The signal shows its class (`security_class`, "Class A"). Class A and Class B tickers share one company page. An officer filed as "See Remarks" takes the title from the filing's remarks, so a CEO or CFO there matches the alert rule. Table II sales are still ignored. `npm run backfill:table2` (`--dry-run`) adds signals missed before 0.6.1; a backfilled signal never alerts.
 - **Score:** deterministic, with its breakdown shown.
 - **Clusters:** 2+ insiders within 30 days, at least one an officer.
+- **Listed ticker:** the Watchlist, Signals and Ticker pages show a company's exchange-listed ticker (TSM, also TSMWF). This is for display only: the API, pushes and stored data keep the ticker the company was added with.
+- **ESPP groups:** on the Ticker page, two or more ESPP plan buys with transaction dates in the same month collapse into one line with the number of buys, the insiders (joint filers once) and the total value. There is no share total, since a month can mix American Depositary Shares and ordinary shares.
+- **ADS tag:** on the Ticker page, a buy whose security title says American Depositary Shares or Receipts (ADS, ADR) is tagged `ADS`, or `ADS + ordinary` when the same signal also bought ordinary shares. Footnotes are not read for this. One ADS can stand for several ordinary shares.
 
 Limitations:
 

@@ -58,3 +58,9 @@ test("the other screens load", async ({ page }) => {
   await expect(page.getByTestId("filer-parse-errors").locator("li")).toHaveCount(3);
   await expect(page.getByTestId("filer-parse-errors")).toContainText("Sample Activist LP (synthetic)");
 });
+
+test("a company shows its exchange-listed ticker, with the other one beside it", async ({ page }) => {
+  await page.goto("/watchlist");
+  const row = page.getByTestId("watchlist-row").filter({ has: page.getByRole("link", { name: "QZM", exact: true }) });
+  await expect(row.getByTestId("other-tickers")).toHaveText("also QZMWF");
+});
