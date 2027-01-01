@@ -56,8 +56,8 @@ describe("the ticker page", () => {
     expect(out.match(/data-testid="espp-group"/g)).toHaveLength(2);
     expect(out).toMatch(/3 buys by 3 insiders/);
     expect(out).toMatch(/2 buys by 2 insiders/);
-    expect(out.match(/data-testid="ticker-signal"/g)).toHaveLength(5);
-    expect(out).toContain("Signals (5, 5 plan)");
+    expect(out.match(/data-testid="ticker-signal"/g)).toHaveLength(6);
+    expect(out).toContain("Signals (6, 5 plan)");
     expect(out).not.toContain("<details open");
   });
 

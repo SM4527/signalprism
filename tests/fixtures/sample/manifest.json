@@ -43,5 +43,6 @@
   { "file": "synthetic_qzm_espp_2.xml", "accession": "9999999999-26-000027" },
   { "file": "synthetic_qzm_espp_3.xml", "accession": "9999999999-26-000028" },
   { "file": "synthetic_qzm_espp_4.xml", "accession": "9999999999-26-000029" },
-  { "file": "synthetic_qzm_espp_5.xml", "accession": "9999999999-26-000030" }
+  { "file": "synthetic_qzm_espp_5.xml", "accession": "9999999999-26-000030" },
+  { "file": "synthetic_ads_mixed.xml", "accession": "9999999999-26-000031" }
 ]

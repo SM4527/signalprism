@@ -1,13 +1,14 @@
-import { SignalBadges } from "@/components/badge";
+import { Badge, SignalBadges } from "@/components/badge";
 import { ReturnsLine } from "@/components/returns-line";
 import { ScoreBreakdown } from "@/components/score-breakdown";
 import { SecLink } from "@/components/sec-link";
 import { displayTitle, formatEt, formatIncreaseTable, formatPrice, formatShares, formatUsd } from "@/lib/format";
+import type { AdsTag } from "@/lib/queries/ads";
 import type { EsppGroup } from "@/lib/queries/plan-groups";
 import type { SignalListRow } from "@/lib/queries/signals";
 
 /** One signal on the ticker page. */
-export function TickerSignal({ s }: { s: SignalListRow }) {
+export function TickerSignal({ s, ads }: { s: SignalListRow; ads?: AdsTag }) {
   return (
     <li data-testid="ticker-signal" className="rounded border border-border p-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -17,6 +18,11 @@ export function TickerSignal({ s }: { s: SignalListRow }) {
         <span className="font-mono">{formatShares(s.shares)} sh at {formatPrice(s.avgPrice)}</span>
         <span className="font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition, s.roundTrip)}</span>
         <span className="font-mono">bought {s.txnDate}, filed {formatEt(s.filedAt)}</span>
+        {ads && (
+          <span data-testid="ads-tag">
+            <Badge tone="muted">{ads}</Badge>
+          </span>
+        )}
         <SignalBadges s={s} />
         <SecLink issuerCik={s.issuerCik} accession={s.accession} />
       </div>
@@ -38,7 +44,7 @@ const monthLabel = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocale
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** A month's ESPP buys as one collapsed line. */
-export function TickerEsppGroup({ group }: { group: EsppGroup }) {
+export function TickerEsppGroup({ group, ads }: { group: EsppGroup; ads?: Map<number, AdsTag> }) {
   return (
     <li data-testid="espp-group" className="text-sm">
       <details className="rounded border border-border p-2">
@@ -47,7 +53,7 @@ export function TickerEsppGroup({ group }: { group: EsppGroup }) {
         </summary>
         <ul className="mt-2 space-y-2">
           {group.signals.map((s) => (
-            <TickerSignal key={s.id} s={s} />
+            <TickerSignal key={s.id} s={s} ads={ads?.get(s.filingId)} />
           ))}
         </ul>
       </details>

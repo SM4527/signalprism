@@ -9,6 +9,7 @@ import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { pickPriceTicker } from "@/lib/enrich/price-ticker";
 import { formatPrice, formatEt, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { adsTags } from "@/lib/queries/ads";
 import { issuerChangesBySlug } from "@/lib/queries/f13-changes";
 import { investorsForIssuer } from "@/lib/queries/investors";
 import { resolveCompany, resolveUntracked } from "@/lib/queries/companies";
@@ -62,6 +63,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
   const keyOf = insiderKeys(rows);
   const persons = new Map(rows.map((r) => [r.id, keyOf(r)]));
   const items = groupEspp(signals, (s) => persons.get(s.id)!);
+  const ads = adsTags(db, company.cik);
   const clusters = clustersForIssuer(db, company.cik);
   const bigInvestors = investorsForIssuer(db, company.cik);
   // The newest signal that has a snapshot: its valuation is the one shown.
@@ -110,7 +112,11 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         {signals.length === 0 && <p className="text-sm text-muted-foreground">No signals.</p>}
         <ul className="space-y-2">
           {items.map((item) =>
-            "group" in item ? <TickerEsppGroup key={item.group.month} group={item.group} /> : <TickerSignal key={item.signal.id} s={item.signal} />,
+            "group" in item ? (
+              <TickerEsppGroup key={item.group.month} group={item.group} ads={ads} />
+            ) : (
+              <TickerSignal key={item.signal.id} s={item.signal} ads={ads.get(item.signal.filingId)} />
+            ),
           )}
         </ul>
       </section>
