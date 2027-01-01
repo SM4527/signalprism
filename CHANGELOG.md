@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.8.2] - (unreleased)
+## [0.8.2] - 2026-12-31
 
 A 13D/A that takes a stake below 5% now says so in the push title ("exit, now below 5% (6.28% → 4.53%)"). Watchlist, Signals and the ticker page show a company's exchange-listed ticker (TSM, also TSMWF). The ticker page groups each month's employee stock purchase plan buys into one line and tags buys made in American Depositary Shares. No setting, database or API change.
 
