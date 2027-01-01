@@ -157,7 +157,7 @@ describe("plan signals", () => {
     const plans = shown.filter((r) => r.planKind);
     expect(plans.length).toBeGreaterThan(0);
     expect(plans.every((r) => !r.matchesRule && !r.inCluster)).toBe(true);
-    expect(plans.map((r) => r.planKind).sort()).toEqual(["10b5-1", "drip"]);
+    expect(plans.map((r) => r.planKind).sort()).toEqual(["10b5-1", "drip", "espp", "espp", "espp", "espp", "espp"]);
     expect(listSignals(db, all, TODAY).some((r) => r.planKind)).toBe(false);
     expect(listSignals(db, { ...all, hidePlan: false, matchesRule: true }, TODAY).some((r) => r.planKind)).toBe(false);
   });

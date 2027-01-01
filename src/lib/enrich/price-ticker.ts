@@ -29,16 +29,15 @@ export function pickListedTicker(db: Database.Database, cik: string): string | n
   }).ticker;
 }
 
-/**
- * The ticker to look prices up under. An issuer can have several (TSM and TSMWF): prefer the exchange-listed one,
- * using `ticker_exchange` (from SEC's company_tickers_exchange.json); for a ticker that file has no entry for, fall
- * back to the five-letter F/Y shape. Ties keep the signal's own ticker, then the shorter, then the alphabetically first.
- * Preferred, warrant, unit and rights lines are never chosen. Null stays null.
- */
-export function pickPriceTicker(db: Database.Database, cik: string, signalTicker: string | null): string | null {
+interface Listing {
+  ticker: string;
+  exchange: string | null;
+}
+
+/** `pickPriceTicker` over an issuer's already loaded `ticker_map` rows. */
+function choosePriceTicker(rows: Listing[], cik: string, signalTicker: string | null): string | null {
   const own = normalizeTicker(signalTicker, cik);
   if (!own) return null;
-  const rows = db.prepare("SELECT m.ticker, x.exchange FROM ticker_map m LEFT JOIN ticker_exchange x ON x.ticker = m.ticker WHERE m.cik = ?").all(cik) as { ticker: string; exchange: string | null }[];
   const own1 = rows.find((r) => r.ticker === own);
   const all = [{ ticker: own, exchange: own1?.exchange ?? null }, ...rows.filter((r) => r.ticker !== own && isCommonTicker(r.ticker))];
   const best = all.reduce((a, b) => {
@@ -48,4 +47,28 @@ export function pickPriceTicker(db: Database.Database, cik: string, signalTicker
     return a.ticker.length !== b.ticker.length ? (a.ticker.length < b.ticker.length ? a : b) : a.ticker < b.ticker ? a : b;
   });
   return best.ticker;
+}
+
+/**
+ * The ticker to look prices up under. An issuer can have several (TSM and TSMWF): prefer the exchange-listed one,
+ * using `ticker_exchange` (from SEC's company_tickers_exchange.json); for a ticker that file has no entry for, fall
+ * back to the five-letter F/Y shape. Ties keep the signal's own ticker, then the shorter, then the alphabetically first.
+ * Preferred, warrant, unit and rights lines are never chosen. Null stays null.
+ */
+export function pickPriceTicker(db: Database.Database, cik: string, signalTicker: string | null): string | null {
+  const rows = db.prepare("SELECT m.ticker, x.exchange FROM ticker_map m LEFT JOIN ticker_exchange x ON x.ticker = m.ticker WHERE m.cik = ?").all(cik) as Listing[];
+  return choosePriceTicker(rows, cik, signalTicker);
+}
+
+/**
+ * The ticker to show for each company: `pickPriceTicker`'s choice, else the stored one, with one query for all of them.
+ * Display only: the API, pushes and stored rows keep the stored ticker.
+ */
+export function displayTickers(db: Database.Database, companies: { cik: string; ticker: string | null }[]): Map<string, string | null> {
+  const ciks = [...new Set(companies.map((c) => c.cik))];
+  const rows = db
+    .prepare(`SELECT m.cik, m.ticker, x.exchange FROM ticker_map m LEFT JOIN ticker_exchange x ON x.ticker = m.ticker WHERE m.cik IN (${ciks.map(() => "?").join(",")})`)
+    .all(...ciks) as (Listing & { cik: string })[];
+  const byCik = Map.groupBy(rows, (r) => r.cik);
+  return new Map(companies.map((c) => [c.cik, choosePriceTicker(byCik.get(c.cik) ?? [], c.cik, c.ticker) ?? c.ticker]));
 }

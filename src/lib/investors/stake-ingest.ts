@@ -7,6 +7,7 @@ import { filingIndexUrl } from "../sec/links.ts";
 import { parseSchedule13, type ParsedStake, type StakeForm } from "../sec/sched13-parser.ts";
 import { saveFilerParseError } from "../store/filings.ts";
 import { isExcluded } from "./excluded.ts";
+import { isExit } from "./stake-exit.ts";
 import { refreshF13ForCusip6 } from "./f13-changes.ts";
 import { classKeyOf, knownCusips, loadChainStakes, personRef, previousStakePct } from "./stake-chain.ts";
 import { markFollowedIssuer, padCik } from "./match.ts";
@@ -14,9 +15,6 @@ import { markFollowedIssuer, padCik } from "./match.ts";
 export type Stake13gMode = "off" | "digest" | "push";
 /** What an alert decision is: nothing, a held digest entry, or a push (high = priority 1). */
 export type StakeDecision = "none" | "digest" | "push" | "push-high";
-
-/** A 13D/A that leaves 5% or less is an exit. */
-const EXIT_BELOW = new Decimal(5);
 
 /**
  * The plan §7 rules, pure. `prev` null means no previous structured filing (or it was legacy).
@@ -26,13 +24,10 @@ const EXIT_BELOW = new Decimal(5);
  * - 13G and 13G/A follow `mode`.
  */
 export function stakeDecision(form: StakeForm, stakePct: string, prev: string | null, mode: Stake13gMode, minPp: string): StakeDecision {
-  const stake = new Decimal(stakePct);
   if (form === "SCHEDULE 13D") return "push-high";
   if (form === "SCHEDULE 13D/A") {
-    if (prev === null) return stake.lt(EXIT_BELOW) ? "push" : "digest";
-    const before = new Decimal(prev);
-    const exit = stake.lt(EXIT_BELOW) && before.gte(EXIT_BELOW);
-    return exit || stake.minus(before).abs().gte(minPp) ? "push" : "digest";
+    if (isExit(stakePct, prev)) return "push";
+    return prev !== null && new Decimal(stakePct).minus(prev).abs().gte(minPp) ? "push" : "digest";
   }
   return mode === "off" ? "none" : mode === "digest" ? "digest" : "push";
 }

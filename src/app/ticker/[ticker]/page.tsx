@@ -1,24 +1,37 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SignalBadges } from "@/components/badge";
 import { BigInvestorsCard } from "@/components/big-investors-card";
-import { ScoreBreakdown } from "@/components/score-breakdown";
-import { ReturnsLine } from "@/components/returns-line";
 import { SecLink } from "@/components/sec-link";
 import { SourceChips } from "@/components/source-chips";
+import { TickerEsppGroup, TickerSignal } from "@/components/ticker-signal";
 import { PlanPurchaseNotice, ValuationCard } from "@/components/valuation-card";
 import { loadConfig } from "@/lib/config";
 import { getDb } from "@/lib/db";
-import { displayTitle, formatPrice, formatEt, formatIncreaseTable, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { pickPriceTicker } from "@/lib/enrich/price-ticker";
+import { formatPrice, formatEt, formatShares, formatSignalCount, formatUsd } from "@/lib/format";
+import { adsTags } from "@/lib/queries/ads";
 import { issuerChangesBySlug } from "@/lib/queries/f13-changes";
 import { investorsForIssuer } from "@/lib/queries/investors";
 import { resolveCompany, resolveUntracked } from "@/lib/queries/companies";
+import { groupEspp } from "@/lib/queries/plan-groups";
 import { groupAudit } from "@/lib/queries/audit";
 import { clustersForIssuer } from "@/lib/queries/rules";
 import { auditLines, signalsForIssuer } from "@/lib/queries/signals";
+import { insiderKeys } from "@/lib/signals/clusters";
 import { monthsBefore } from "@/lib/signals/dates";
+import { loadIssuerRows } from "@/lib/signals/issuer-rows";
 
 export const dynamic = "force-dynamic";
+
+/** The listed ticker, with the stored one beside it when they differ. */
+function TickerHeading({ shown, stored }: { shown: string; stored: string }) {
+  return (
+    <>
+      <h1 className="text-xl font-semibold">{shown}</h1>
+      {shown !== stored && <span className="text-xs text-muted-foreground" data-testid="also-ticker">also {stored}</span>}
+    </>
+  );
+}
 
 export default async function TickerPage({ params, searchParams }: PageProps<"/ticker/[ticker]">) {
   const { ticker } = await params;
@@ -34,7 +47,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-baseline gap-3">
-          <h1 className="text-xl font-semibold">{issuer.ticker}</h1>
+          <TickerHeading shown={pickPriceTicker(db, issuer.cik, issuer.ticker) ?? issuer.ticker} stored={issuer.ticker} />
           <span className="text-muted-foreground">{issuer.name}</span>
         </div>
         <p data-testid="not-on-watchlist" className="text-sm text-muted-foreground">
@@ -45,6 +58,12 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
     );
   }
   const signals = signalsForIssuer(db, company.cik);
+  // Insiders are counted the way clusters count them: joint filers once.
+  const rows = loadIssuerRows(db, company.cik);
+  const keyOf = insiderKeys(rows);
+  const persons = new Map(rows.map((r) => [r.id, keyOf(r)]));
+  const items = groupEspp(signals, (s) => persons.get(s.id)!);
+  const ads = adsTags(db, company.cik);
   const clusters = clustersForIssuer(db, company.cik);
   const bigInvestors = investorsForIssuer(db, company.cik);
   // The newest signal that has a snapshot: its valuation is the one shown.
@@ -57,7 +76,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
   return (
     <div className="space-y-6">
       <header className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold">{company.ticker}</h1>
+        <TickerHeading shown={company.displayTicker} stored={company.ticker} />
         <span className="text-muted-foreground">{company.name}</span>
         <SourceChips c={company} />
       </header>
@@ -66,7 +85,7 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
 
       {valued?.enrichment && (
         <div className="space-y-1">
-          <ValuationCard e={valued.enrichment} sample={config.DATA_MODE === "mock"} windowDays={config.ENRICH_PRICE_WINDOW_DAYS} signalTicker={company.ticker} />
+          <ValuationCard e={valued.enrichment} sample={config.DATA_MODE === "mock"} windowDays={config.ENRICH_PRICE_WINDOW_DAYS} signalTicker={company.displayTicker} />
           <p className="text-xs text-muted-foreground">
             Snapshot taken for the signal filed {valued.filedAt} ({valued.ownerNames.join(", ")}).
           </p>
@@ -92,30 +111,13 @@ export default async function TickerPage({ params, searchParams }: PageProps<"/t
         <h2 className="mb-1 font-semibold" data-testid="signals-heading">{formatSignalCount(signals.length, signals.filter((s) => s.planKind).length)}</h2>
         {signals.length === 0 && <p className="text-sm text-muted-foreground">No signals.</p>}
         <ul className="space-y-2">
-          {signals.map((s) => (
-            <li key={s.id} data-testid="ticker-signal" className="rounded border border-border p-2 text-sm">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="font-mono font-semibold">{s.score}</span>
-                <span>{s.ownerNames.join(", ")} <span className="text-muted-foreground">({displayTitle(s.titleRaw, s.role)})</span></span>
-                <span className="font-mono">{formatUsd(s.value)}</span>
-                <span className="font-mono">{formatShares(s.shares)} sh at {formatPrice(s.avgPrice)}</span>
-                <span className="font-mono">{formatIncreaseTable(s.pctIncrease, s.newPosition, s.roundTrip)}</span>
-                <span className="font-mono">bought {s.txnDate}, filed {formatEt(s.filedAt)}</span>
-                <SignalBadges s={s} />
-                <SecLink issuerCik={s.issuerCik} accession={s.accession} />
-              </div>
-              <ScoreBreakdown score={s.score} parts={s.parts} roundTrip={s.roundTrip} />
-              <ReturnsLine returns={s.returns} signal={s} />
-              {s.soldSameDayShares !== "0" && (
-                <p className="text-xs text-muted-foreground" data-testid="sold-same-day">
-                  Sold {formatShares(s.soldSameDayShares)} sh the same day{s.roundTrip ? ": round trip, not counted as conviction" : ""}.
-                </p>
-              )}
-              {s.footnotes.map((n) => (
-                <p key={n} className="text-xs text-muted-foreground">Footnote: {n}</p>
-              ))}
-            </li>
-          ))}
+          {items.map((item) =>
+            "group" in item ? (
+              <TickerEsppGroup key={item.group.month} group={item.group} ads={ads} />
+            ) : (
+              <TickerSignal key={item.signal.id} s={item.signal} ads={ads.get(item.signal.filingId)} />
+            ),
+          )}
         </ul>
       </section>
 

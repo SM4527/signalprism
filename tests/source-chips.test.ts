@@ -7,7 +7,7 @@ import { openDb } from "@/lib/db";
 import { upsertCompany } from "@/lib/store/companies";
 
 const base: CompanyRow = {
-  cik: "0009000001", ticker: "ACMR", name: "Acme", inDirect: false, inFunds: false, inManual: true, inFundsExposure: false,
+  cik: "0009000001", ticker: "ACMR", displayTicker: "ACMR", name: "Acme", inDirect: false, inFunds: false, inManual: true, inFundsExposure: false,
   lastFiled: null, lastPolledAt: null, lastError: null, signalCount: 0, otherTickers: [], moreTickers: [],
 };
 const html = (c: Partial<CompanyRow>) => renderToStaticMarkup(createElement(SourceChips, { c: { ...base, ...c } }));

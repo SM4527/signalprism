@@ -72,5 +72,7 @@
   "30": { "cik_str": 9700042, "ticker": "TWNB", "title": "Twinname Industries Corp" },
   "31": { "cik_str": 9700050, "ticker": "FRNW", "title": "Fernwood Dynamics Inc" },
   "32": { "cik_str": 9700061, "ticker": "MRDX-A", "title": "Meridian Holdings Co" },
-  "33": { "cik_str": 9700061, "ticker": "MRDX-B", "title": "Meridian Holdings Co" }
+  "33": { "cik_str": 9700061, "ticker": "MRDX-B", "title": "Meridian Holdings Co" },
+  "34": { "cik_str": 9000047, "ticker": "QZM", "title": "Quartzmere Semiconductor Ltd" },
+  "35": { "cik_str": 9000047, "ticker": "QZMWF", "title": "Quartzmere Semiconductor Ltd" }
 }

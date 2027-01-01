@@ -14,7 +14,7 @@ const button = "rounded bg-secondary px-3 py-1 text-sm text-secondary-foreground
 
 export default async function WatchlistPage({ searchParams }: PageProps<"/watchlist">) {
   const config = loadConfig();
-  const companies = listWatchlist(getDb(config.DB_PATH));
+  const companies = listWatchlist(getDb(config.DB_PATH)).sort((a, b) => (a.displayTicker < b.displayTicker ? -1 : 1));
   const { msg } = await searchParams;
   const refresh = lastRefresh();
   return (
@@ -49,13 +49,15 @@ export default async function WatchlistPage({ searchParams }: PageProps<"/watchl
           </tr>
         </thead>
         <tbody>
-          {companies.map((c) => (
+          {companies.map((c) => {
+            const also = [c.ticker, ...c.otherTickers].filter((t) => t !== c.displayTicker).sort();
+            return (
             <tr key={c.cik} data-testid="watchlist-row" className="border-t border-border">
-              <td className="pr-3 font-semibold"><Link href={`/ticker/${c.ticker}`} className="hover:underline">{c.ticker}</Link></td>
+              <td className="pr-3 font-semibold"><Link href={`/ticker/${c.ticker}`} className="hover:underline">{c.displayTicker}</Link></td>
               <td className="pr-3">
                 {c.name}
-                {c.otherTickers.length > 0 && (
-                  <span className="ml-2 text-xs text-muted-foreground" data-testid="other-tickers">also {c.otherTickers.join(" ")}</span>
+                {also.length > 0 && (
+                  <span className="ml-2 text-xs text-muted-foreground" data-testid="other-tickers">also {also.join(" ")}</span>
                 )}
                 {c.moreTickers.length > 0 && (
                   <span className="ml-2 text-xs text-muted-foreground" data-testid="more-tickers" title={c.moreTickers.join(" ")}>
@@ -77,7 +79,8 @@ export default async function WatchlistPage({ searchParams }: PageProps<"/watchl
                 )}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
       {refresh && refresh.notTracked.length > 0 && (
